@@ -1135,18 +1135,31 @@
       var candidate = lines === 1 ? text : wrapBalance(words, lines);
       var width = lineWidths(el, candidate, size);
       if (!width || width > room) continue;
-      // İç boşluk: yanlarda toplam bir yazı boyu, üstte ve altta 0.24em.
-      var area = Math.max(cover.width, width + size) * Math.max(cover.height, size * (ratio * lines + 0.48));
+      // Örtü varken yazının iç boşluğu yanlarda COVER_TEXT_PAD em, üstte ve altta yok (compactCoverText).
+      var area = Math.max(cover.width, width + 2 * COVER_TEXT_PAD * size) * Math.max(cover.height, size * ratio * lines);
       if (!best || area < best.area * COVER_LINE_GAIN) best = { text: candidate, area: area };
     }
     return best ? { text: best.text, scale: 1 } : null;
+  }
+
+  // "Örtsün"de zemini örtü verir, yazının kendi zemini saydamdır: style.css'teki iç boşluk (üstte ve altta 0.24em) ve
+  // 1.25 satır yüksekliği yalnız örtüyü büyütüyordu. 46 piksellik tek satır ~80 piksel tutuyor, 37-53 piksellik İngilizce
+  // satırın (GTA 6) ortasına konunca örtü altındaki görev satırına iniyordu. Örtü varken dikey iç boşluk yok, satır
+  // yüksekliği 1.2: en küçük konuşma boyunda (sayfa yüksekliğinin %2,2'si) tek satır İngilizce satırın içine sığar.
+  var COVER_TEXT_PAD = 0.3;
+  var COVER_LINE_HEIGHT = 1.2;
+
+  function compactCoverText(on) {
+    var el = $('subtitle-text');
+    el.style.padding = on ? '0 ' + COVER_TEXT_PAD + 'em' : '';
+    el.style.lineHeight = on ? String(COVER_LINE_HEIGHT) : '';
   }
 
   function coverSize(textId) {
     if (textId !== 'subtitle-text' || placement !== 'cover' || !currentBox) return null;
     var width = pageSize().width;
     var height = pageSize().height;
-    var box = coverBounds(screenBox(currentBox, isOverlay()), isOverlay());
+    var box = coverBounds(currentBox, isOverlay());
     return {
       width: bandShape ? width : (box.right - box.left) * width,
       height: (box.bottom - box.top) * height
@@ -1231,6 +1244,8 @@
     el.style.width = '';
     // Sabit yazı boyu "Örtsün" ve "Yazı kadar" zeminde (Mac, Windows ve OBS katmanı ile aynı); bant eskisi gibi bölünür.
     var cover = paragraphs ? null : coverSize(textId);
+    // Ölçümden önce: satır bölme, çizilecek satır yüksekliğiyle hesaplansın.
+    if (textId === 'subtitle-text') compactCoverText(!!cover && !SUBTITLE_BAND);
     var stable = cover && !bandShape;
     var wrapped = paragraphs ? { text: text, scale: 1 } : stable ? coverWrap(text, el, baseSize, cover)
       : wrapSubtitle(text, el, baseSize, cover);
@@ -3177,6 +3192,8 @@
     cover.className = 'hidden';
     $('subtitle-text').style.background = ownBackground();
     $('subtitle-text').style.marginTop = '';
+    // Örtü çizilmeyecekse (yerleşim değişti, yer bilinmiyor) yazı kendi zemininde, olağan iç boşluğuyla durur.
+    if (placement !== 'cover' || !box) compactCoverText(false);
     // Altyazı yokken (ör. ayar değişince yeniden yerleşirken) örtü tek başına boş siyah kutu olarak kalmasın.
     if (!box || el.className === 'hidden') return avoidRegions();
 
@@ -3197,11 +3214,17 @@
     el.style.right = (Math.max(SIDE_MIN, 1 - center - half) * 100) + '%';
 
     if (mode === 'cover') {
-      // İngilizce yazı koyu bir zeminle örtülür, çeviri onun ortasına gelir.
-      var middle = (1 - (box.top + box.bottom) / 2) * height;
-      el.style.bottom = Math.max(0, Math.round(middle - $('subtitle-text').offsetHeight / 2)) + 'px';
+      // İngilizce yazı koyu bir zeminle örtülür. Çeviri örtünün içine sığıyorsa ortasına gelir; sığmıyorsa (büyük yazı,
+      // çok satır) alt kenarı örtünün alt kenarına oturur, örtü yalnız yukarı büyür. Eskiden çeviri her zaman İngilizce
+      // satırın ortasına konuyor, sığmayan yazıyla örtü aşağı da büyüyüp altyazının altındaki görev satırını örtüyordu.
+      var bounds = coverBounds(currentBox, isOverlay());
+      var textHeight = $('subtitle-text').offsetHeight;
+      var room = (bounds.bottom - bounds.top) * height;
+      var bottom = textHeight <= room ? (1 - (bounds.top + bounds.bottom) / 2) * height - textHeight / 2
+        : (1 - bounds.bottom) * height;
+      el.style.bottom = Math.max(0, Math.round(bottom)) + 'px';
       var textRect = pageRect($('subtitle-text').getBoundingClientRect());
-      placeCover(cover, box, textRect);
+      placeCover(cover, currentBox, textRect);
       // Zemini örtü verir; çevirinin kendi yarı saydam zemini örtünün üstünde ikinci bir kutu gibi görünmesin.
       $('subtitle-text').style.background = 'transparent';
       liftPrevious(cover, textRect);
@@ -3219,14 +3242,17 @@
   // Örtü İngilizce satırın kutusunu (biraz paylı) kaplar. Türkçe daha uzun ya da daha çok satırsa örtü çevirinin
   // kutusunu da içine alacak kadar büyür: eskiden çevirinin yarı saydam zemini siyah örtüden taşıyor, ekranda boyları
   // farklı iki kutu görünüyordu. Örtü çevirinin zeminini tamamen kapladığından ikisi tek bir siyah kutu gibi görünür.
-  var COVER_PAD = 0.012;
+  // Pay yalnız oyun yazısının kenar çizgisini örtecek kadardır: dikeyde yüksekliğin %0,4'ü (1080'de 4 piksel), yatayda
+  // genişliğin %0,6'sı. Eskiden her yana %1,2 idi (katmanda %2,2); GTA 6'da altyazının ~20 piksel altındaki görev satırının
+  // ("Follow the plane", "Leave the area") üstü örtünün altında kalıyordu.
+  var COVER_PAD = 0.004;
+  var COVER_PAD_X = 0.006;
 
   // Katman modu (Android TV, #473): HDMI'yı CouchSubs değil TV'nin kendi giriş ekranı çizer ve resmi çoğu TV'de kenar
   // taşmasıyla (overscan) %5'e kadar büyütür. İngilizce satırın yeri bilgisayarın gördüğü karedeki yeridir; ekranda daha
   // geniş ve kenara doğru kaymış durur. Örtü kareye göre çizilince İngilizce satırdan dar kalıyor, yazı yanlardan
   // görünüyordu (arka plan "Tam" olsa da saydam sanılıyordu). Uygulama içinde (TvView) resim büyütülmez; orada değişmez.
   var OVERLAY_ZOOM = 1.05;
-  var OVERLAY_PAD = 0.01;
 
   function isOverlay() {
     return (' ' + ((document.body && document.body.className) || '') + ' ').indexOf(' overlay ') >= 0;
@@ -3239,11 +3265,18 @@
     return { left: at(box.left), top: at(box.top), right: at(box.right), bottom: at(box.bottom) };
   }
 
-  // Örtünün kapladığı alan (ekranın oranı olarak): satırın kutusu ve iki yanında pay. Katmanda pay biraz daha geniştir:
-  // TV resmi hiç büyütmese de büyütülmüş kutu ile bu pay İngilizce satırı yine kaplar.
+  // Örtünün kapladığı alan (ekranın oranı olarak): oyundaki satırın karedeki kutusu (box) ve çevresinde küçük pay.
+  // Katmanda TV resmi büyütüp büyütmediği bilinmez: satırın kareye göre ve büyütülmüş yeri birlikte örtülür, hangisi
+  // olursa olsun İngilizce satır görünmez. Eskiden büyütülmüş yere %2,2 pay ekleniyordu; örtü satırın altına ~45 piksel
+  // iniyordu.
   function coverBounds(box, overlay) {
-    var pad = COVER_PAD + (overlay ? OVERLAY_PAD : 0);
-    return { left: box.left - pad, top: box.top - pad, right: box.right + pad, bottom: box.bottom + pad };
+    var zoomed = overlay ? screenBox(box, true) : box;
+    return {
+      left: Math.min(box.left, zoomed.left) - COVER_PAD_X,
+      top: Math.min(box.top, zoomed.top) - COVER_PAD,
+      right: Math.max(box.right, zoomed.right) + COVER_PAD_X,
+      bottom: Math.max(box.bottom, zoomed.bottom) + COVER_PAD
+    };
   }
 
   function placeCover(cover, box, text) {
@@ -3288,6 +3321,7 @@
     cover.className = 'hidden';
     $('subtitle-text').style.background = ownBackground();
     $('subtitle-text').style.marginTop = '';
+    compactCoverText(false);
   }
 
   // "Örtsün"de önceki satırlar örtünün üstünde durur. Örtü İngilizce altyazının kutusu kadardır; aynı anda konuşan iki üç

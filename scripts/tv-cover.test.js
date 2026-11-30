@@ -34,27 +34,42 @@ function covers(outer, inner) {
 
 const line = { left: 0.2, top: 0.86, right: 0.8, bottom: 0.92 };
 
-test('uygulama içinde örtü satırın kutusu ve payı kadardır', () => {
+const near = (a, b) => Math.abs(a - b) < 1e-9;
+
+test('uygulama içinde örtü satırın kutusu ve küçük payı kadardır', () => {
   const api = load('band');
   assert.equal(api.isOverlay(), false);
-  const bounds = api.coverBounds(api.screenBox(line, false), false);
-  assert.ok(Math.abs(bounds.left - 0.188) < 1e-9 && Math.abs(bounds.right - 0.812) < 1e-9);
+  const bounds = api.coverBounds(line, false);
+  // Pay: yatayda genişliğin %0,6'sı, dikeyde yüksekliğin %0,4'ü (eskiden her yana %1,2).
+  assert.ok(near(bounds.left, 0.194) && near(bounds.right, 0.806), JSON.stringify(bounds));
+  assert.ok(near(bounds.top, 0.856) && near(bounds.bottom, 0.924), JSON.stringify(bounds));
 });
 
 test('katmanda TV resmi büyütse de örtü İngilizce satırı kaplar (#473)', () => {
   const api = load('band overlay');
   assert.equal(api.isOverlay(), true);
-  const bounds = api.coverBounds(api.screenBox(line, true), true);
+  const bounds = api.coverBounds(line, true);
   assert.ok(covers(bounds, zoomed(line, 1.05)), JSON.stringify(bounds));
-  // Eski hesap büyütülmüş satırı kaplamıyordu.
-  const old = load('band').coverBounds(line, false);
-  assert.ok(!covers(old, zoomed(line, 1.05)));
+  // Uygulama içindeki hesap büyütülmüş satırı kaplamaz.
+  const inApp = load('band').coverBounds(line, false);
+  assert.ok(!covers(inApp, zoomed(line, 1.05)));
 });
 
 test('katmanda TV resmi büyütmese de örtü satırı yine kaplar', () => {
   const api = load('overlay');
   for (const box of [line, { left: 0.05, top: 0.05, right: 0.4, bottom: 0.1 }, { left: 0.45, top: 0.48, right: 0.55, bottom: 0.52 }]) {
-    const bounds = api.coverBounds(api.screenBox(box, true), true);
+    const bounds = api.coverBounds(box, true);
     assert.ok(covers(bounds, box), JSON.stringify({ box, bounds }));
   }
+});
+
+// GTA 6: altyazının (alt kenarı ~0,924) ~20 piksel altında görev satırı (~0,941) durur. Örtü satırın altına yalnız küçük pay
+// kadar iner; eskiden uygulama içinde %1,2, katmanda büyütülmüş yerin %2,2 altına (~0,967) iniyordu.
+test('örtü satırın altına yalnız küçük pay kadar iner (GTA 6 görev satırı açıkta kalır)', () => {
+  const gta = { left: 0.303, top: 0.88, right: 0.697, bottom: 0.924 };
+  const inApp = load('').coverBounds(gta, false);
+  assert.ok(inApp.bottom <= gta.bottom + 0.004 + 1e-9 && inApp.bottom < 0.941, JSON.stringify(inApp));
+  // Katman: büyütülmüş yerin altına da yalnız aynı pay.
+  const overlay = load('overlay').coverBounds(gta, true);
+  assert.ok(near(overlay.bottom, zoomed(gta, 1.05).bottom + 0.004), JSON.stringify(overlay));
 });

@@ -148,11 +148,12 @@ for (const placement of ['cover', 'above', 'below', 'fixed']) {
   });
 }
 
-test('görev satırının yeri gelmezse (eski bilgisayar) yerleşim değişmez; yer kalkınca altyazı yerine döner',
+test('görev satırının yeri gelmese de (eski bilgisayar) örtü ona inmez; yer kalkınca altyazı yerine döner',
   { skip: !browser && 'Chrome/Edge bulunamadı' }, () => {
     const old = render('cover', 'none');
-    // Düzeltmeden önceki durum: iki satırlık Türkçe İngilizce satırın ortasına göre büyüyüp görev satırına iniyordu.
-    assert.ok(bottomOf(old.shown) > objective.top * old.shown.height, `beklenen eski örtüşme yok: ${JSON.stringify(old.shown)}`);
+    // Eskiden iki satırlık Türkçe İngilizce satırın ortasına göre büyüyüp görev satırına iniyordu; yer gelmeyince kaydırılacak
+    // bir şey bilinmiyordu. Örtü artık İngilizce satırın alt kenarında kalır, yalnız yukarı büyür (app.js layout).
+    assert.ok(bottomOf(old.shown) <= objective.top * old.shown.height, `örtü görev satırına indi: ${JSON.stringify(old.shown)}`);
     const moved = render('cover', 'event');
     assert.deepEqual(moved.gone.text, old.shown.text);
   });
