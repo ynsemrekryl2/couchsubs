@@ -908,6 +908,22 @@
   // --- Altyazı ---
 
   // Kutunun sayıları geçerli mi (0–1 arası, sağ soldan, alt üstten büyük).
+  // Aynı çeviriyle gelen yeniden okuma örtüyü büyütmez. Bilgisayar ekrandaki satırı yeniden okuyunca (yazı tanıma farkı ya
+  // da pakette aynı satıra eşleşen okuma) çeviriyi okumanın kutusuyla yeniden gönderir: kimi zaman "replace" ile, kimi
+  // zaman yeni satır diye. Okumaya yakındaki bir kırıntı karışınca ("But you know what? Since I like you, ne", "...He's like
+  // a ghost. the day. He's like", GTA 6) kutu 3-4 satır boyuna çıkıyor, örtü ~1 sn kocaman bir siyah kutu olup alttaki görev
+  // satırına da iniyordu. Çeviri aynıysa İngilizce satır da aynıdır: kutu
+  // küçülebilir ya da aynı kalır; bir kenarı (biraz paydan fazla) dışarı taşıyorsa ekrandaki kutu kalır.
+  var boxFromLine = false;
+  var REREAD_SLACK_Y = 0.006;
+  var REREAD_SLACK_X = 0.012;
+  function sameLineBox(shown, next) {
+    if (!next) return shown;
+    var grows = next.top < shown.top - REREAD_SLACK_Y || next.bottom > shown.bottom + REREAD_SLACK_Y ||
+      next.left < shown.left - REREAD_SLACK_X || next.right > shown.right + REREAD_SLACK_X;
+    return grows ? shown : next;
+  }
+
   function validBox(box) {
     if (!box || typeof box !== 'object') return null;
     var keys = ['left', 'top', 'right', 'bottom'];
@@ -1319,6 +1335,8 @@
   function showSubtitle(text, duration, box, paragraphs, replaces, speakers) {
     var now = Date.now();
     var current = rawText('subtitle-text');
+    // Ekrandaki çevirinin aynısı (bilgisayar "replace" ile ya da yeni satır diye göndermiş olsun): kutu büyümez.
+    var reread = !paragraphs && $('subtitle').className !== 'hidden' && current === text && boxFromLine;
     // Önceki satır kısa göründüyse yeni satırın üstünde kalır. Aynı cümlenin başka bir okunuşu (ya da yeniden gelen
     // satır) ikinci çeviri gibi durmasın diye üste çıkmaz; görev paneli gibi çok satırlı yazılar da üst üste binmez.
     if (replacesCurrent(replaces, paragraphs)) {
@@ -1335,7 +1353,9 @@
     shownAt = now;
     shownParagraphs = !!paragraphs;
     holdUntil = shownAt + Math.min(HOLD_MAX_MS, 2000 + text.length * 60);
-    currentBox = validBox(box);
+    currentBox = reread ? sameLineBox(currentBox, validBox(box)) : validBox(box);
+    // Kutu bu satırın kendi okumasından mı (son bilinen yerden değil): yalnız o zaman yeniden okumada korunur.
+    boxFromLine = !!currentBox && !paragraphs;
     // Oyundaki altyazının yeri gelmezse son bilinen yer kullanılır (Mac, Windows ve OBS katmanı ile aynı): "Örtsün"de orası
     // örtülür, "Üstünde"/"Altında"da çeviri onun üstünde/altında kalır. Eskiden "Üstünde"de yeri gelmeyen satır sabit
     // yüksekliğe (alttan %7) iniyor, alttaki İngilizce satırın üstüne biniyordu (X, beta.89, TCL Android TV).

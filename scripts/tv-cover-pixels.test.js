@@ -602,3 +602,41 @@ test('TV: en küçük boyda örtü İngilizce satırın kutusundan (ve küçük 
     fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
+
+// TV'de kayıt (GTA 6, Android TV katmanı): bilgisayar ekrandaki satırı yeniden okuyup aynı çeviriyi "replace" ile gönderiyor;
+// okumaya bir kırıntı karışınca ("But you know what? Since I like you, ne") kutu 0,894-0,918'den 0,823-0,922'ye çıkıyor,
+// örtü ~1 sn 57 pikselden 139-156 piksele büyüyüp görev satırına iniyordu. Aynı çeviride örtü büyümez; küçülebilir.
+// Çeviri değişirse (yeni satır) yeni kutu her zaman geçerlidir.
+test('TV: aynı çeviriyle gelen yeniden okuma (replace ile ya da işaretsiz) örtüyü büyütmez, yeni satır büyütür', { skip }, () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'couchsubs-cover-reread-'));
+  try {
+    const line = { left: 0.336, top: 0.894, right: 0.664, bottom: 0.918 };
+    const noisy = { left: 0.316, top: 0.8226, right: 0.684, bottom: 0.9222 };
+    const tight = { left: 0.34, top: 0.896, right: 0.66, bottom: 0.917 };
+    const text = 'Ama biliyor musun? Seni sevdiğimden,';
+    const rect = `(function () { var r = document.getElementById('subtitle-cover').getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; })()`;
+    const send = (data) => `__send('subtitle', ${JSON.stringify(Object.assign({ duration: 8000 }, data))});`;
+    const events = `var out = {};
+      __send('style', ${JSON.stringify(tvStyle('cover', 20))});
+      ${send({ text, box: line })} out.first = ${rect};
+      ${send({ text, box: noisy, replace: true })} out.reread = ${rect};
+      ${send({ text, box: tight, replace: true })} out.shrunk = ${rect};
+      ${send({ text, box: noisy })} out.plainReread = ${rect};
+      ${send({ text: 'Başka bir satır.', box: noisy })} out.next = ${rect};
+      document.body.className += ' overlay';
+      ${send({ text, box: line })} out.overlayFirst = ${rect};
+      ${send({ text, box: noisy, replace: true })} out.overlayReread = ${rect};
+      var pre = document.createElement('pre'); pre.id = 'result';
+      pre.textContent = btoa(JSON.stringify(out)); document.body.appendChild(pre);`;
+    const m = result(run(['--virtual-time-budget=31000', '--dump-dom', tvPage(temp, events, { english: line })], temp));
+    assert.deepEqual(m.reread, m.first, 'kırıntılı yeniden okuma örtüyü büyüttü: ' + JSON.stringify(m));
+    assert.deepEqual(m.overlayReread, m.overlayFirst, 'katmanda kırıntılı yeniden okuma örtüyü büyüttü: ' + JSON.stringify(m));
+    // Aynı çeviri "replace" işareti olmadan (yeni satır diye) gelse de örtü büyümez ("...a ghost. the day. He's like").
+    assert.deepEqual(m.plainReread, m.shrunk, 'işaretsiz yeniden okuma örtüyü büyüttü: ' + JSON.stringify(m));
+    assert.ok(m.shrunk.bottom - m.shrunk.top <= m.first.bottom - m.first.top, 'küçülmeli: ' + JSON.stringify(m));
+    assert.ok(m.next.top < m.first.top - 50, 'yeni satırın büyük kutusu örtülmeli: ' + JSON.stringify(m));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
