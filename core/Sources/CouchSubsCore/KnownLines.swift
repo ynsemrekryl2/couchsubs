@@ -371,6 +371,12 @@ public enum KnownGate: Equatable, Sendable {
     /// Kümede yok: gösterilmez.
     case unknown
 
+    /// Okuma oyun metninde bulundu: "Yalnızca Oyun Paketi" bu satırı pakette olmadığı için atmaz.
+    public var isKnown: Bool {
+        if case .known = self { return true }
+        return false
+    }
+
     /// Kümeyle karar (küme yoksa `.open`).
     public static func check(_ text: String, in lines: KnownLines?) -> KnownGate {
         guard let lines else { return .open }

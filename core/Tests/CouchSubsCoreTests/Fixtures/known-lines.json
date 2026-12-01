@@ -433,6 +433,73 @@
       }
     },
     {
+      "name": "kapı ve Yalnızca Oyun Paketi açık: oyun metnindeki satır pakette olmasa da motora gider",
+      "gate": true,
+      "packOnly": true,
+      "pack": {
+        "Okay.": "Tamam."
+      },
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "Okay.",
+          "times": 4
+        },
+        {
+          "text": "Stay close. Backup is on the way.",
+          "times": 4
+        },
+        {
+          "text": "Your package will arrive tomorrow morning.",
+          "times": 4
+        }
+      ],
+      "expect": {
+        "engineCalls": [
+          "Stay close. Backup is on the way."
+        ],
+        "shown": [
+          "Tamam.",
+          "Stay close. Backup is on the way."
+        ],
+        "poolOffers": [
+          "Stay close. Backup is on the way."
+        ],
+        "minClears": 1,
+        "skippedLog": true
+      }
+    },
+    {
+      "name": "kapı yok, Yalnızca Oyun Paketi açık: pakette olmayan satır bugünkü gibi atılır",
+      "gate": false,
+      "packOnly": true,
+      "pack": {
+        "Okay.": "Tamam."
+      },
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "Okay.",
+          "times": 4
+        },
+        {
+          "text": "Stay close. Backup is on the way.",
+          "times": 4
+        }
+      ],
+      "expect": {
+        "engineCalls": [],
+        "shown": [
+          "Tamam."
+        ],
+        "poolOffers": [
+          "Stay close. Backup is on the way."
+        ],
+        "minClears": 1,
+        "skippedLog": false
+      }
+    },
+    {
       "name": "kapı yok: bütün satırlar bugünkü gibi çevrilir",
       "gate": false,
       "pack": {

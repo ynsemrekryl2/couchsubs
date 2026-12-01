@@ -128,7 +128,8 @@ final class KnownLinesTests: XCTestCase {
             let translator = KnownTranslator(), sender = KnownSender()
             var log: [String] = []
             var offers: [String] = []
-            let pipeline = SubtitlePipeline(reader: KnownReader(reads), translator: translator, server: sender, clock: { time })
+            let pipeline = SubtitlePipeline(reader: KnownReader(reads), translator: translator, server: sender, clock: { time },
+                                            packOnly: item["packOnly"] as? Bool ?? false)
             pipeline.packLookup = { pack[$0].map { PackMatch(text: $0, spoken: []) } }
             pipeline.onPackMiss = { offers.append($0) }
             if item["gate"] as! Bool { pipeline.knownLookup = { KnownGate.check($0, in: lines) } }

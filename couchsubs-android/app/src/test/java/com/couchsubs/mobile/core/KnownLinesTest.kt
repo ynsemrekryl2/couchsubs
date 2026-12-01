@@ -130,6 +130,8 @@ class KnownLinesTest {
                 packLookup = { text -> pack[text]?.let { PackMatch(it) } }
                 onPackMissed = { offers.add(it) }
                 if (gate) knownLookup = { text -> KnownGate.check(text, lines) }
+                val packOnlyMode = item.optBoolean("packOnly", false)
+                packOnly = { packOnlyMode }
                 onLog = { log.add(it) }
             }
             try {
