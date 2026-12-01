@@ -591,6 +591,11 @@ class AppSettings(context: Context) : AreaStore {
         get() = enumOr(prefs.getString("tvDisplayMode", null), com.couchsubs.mobile.core.TvDisplayMode.AUTO)
         set(value) = prefs.edit().putString("tvDisplayMode", value.name).apply()
 
+    /** Katmanda TV resmi büyütüyor mu (Mac, Windows ve iPhone'daki "TV görüntüyü büyütüyor mu" seçimi). */
+    var tvOverlayZoom: com.couchsubs.mobile.core.TvOverlayZoom
+        get() = enumOr(prefs.getString("tvOverlayZoom", null), com.couchsubs.mobile.core.TvOverlayZoom.AUTO)
+        set(value) = prefs.edit().putString("tvOverlayZoom", value.name).apply()
+
     /**
      * TV'de çevirinin yeri: İngilizce altyazının üstünü örtsün (varsayılan), üstünde, altında ya da sabit yükseklikte.
      * Üstünde/altında seçilince oyundaki İngilizce altyazı da görünür (Mac ve Windows'taki Yeri seçimi, iPhone ile aynı).
@@ -617,7 +622,8 @@ class AppSettings(context: Context) : AreaStore {
         get() = SubtitleStyle(fontSize = fontSize, placement = tvPlacement,
             bottomPercent = tvBottomPercent, background = tvBackground, backgroundShape = tvBackgroundShape, corners = corners, bold = bold, textColor = textColor,
             stackPrevious = stackPrevious, displayMode = tvDisplayMode, backgroundColor = backgroundColor, textHex = textHex,
-            nameColorMode = nameColorMode, nameHex = nameHex, characterColors = characterColors, nameOnly = nameOnly, hdmiInput = hdmiInput)
+            nameColorMode = nameColorMode, nameHex = nameHex, characterColors = characterColors, nameOnly = nameOnly, hdmiInput = hdmiInput,
+            overlayZoom = tvOverlayZoom)
 
     /**
      * TV'deki yazı boyu (Mac/iPhone style.fontSize; Ayarlar › Altyazı Görünümü › Yazı Boyutu 16–50 px kaydırıcısı bunu
@@ -827,7 +833,7 @@ class AppSettings(context: Context) : AreaStore {
         /** Görünüm ayarlarının kayıt adları: biri değişince TV'ye yeni görünüm gider. */
         val STYLE_KEYS = setOf("subtitleScale", "fontSize", "textColor", "textHex", "tvFontSize", "tvBackground", "backgroundColor",
             "tvBackgroundShape", "corners", "bold", "stackPrevious", "tvDisplayMode", "tvPlacement", "tvBottomPercent", "nameColorMode", "nameHex",
-            "characterColors", "nameOnly", "hdmiInput", "speakerColors")
+            "characterColors", "nameOnly", "hdmiInput", "speakerColors", "tvOverlayZoom")
 
         /** Oyunun dili seçenekleri (Mac/iPhone LanguageCard ile aynı sıra). */
         val GAME_LANGUAGES = listOf("en", "ja", "de", "fr", "es")

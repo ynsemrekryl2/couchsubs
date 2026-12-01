@@ -2545,6 +2545,13 @@ final class PhoneModel: ObservableObject {
     }
 
     /// Deneme altyazısı: TV'de ya da telefon ekranında yazının nasıl göründüğü.
+    /// "TV'de dene" (Profil › TV görüntüyü büyütüyor mu): TV bir dakika boyunca İngilizce satırın iki olası yerini çerçeveler.
+    func sendZoomTest() {
+        server.sendStyle(settings.style)
+        server.sendZoomTest()
+        sendTestSubtitle()
+    }
+
     func sendTestSubtitle() {
         Task {
             try? await startServer()

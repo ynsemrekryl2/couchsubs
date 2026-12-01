@@ -959,6 +959,9 @@ private struct AdvancedSettings: View {
                     // Görüntü modu yalnız Android TV'de anlamlı.
                     if model.settings.output.showsOnTV, model.tv?.brand == .androidTV {
                         AndroidDisplayModePicker(mode: $model.settings.style.displayMode)
+                        if model.settings.style.displayMode != .inApp {
+                            OverlayZoomPicker(zoom: $model.settings.style.overlayZoom) { model.sendZoomTest() }
+                        }
                     }
                 }
                 DSCard(scrolls: false) {

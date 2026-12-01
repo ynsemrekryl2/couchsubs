@@ -52,6 +52,7 @@ public partial class SettingsView : UserControl
         PartialWait.Value = settings.PartialWaitMs / 1000.0;
         ShowWaits();
         DisplayMode.SelectedItem = DisplayMode.Items.Cast<ComboBoxItem>().First(item => (string)item.Tag == settings.Style.DisplayMode.ToString());
+        OverlayZoom.SelectedItem = OverlayZoom.Items.Cast<ComboBoxItem>().First(item => (string)item.Tag == settings.Style.OverlayZoom.ToString());
         // Yalnız çeviri modeli olan diller listelenir; tek dil varsa seçim yerine dilin adı yazılır.
         foreach (var (code, name) in Languages.Where(l => controller.SupportsLanguage(l.Code)))
             GameLanguage.Items.Add(new ComboBoxItem { Content = text[name], Tag = code, IsSelected = code == settings.SourceLanguage });
@@ -688,6 +689,9 @@ public partial class SettingsView : UserControl
         // Görüntü modu yalnız Android TV uygulamasında var (Gelişmiş).
         DisplayModePanel.Visibility = controller.ShowsOnTv && controller.Tv?.Brand == TvBrand.AndroidTv
             ? Visibility.Visible : Visibility.Collapsed;
+        // Katmanda TV resmi büyütüyor mu: uygulama içi seçiliyse resim büyütülmez, sorulmaz.
+        OverlayZoomPanel.Visibility = DisplayModePanel.Visibility == Visibility.Visible
+            && controller.Settings.Style.DisplayMode != TvDisplayMode.InAppOnly ? Visibility.Visible : Visibility.Collapsed;
         // Türkçenin yeri TV ve OBS içindir; bilgisayar ekranında "ekrandaki konum ayarı işlemiyor" sanılıyordu (Genzo,
         // 2026-11-13). Bilgisayar ekranındaki pencere Altyazı Penceresi kartında taşınır.
         PlacementCard.Visibility = controller.Settings.Output.UsesPlacement() ? Visibility.Visible : Visibility.Collapsed;
@@ -1895,7 +1899,16 @@ public partial class SettingsView : UserControl
     {
         if (DisplayMode.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
         Update(s => s with { Style = s.Style with { DisplayMode = Enum.Parse<TvDisplayMode>(tag) } });
+        ShowStyleTitle();
     }
+
+    private void OnOverlayZoom(object sender, SelectionChangedEventArgs e)
+    {
+        if (OverlayZoom.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        Update(s => s with { Style = s.Style with { OverlayZoom = Enum.Parse<TvOverlayZoom>(tag) } });
+    }
+
+    private void OnZoomTest(object sender, RoutedEventArgs e) => controller.SendZoomTest();
 
     private void OnLanguage(object sender, SelectionChangedEventArgs e)
     {

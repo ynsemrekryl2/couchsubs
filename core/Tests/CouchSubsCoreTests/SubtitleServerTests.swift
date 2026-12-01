@@ -758,6 +758,32 @@ final class SubtitleServerTests: XCTestCase {
                                              textColor: .white, displayMode: .auto))
     }
 
+    /// Katmanda TV resmi büyütüyor mu (Ayarlar › TV görüntüyü büyütüyor mu): TV'ye `overlayZoom`; eski kayıtta ve bilinmeyen
+    /// değerde "Bilmiyorum" (iki yer birlikte örtülür).
+    func testOverlayZoomIsSentAndOldStyleDefaultsToAuto() throws {
+        var style = SubtitleStyle()
+        XCTAssertEqual(style.overlayZoom, .auto)
+        XCTAssertEqual(style.json["overlayZoom"] as? String, "auto")
+        style.overlayZoom = .none
+        XCTAssertEqual(try JSONDecoder().decode(SubtitleStyle.self, from: JSONEncoder().encode(style)).overlayZoom, .none)
+        XCTAssertEqual(style.json["overlayZoom"] as? String, "none")
+        XCTAssertEqual(try JSONDecoder().decode(SubtitleStyle.self, from: Data(#"{"overlayZoom":"yeni"}"#.utf8)).overlayZoom, .auto)
+        XCTAssertEqual(try JSONDecoder().decode(SubtitleStyle.self, from: Data("{}".utf8)).overlayZoom, .auto)
+    }
+
+    func testZoomTestEventCarriesItsDuration() async throws {
+        let server = SubtitleServer(port: 0)
+        let port = try await server.start()
+        defer { server.stop() }
+        let (bytes, _) = try await URLSession.shared.bytes(from: URL(string: "http://127.0.0.1:\(port)/events")!)
+        try await waitUntil { server.connectedClients == 1 }
+        server.sendZoomTest()
+        server.clear()
+        let lines = try await readLines(bytes, until: "event: clear")
+        let index = try XCTUnwrap(lines.firstIndex(of: "event: zoom-test"))
+        XCTAssertEqual(lines[index + 1], #"data: {"duration":60000}"#)
+    }
+
     func testBackgroundShapeIsSentAndOldStyleDefaultsToFit() throws {
         var style = SubtitleStyle(background: 100)
         XCTAssertEqual(style.backgroundShape, .fit)

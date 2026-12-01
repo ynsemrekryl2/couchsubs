@@ -64,6 +64,19 @@ public enum TVDisplayMode: String, Codable, CaseIterable, Sendable {
     case overlay
 }
 
+/// Android TV katmanında TV'nin HDMI resmini büyütüp büyütmediği (Ayarlar › "TV görüntüyü büyütüyor mu"; Windows
+/// TvOverlayZoom, Android TvOverlayZoom ile aynı). TV'ye `overlayZoom`. Katmanda HDMI'yı TV'nin kendi ekranı çizer; çoğu
+/// TV resmi %5'e kadar büyütür (#473), bazısı büyütmez. Bilinmezken örtü satırın iki olası yerini birlikte kapatır, en
+/// küçük puntoda İngilizce satırın ~2,5 katı boyda kalıyordu. Kullanıcı "TV'de dene" ile (`sendZoomTest`) görüp seçer.
+public enum TVOverlayZoom: String, Codable, CaseIterable, Sendable {
+    /// Bilinmiyor: iki yer birlikte örtülür (eski davranış; eski TV uygulaması alanı tanımaz, böyle davranır).
+    case auto
+    /// TV resmi büyütmüyor: örtü karedeki yerde.
+    case none
+    /// TV resmi büyütüyor: örtü büyütülmüş yerde.
+    case zoomed
+}
+
 /// TV'de altyazının görünümü.
 public struct SubtitleStyle: Codable, Equatable, Sendable {
     /// 36 (küçük), 46 (orta), 58 (büyük), 72 (çok büyük)
@@ -100,6 +113,8 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     /// Kurulumda seçilen TV girişi (HDMI 1–4); TV uygulaması değer değişince o girişi açar (TV'de elle seçilen giriş,
     /// aynı değer yeniden gelince ezilmez). nil: seçilmedi. TV'ye `hdmiInput`.
     public var hdmiInput: Int?
+    /// Katmanda TV resmi büyütüyor mu; yalnız Android TV uygulaması kullanır. TV'ye `overlayZoom`.
+    public var overlayZoom: TVOverlayZoom
 
     public static let defaultBackgroundColor = "#101014"
 
@@ -107,7 +122,8 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
                 corners: SubtitleCorners = .round, bold: Bool = false,
                 textColor: SubtitleTextColor = .white, displayMode: TVDisplayMode = .auto, stackPrevious: Bool = true,
                 backgroundColor: String = SubtitleStyle.defaultBackgroundColor, textHex: String? = nil, nameColorMode: NameColorMode = .speaker,
-                nameHex: String? = nil, characterColors: [String: String] = [:], nameOnly: Bool = false, hdmiInput: Int? = nil) {
+                nameHex: String? = nil, characterColors: [String: String] = [:], nameOnly: Bool = false, hdmiInput: Int? = nil,
+                overlayZoom: TVOverlayZoom = .auto) {
         self.fontSize = fontSize
         self.bottomPercent = bottomPercent
         self.placement = placement
@@ -125,11 +141,12 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         self.characterColors = characterColors
         self.nameOnly = nameOnly
         self.hdmiInput = hdmiInput
+        self.overlayZoom = overlayZoom
     }
 
     private enum CodingKeys: String, CodingKey {
         case fontSize, bottomPercent, placement, background, backgroundShape, corners, bold, textColor, displayMode, stackPrevious
-        case backgroundColor, textHex, nameColorMode, nameHex, characterColors, nameOnly, hdmiInput
+        case backgroundColor, textHex, nameColorMode, nameHex, characterColors, nameOnly, hdmiInput, overlayZoom
     }
 
     /// Eski sürümün kaydettiği ayarlarda yeni alanlar yoktur; eksikler varsayılanla dolar.
@@ -155,6 +172,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
             .compactMapValues { Self.hex($0) } ?? [:]
         nameOnly = (try? values.decodeIfPresent(Bool.self, forKey: .nameOnly)) ?? defaults.nameOnly
         hdmiInput = ((try? values.decodeIfPresent(Int.self, forKey: .hdmiInput)) ?? nil).flatMap { (1...4).contains($0) ? $0 : nil }
+        overlayZoom = (try? values.decodeIfPresent(TVOverlayZoom.self, forKey: .overlayZoom)) ?? defaults.overlayZoom
     }
 
     /// Bizim çizdiğimiz kutunun köşe yarıçapı: "Köşeli"de 0, yoksa `radius`.
@@ -171,7 +189,8 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         ["fontSize": fontSize, "bottomPercent": bottomPercent, "placement": placement.rawValue,
          "background": max(0, min(100, background)), "backgroundShape": backgroundShape.rawValue, "corners": corners.rawValue, "bold": bold, "textColor": textColor.rawValue,
          "displayMode": displayMode.rawValue, "stackPrevious": stackPrevious,
-         "backgroundColor": backgroundColor, "nameOnly": nameOnly, "wholeLine": nameColorMode == .line]
+         "backgroundColor": backgroundColor, "nameOnly": nameOnly, "wholeLine": nameColorMode == .line,
+         "overlayZoom": overlayZoom.rawValue]
             .merging(textHex.map { ["textHex": $0] } ?? [:]) { $1 }
             .merging(hdmiInput.map { ["hdmiInput": $0] } ?? [:]) { $1 }
     }
@@ -724,6 +743,12 @@ public final class SubtitleServer: @unchecked Sendable {
         }
         guard changed else { return }
         broadcast(event: "objective", json: box.map { ["box": Self.json($0)] } ?? [:])
+    }
+
+    /// "TV'de dene" (Ayarlar › TV görüntüyü büyütüyor mu): TV örtüyü `durationMs` boyunca saydam yapar, İngilizce satırın
+    /// iki olası yerini çerçeveler (kırmızı: büyütme yok, yeşil: %5 büyütülmüş). Eski TV uygulaması olayı yok sayar.
+    public func sendZoomTest(durationMs: Int = 60000) {
+        broadcast(event: "zoom-test", json: ["duration": durationMs])
     }
 
     /// TV uygulamasını kapatır; çeviri durduğunda TV kendi girişine (HDMI) döner (#268, Windows ile aynı). Yalnız

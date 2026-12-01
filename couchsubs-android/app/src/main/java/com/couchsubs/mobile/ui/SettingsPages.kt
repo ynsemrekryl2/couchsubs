@@ -74,6 +74,7 @@ import com.couchsubs.mobile.core.SubtitlePlacement
 import com.couchsubs.mobile.core.SubtitleTextColor
 import com.couchsubs.mobile.core.TranslationPace
 import com.couchsubs.mobile.core.TvDisplayMode
+import com.couchsubs.mobile.core.TvOverlayZoom
 import com.couchsubs.mobile.remoteplay.ConsoleIpEntry
 import com.couchsubs.mobile.remoteplay.LoginPasscode
 import com.couchsubs.mobile.service.LiveState
@@ -1173,6 +1174,8 @@ private fun AdvancedPage() {
     var shape by remember { mutableStateOf(settings.tvBackgroundShape) }
     var stackPrevious by remember { mutableStateOf(settings.stackPrevious) }
     var displayMode by remember { mutableStateOf(settings.tvDisplayMode) }
+    var overlayZoom by remember { mutableStateOf(settings.tvOverlayZoom) }
+    val context = LocalContext.current
     Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
         SectionTitle(stringResource(R.string.ss_subtitles))
         if (settings.target.usesPlacement) SettingUnit(stringResource(R.string.settings_background_area), stringResource(R.string.settings_background_note)) {
@@ -1193,6 +1196,18 @@ private fun AdvancedPage() {
                 stringResource(R.string.settings_display_mode_overlay)), displayMode.ordinal) {
                 displayMode = TvDisplayMode.entries[it]
                 settings.tvDisplayMode = displayMode
+            }
+        }
+        // Katmanda TV resmi büyütüyor mu (Mac, Windows ve iPhone ile aynı): bilinince örtü İngilizce satır boyunda kalır.
+        if (settings.installedTv?.brand == TvBrand.ANDROID_TV && displayMode != TvDisplayMode.IN_APP_ONLY) SettingUnit(
+            stringResource(R.string.settings_overlay_zoom), stringResource(R.string.settings_overlay_zoom_note)) {
+            Segmented(listOf(stringResource(R.string.settings_overlay_zoom_auto), stringResource(R.string.settings_overlay_zoom_none),
+                stringResource(R.string.settings_overlay_zoom_zoomed)), overlayZoom.ordinal) {
+                overlayZoom = TvOverlayZoom.entries[it]
+                settings.tvOverlayZoom = overlayZoom
+            }
+            SecondaryButton(stringResource(R.string.settings_overlay_zoom_test)) {
+                TranslationService.zoomTest(context, context.getString(R.string.test_subtitle_text))
             }
         }
     }

@@ -60,6 +60,7 @@ public enum SubtitleCorners
 /// <param name="NameOnly">Konuşan rengi yalnız adı boyar (yeni arayüz). TV'ye <c>nameOnly</c>.</param>
 /// <param name="HdmiInput">Kurulumda seçilen TV girişi (1–4); yoksa null. TV'ye <c>hdmiInput</c>.</param>
 /// <param name="Corners">Kutunun köşeleri. TV'ye <c>corners</c> ("round"/"square"); eski TV uygulamaları tanımaz, yuvarlak çizer.</param>
+/// <param name="OverlayZoom">Katmanda TV resmi büyütüyor mu (Ayarlar › TV görüntüyü büyütüyor mu). TV'ye <c>overlayZoom</c>.</param>
 public sealed record SubtitleStyle(
     int FontSize = 46,
     int BottomPercent = 7,
@@ -77,7 +78,8 @@ public sealed record SubtitleStyle(
     IReadOnlyDictionary<string, string>? CharacterColors = null,
     bool NameOnly = false,
     int? HdmiInput = null,
-    SubtitleCorners Corners = SubtitleCorners.Round)
+    SubtitleCorners Corners = SubtitleCorners.Round,
+    TvOverlayZoom OverlayZoom = TvOverlayZoom.Auto)
 {
     public const string DefaultBackgroundColor = "#101014";
 
@@ -93,6 +95,22 @@ public sealed record SubtitleStyle(
 
     /// <summary>Zeminin rengi ("#RRGGBB"); bozuk kayıtta varsayılan.</summary>
     public string BackgroundRgb => Hex(BackgroundColor) ?? DefaultBackgroundColor;
+}
+
+/// <summary>
+/// Android TV katmanında TV'nin HDMI resmini büyütüp büyütmediği (Mac/iPhone TVOverlayZoom, Android TvOverlayZoom ile
+/// aynı). Çoğu TV resmi %5'e kadar büyütür (#473), bazısı büyütmez. Bilinmezken örtü satırın iki olası yerini birlikte
+/// kapatır, en küçük puntoda İngilizce satırın ~2,5 katı boyda kalıyordu. Kullanıcı "TV'de dene" ile görüp seçer.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<TvOverlayZoom>))]
+public enum TvOverlayZoom
+{
+    /// <summary>Bilinmiyor: iki yer birlikte örtülür (eski TV uygulaması alanı tanımaz, böyle davranır).</summary>
+    [JsonStringEnumMemberName("auto")] Auto,
+    /// <summary>TV resmi büyütmüyor: örtü karedeki yerde.</summary>
+    [JsonStringEnumMemberName("none")] None,
+    /// <summary>TV resmi büyütüyor: örtü büyütülmüş yerde.</summary>
+    [JsonStringEnumMemberName("zoomed")] Zoomed,
 }
 
 /// <summary>Altyazı Görünümü › Karakter Adı (Mac NameColorMode ile aynı değerler).</summary>
@@ -540,6 +558,14 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         if (box is { } b) json["box"] = BoxJson(b);
         Broadcast(Frame("objective", json), subtitle: true);
     }
+
+    /// <summary>
+    /// "TV'de dene" (Ayarlar › TV görüntüyü büyütüyor mu): TV örtüyü <paramref name="durationMs"/> boyunca saydam yapar,
+    /// İngilizce satırın iki olası yerini çerçeveler (kırmızı: büyütme yok, yeşil: %5 büyütülmüş). Eski TV yok sayar.
+    /// Mac/iPhone ve Android aynı.
+    /// </summary>
+    public void SendZoomTest(int durationMs = 60000) =>
+        Broadcast(Frame("zoom-test", new SortedDictionary<string, object> { ["duration"] = durationMs }));
 
     public void Clear()
     {
@@ -1374,6 +1400,12 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
                 _ => "inApp",
             },
             ["fontSize"] = style.FontSize,
+            ["overlayZoom"] = style.OverlayZoom switch
+            {
+                TvOverlayZoom.None => "none",
+                TvOverlayZoom.Zoomed => "zoomed",
+                _ => "auto",
+            },
             ["placement"] = style.Placement.ToString().ToLowerInvariant(),
             ["setApart"] = setApart,
             ["stackPrevious"] = style.StackPrevious,

@@ -171,7 +171,9 @@ test('yerindeki görev kutusu kaymaz, altyazı onun da üstünde kalır (720p, 1
 test('görev satırı altyazının üstündeyse altyazı kaymaz', { skip: !browser && 'Chrome/Edge bulunamadı' }, () => {
   const above = render('cover', 'none');
   const r = render('cover', 'keep');
-  assert.ok(r.shown.text[3] < above.shown.text[3], 'altyazı görev satırının altındayken kaymalı');
+  // Görev satırı altyazının altında: altyazı ve örtü ona inmez (gerekirse kayar; örtü dar olunca kaymaya gerek kalmaz).
+  assert.ok(bottomOf(r.shown) <= objective.top * r.shown.height, 'altyazı görev satırına indi: ' + JSON.stringify(r.shown));
+  assert.ok(r.shown.text[3] <= above.shown.text[3], 'altyazı aşağı kaydı');
 });
 
 // Bilgisayar altyazının alt satırını görev satırı sanıp yerini gönderdiğinde (GTA 6, "görev satırının yeri y 0.89-0.92",

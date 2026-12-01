@@ -924,6 +924,67 @@
     return grows ? shown : next;
   }
 
+  // "TV'de dene" (Ayarlar › TV görüntüyü büyütüyor mu): örtü bir süre saydam olur, İngilizce satırın iki olası yeri
+  // çerçevelenir: kırmızı karedeki yer (TV resmi büyütmüyor), yeşil %5 büyütülmüş yer. Kullanıcı İngilizcenin hangisine
+  // oturduğuna bakıp ayarı seçer. Her yeni altyazıda çerçeveler onun yerine taşınır.
+  var ZOOM_TEST_MS = 60000;
+  var zoomTestTimer = null;
+  function zoomFrame(id, color) {
+    var el = $(id);
+    if (!el) {
+      el = document.createElement('div');
+      el.id = id;
+      el.style.cssText = 'position:absolute;z-index:50;pointer-events:none;box-sizing:border-box;border:3px solid ' + color;
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+  function drawZoomTest() {
+    if (!zoomTestTimer) return;
+    var box = currentBox || lastCoverBox;
+    var legend = $('zoom-test-legend');
+    if (!legend) {
+      legend = document.createElement('div');
+      legend.id = 'zoom-test-legend';
+      legend.style.cssText = 'position:absolute;z-index:50;left:10%;right:10%;top:6%;text-align:center;font-size:30px;' +
+        'font-weight:700;color:#fff;background:rgba(0,0,0,0.75);padding:12px 20px;border-radius:12px';
+      document.body.appendChild(legend);
+    }
+    legend.textContent = t(box ? 'zoomTestLegend' : 'zoomTestWaiting');
+    var frames = [['zoom-test-raw', '#ff2d2d', box], ['zoom-test-zoomed', '#2dff5a', box && zoomedBox(box)]];
+    for (var i = 0; i < frames.length; i++) {
+      var el = zoomFrame(frames[i][0], frames[i][1]);
+      var b = frames[i][2];
+      el.style.display = b ? 'block' : 'none';
+      if (!b) continue;
+      el.style.left = (b.left * 100) + '%';
+      el.style.top = (b.top * 100) + '%';
+      el.style.width = ((b.right - b.left) * 100) + '%';
+      el.style.height = ((b.bottom - b.top) * 100) + '%';
+    }
+  }
+  function zoomedBox(box) {
+    function at(value) { return Math.max(0, Math.min(1, 0.5 + (value - 0.5) * OVERLAY_ZOOM)); }
+    return { left: at(box.left), top: at(box.top), right: at(box.right), bottom: at(box.bottom) };
+  }
+  function endZoomTest() {
+    clearTimeout(zoomTestTimer);
+    zoomTestTimer = null;
+    setBodyClass('zoom-test', false);
+    var ids = ['zoom-test-raw', 'zoom-test-zoomed', 'zoom-test-legend'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = $(ids[i]);
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    }
+  }
+  function zoomTest(data) {
+    var ms = data && typeof data.duration === 'number' ? Math.max(5000, Math.min(180000, data.duration)) : ZOOM_TEST_MS;
+    clearTimeout(zoomTestTimer);
+    zoomTestTimer = setTimeout(endZoomTest, ms);
+    setBodyClass('zoom-test', true);
+    drawZoomTest();
+  }
+
   function validBox(box) {
     if (!box || typeof box !== 'object') return null;
     var keys = ['left', 'top', 'right', 'bottom'];
@@ -1163,7 +1224,7 @@
   // satırın (GTA 6) ortasına konunca örtü altındaki görev satırına iniyordu. Örtü varken dikey iç boşluk yok, satır
   // yüksekliği 1.2: en küçük konuşma boyunda (sayfa yüksekliğinin %2,2'si) tek satır İngilizce satırın içine sığar.
   var COVER_TEXT_PAD = 0.3;
-  var COVER_LINE_HEIGHT = 1.2;
+  var COVER_LINE_HEIGHT = 1.0;
 
   function compactCoverText(on) {
     var el = $('subtitle-text');
@@ -1365,6 +1426,7 @@
     $('subtitle-text').style.textAlign = paragraphs ? 'left' : '';
     $('subtitle').className = '';
     layout();
+    drawZoomTest();
     setStatus('st-last', text.length > 40 ? text.slice(0, 40) + '…' : text);
     notePlace();
     clearTimeout(hideTimer);
@@ -3267,20 +3329,25 @@
   // Örtü İngilizce satırın kutusunu (biraz paylı) kaplar. Türkçe daha uzun ya da daha çok satırsa örtü çevirinin
   // kutusunu da içine alacak kadar büyür: eskiden çevirinin yarı saydam zemini siyah örtüden taşıyor, ekranda boyları
   // farklı iki kutu görünüyordu. Örtü çevirinin zeminini tamamen kapladığından ikisi tek bir siyah kutu gibi görünür.
-  // Pay: yanlarda genişliğin %1,2'si (1920'de 23 piksel), üstte yüksekliğin %1'i (1080'de 11 piksel), altta %0,8'i
-  // (9 piksel). Okuma kutusu harflere sıkı oturur; satır başı/sonu harfleri, aksanlar ve g/y/p kuyrukları kutudan taşar.
-  // Eskiden her yana %1,2 idi (katmanda %2,2); GTA 6'da altyazının ~18 piksel altındaki görev satırının ("Follow the
-  // plane", "Leave the area") üstü örtünün altında kalıyordu. Önce dikeyde %0,4, yanlarda %0,6'ya inilmişti; TV'de
-  // İngilizce kenarlardan görünüyordu. Alt pay görev satırına inmeyecek kadar kalır.
-  var COVER_PAD_TOP = 0.01;
-  var COVER_PAD_BOTTOM = 0.008;
-  var COVER_PAD_X = 0.012;
+  // Pay: yanlarda genişliğin %0,6'sı (1920'de 12 piksel), üstte ve altta yüksekliğin %0,3'ü (1080'de 3 piksel): en küçük
+  // puntoda örtü İngilizce satırla hemen hemen aynı boyda. Okuma kutusunun İngilizce yazıya birebir oturduğu TV'de
+  // görüldü (Android TV katmanı, deneme çerçeveleriyle). Eskiden üstte %1, altta %0,8, yanlarda %1,2 idi; katmanda TV
+  // resmi büyütüyor mu bilinmediğinden iki yer birden örtülünce kenarlardaki taşma pay sanılıyordu. Satırın tek yeri
+  // bilinmiyorsa (overlayZoom 'auto') iki yer yine birlikte örtülür.
+  var COVER_PAD_TOP = 0.003;
+  var COVER_PAD_BOTTOM = 0.003;
+  var COVER_PAD_X = 0.006;
 
   // Katman modu (Android TV, #473): HDMI'yı CouchSubs değil TV'nin kendi giriş ekranı çizer ve resmi çoğu TV'de kenar
   // taşmasıyla (overscan) %5'e kadar büyütür. İngilizce satırın yeri bilgisayarın gördüğü karedeki yeridir; ekranda daha
   // geniş ve kenara doğru kaymış durur. Örtü kareye göre çizilince İngilizce satırdan dar kalıyor, yazı yanlardan
   // görünüyordu (arka plan "Tam" olsa da saydam sanılıyordu). Uygulama içinde (TvView) resim büyütülmez; orada değişmez.
   var OVERLAY_ZOOM = 1.05;
+  // TV resmi büyütüyor mu (Ayarlar › "TV görüntüyü büyütüyor mu", style.overlayZoom): 'auto' bilinmiyor, satırın iki yeri
+  // de örtülür (göndermeyen eski bilgisayarda da); 'none' resim büyütülmüyor, yalnız karedeki yer; 'zoomed' yalnız
+  // büyütülmüş yer. Bilinmezken örtü satırın ~23 piksel altına iniyordu (1080'de, alttaki altyazıda); kullanıcı TV'de
+  // deneme çerçeveleriyle (zoomTest) hangisi olduğunu görüp seçer.
+  var overlayZoom = 'auto';
 
   function isOverlay() {
     return (' ' + ((document.body && document.body.className) || '') + ' ').indexOf(' overlay ') >= 0;
@@ -3288,7 +3355,7 @@
 
   // Karedeki kutunun ekrandaki yeri: katmanda ekran ortasına göre büyütülmüş, uygulama içinde aynı.
   function screenBox(box, overlay) {
-    if (!overlay) return box;
+    if (!overlay || overlayZoom === 'none') return box;
     function at(value) { return Math.max(0, Math.min(1, 0.5 + (value - 0.5) * OVERLAY_ZOOM)); }
     return { left: at(box.left), top: at(box.top), right: at(box.right), bottom: at(box.bottom) };
   }
@@ -3299,11 +3366,12 @@
   // iniyordu.
   function coverBounds(box, overlay) {
     var zoomed = overlay ? screenBox(box, true) : box;
+    var raw = overlay && overlayZoom === 'zoomed' ? zoomed : box;
     return {
-      left: Math.min(box.left, zoomed.left) - COVER_PAD_X,
-      top: Math.min(box.top, zoomed.top) - COVER_PAD_TOP,
-      right: Math.max(box.right, zoomed.right) + COVER_PAD_X,
-      bottom: Math.max(box.bottom, zoomed.bottom) + COVER_PAD_BOTTOM
+      left: Math.min(raw.left, zoomed.left) - COVER_PAD_X,
+      top: Math.min(raw.top, zoomed.top) - COVER_PAD_TOP,
+      right: Math.max(raw.right, zoomed.right) + COVER_PAD_X,
+      bottom: Math.max(raw.bottom, zoomed.bottom) + COVER_PAD_BOTTOM
     };
   }
 
@@ -3451,6 +3519,9 @@
     }
     if (PLACEMENTS[style.placement]) placement = style.placement;
     bandShape = style.backgroundShape === 'band';
+    if (style.overlayZoom === 'auto' || style.overlayZoom === 'none' || style.overlayZoom === 'zoomed') {
+      overlayZoom = style.overlayZoom;
+    }
     // "Ekran yazılarını altyazıdan ayır" (alanı göndermeyen eski bilgisayarda açık).
     setApart = style.setApart !== false;
     setBodyClass('band', bandShape);
@@ -3811,6 +3882,7 @@
       onClear();
     });
     // Ekrandaki görev satırının yeri değişti (bkz. clearObjective).
+    onEvent('zoom-test', zoomTest);
     onEvent('objective', function (data) {
       setObjective(data.box);
       avoidRegions();

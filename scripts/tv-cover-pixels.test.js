@@ -640,3 +640,46 @@ test('TV: aynı çeviriyle gelen yeniden okuma (replace ile ya da işaretsiz) ö
     fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
+
+// Ayarlar › "TV görüntüyü büyütüyor mu": "TV'de dene" (zoom-test) örtüyü saydam yapıp satırın iki olası yerini çerçeveler;
+// seçilen değer (style.overlayZoom) katmanda örtüyü tek yere indirir.
+test('TV: büyütme denemesi iki çerçeve çizer ve süresi bitince kalkar; "büyütmüyor" seçilince katmanda örtü satır boyunda', { skip }, () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'couchsubs-zoom-test-'));
+  try {
+    const line = { left: 0.36, top: 0.88, right: 0.64, bottom: 0.903 };
+    const rect = (id) => `(function () { var el = document.getElementById('${id}'); if (!el || el.style.display === 'none') return null;
+      var r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right,
+      opacity: getComputedStyle(el).opacity }; })()`;
+    const send = (style) => `__send('style', ${JSON.stringify(Object.assign(tvStyle('cover', 20), style))});
+      __send('subtitle', ${JSON.stringify({ text: 'Kısa.', duration: 60000, box: line })});`;
+    const events = `var out = { h: document.documentElement.clientHeight, w: document.documentElement.clientWidth };
+      document.body.className += ' overlay';
+      ${send({})} out.auto = ${rect('subtitle-cover')};
+      __send('zoom-test', { duration: 5000 });
+      out.raw = ${rect('zoom-test-raw')}; out.zoomed = ${rect('zoom-test-zoomed')}; out.testCover = ${rect('subtitle-cover')};
+      out.legend = !!document.getElementById('zoom-test-legend');
+      ${send({ overlayZoom: 'none' })} out.none = ${rect('subtitle-cover')};
+      setTimeout(function () {
+        out.after = ${rect('zoom-test-raw')}; out.afterCover = ${rect('subtitle-cover')};
+        var pre = document.createElement('pre'); pre.id = 'result';
+        pre.textContent = btoa(JSON.stringify(out)); document.body.appendChild(pre);
+      }, 5500);`;
+    const m = result(run(['--virtual-time-budget=37000', '--dump-dom', tvPage(temp, events, { english: line })], temp));
+    const info = JSON.stringify(m);
+    const h = m.h, w = m.w;
+    // Kırmızı çerçeve karedeki yer, yeşil %5 büyütülmüş yer; deneme sürerken örtü saydam.
+    assert.ok(Math.abs(m.raw.top - line.top * h) <= 1 && Math.abs(m.raw.bottom - line.bottom * h) <= 1, info);
+    assert.ok(Math.abs(m.zoomed.bottom - (0.5 + (line.bottom - 0.5) * 1.05) * h) <= 1, info);
+    assert.equal(m.testCover.opacity, '0', info);
+    assert.ok(m.legend, info);
+    // Bilinmezken örtü büyütülmüş yere de iner; "büyütmüyor"da yalnız satır ve 3 piksellik pay.
+    assert.ok(m.auto.bottom > line.bottom * h + 15, info);
+    assert.ok(m.none.bottom <= line.bottom * h + 0.003 * h + 1 && m.none.top >= line.top * h - 0.003 * h - 1, info);
+    assert.ok(m.none.left >= line.left * w - 0.006 * w - 1 || m.none.right - m.none.left > (line.right - line.left) * w, info);
+    // Süre bitince çerçeveler kalkar, örtü yine opak.
+    assert.equal(m.after, null, info);
+    assert.equal(m.afterCover.opacity, '1', info);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
