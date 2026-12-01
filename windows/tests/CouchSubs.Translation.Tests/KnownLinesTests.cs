@@ -167,7 +167,12 @@ public class KnownLinesTests
         var sender = new Sender();
         var log = new List<string>();
         var offers = new List<string>();
-        var pipeline = new SubtitlePipeline(new Reader([.. reads]), translator, sender, clock: () => clock) { Log = log.Add };
+        var packOnly = item.TryGetProperty("packOnly", out var flag) && flag.GetBoolean();
+        var pipeline = new SubtitlePipeline(new Reader([.. reads]), translator, sender, clock: () => clock)
+        {
+            Log = log.Add,
+            PackOnly = packOnly,
+        };
         pipeline.PackLookup = text => pack.TryGetValue(text, out var turkish) ? new PackMatch(turkish, []) : null;
         pipeline.PackMissed += text => { lock (offers) offers.Add(text); };
         if (item.GetProperty("gate").GetBoolean()) pipeline.KnownLookup = text => KnownLinesLibrary.Check(text, lines);

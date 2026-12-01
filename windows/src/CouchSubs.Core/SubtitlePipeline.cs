@@ -1412,7 +1412,9 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         if (Interjection.IsOnly(source)) return ShowOriginal(request);
         if (FindPack(source) is { } packed) return ShowPacked(request, packed);
         var missed = PackMissed;
-        if (PackOnly)
+        // Kapı satırı oyun metninde bulduysa "Yalnızca Oyun Paketi" onu atmaz: bu oyunda tabelayı kapı süzer, paket modu
+        // yalnız pakette henüz olmayan gerçek replikleri kaybettirirdi. Mac/iPhone ve Android aynı.
+        if (PackOnly && gate.Verdict is null)
         {
             Skip(request, $"{SubtitleLog.Excerpt(source)} → pakette yok, atlandı");
             return missed is null ? null : () => missed(source);

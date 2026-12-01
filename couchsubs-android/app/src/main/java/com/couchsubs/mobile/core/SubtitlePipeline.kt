@@ -1074,7 +1074,9 @@ class SubtitlePipeline(
         if (Interjection.isOnly(source)) return showOriginal(request)
         packMatch(request)?.let { return showPacked(request, it) }
         val missed = onPackMissed
-        if (packOnly()) {
+        // Kapı satırı oyun metninde bulduysa "Yalnızca Oyun Paketi" onu atmaz: bu oyunda tabelayı kapı süzer, paket modu
+        // yalnız pakette henüz olmayan gerçek replikleri kaybettirirdi. Mac/iPhone ve Windows aynı.
+        if (packOnly() && gate !is KnownGate.Known) {
             skip(request, "\"${excerpt(source)}\" → pakette yok, atlandı")
             return missed?.let { callback -> { callback(source) } }
         }

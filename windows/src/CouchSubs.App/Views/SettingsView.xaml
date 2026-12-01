@@ -186,8 +186,8 @@
                                 </StackPanel>
                                 <!-- Bilinen satırlar kapısı (KnownLines): kaynak dil İngilizceyken görünür (Mac ile aynı). -->
                                 <StackPanel x:Name="KnownLinesRow">
-                                    <c:SwitchRow x:Name="KnownLinesOnly" Content="{t:T 'Only the game\'s own subtitles'}"
-                                                 Description="{t:T 'Show a line only if it is in the game\'s dialogue (GTA 6). Signs, phone messages and on-screen text are not shown as subtitles.'}"
+                                    <c:SwitchRow x:Name="KnownLinesOnly" Content="{t:T 'GTA 6 Known Lines'}"
+                                                 Description="{t:T 'Show a line only if it is in GTA 6\'s dialogue. Signs, phone messages and on-screen text are not shown as subtitles. While this is on, Game Pack Only does not apply to GTA 6.'}"
                                                  Checked="OnKnownLinesOnly" Unchecked="OnKnownLinesOnly" />
                                 </StackPanel>
                                 <c:SwitchRow x:Name="AskGame" Content="{t:T 'Ask which game I\'m playing'}"

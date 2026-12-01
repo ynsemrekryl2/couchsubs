@@ -127,7 +127,7 @@ yeniden yüklendi. v13 ve eski `index.json` yerelde yedekte.
 ## Bilinen satırlar kümesi (`knownlines.py`)
 
 Oyunun tam metin dökümü varsa (GTA 6: `psviethoa/gta6-text-lang`, `en-US.tsv`) diyalog satırlarından bir "bilinen
-satırlar" kümesi yapılır. Uygulamalar (KnownLines; Ayarlar › Yalnız Oyunun Kendi Altyazıları) altyazı alanında okunan
+satırlar" kümesi yapılır. Uygulamalar (KnownLines; Ayarlar › GTA 6 Bilinen Satırlar) altyazı alanında okunan
 yazı bu kümede yoksa onu tabela, telefon mesajı ya da HUD yazısı sayar ve göstermez. Kümede olan satırın Türkçesi yine
 paketten, pakette yoksa çeviri motorundan gelir. Dosyada İngilizce metin yoktur, yalnız anahtarlar ve bulanık imzalar
 vardır. Döküm repoya konmaz. Kümeye diyalog satırları, iki konuşmacılı satırlar (`~n~~m~`) ve oyun içi TV haberi, kamu spotu, reklam ve radyo gibi `ui` sayılmış ama konuşma akışındaki tablolar (`speech_tables`) girer; sosyal medya gönderileri, resim yazıları ve ayar menüsü açıklamaları girmez.

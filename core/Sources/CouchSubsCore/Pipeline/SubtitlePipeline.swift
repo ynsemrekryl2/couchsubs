@@ -1078,7 +1078,10 @@ public final class SubtitlePipeline {
             return
         }
         onPackMiss?(source)
-        if packOnly {
+        // Kapı satırı oyun metninde bulduysa "Yalnızca Oyun Paketi" onu atmaz: bu oyunda tabelayı kapı süzer, paket modu
+        // yalnız pakette henüz olmayan gerçek replikleri kaybettirirdi (canlı GTA 6 günlüğünde 875 replikten 30'u).
+        // Windows ve Android aynı.
+        if packOnly, !gate.isKnown {
             skip(request, "\(SubtitleLog.excerpt(source)) → pakette yok, atlandı")
             return
         }
