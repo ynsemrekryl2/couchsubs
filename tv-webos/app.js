@@ -3267,11 +3267,14 @@
   // Örtü İngilizce satırın kutusunu (biraz paylı) kaplar. Türkçe daha uzun ya da daha çok satırsa örtü çevirinin
   // kutusunu da içine alacak kadar büyür: eskiden çevirinin yarı saydam zemini siyah örtüden taşıyor, ekranda boyları
   // farklı iki kutu görünüyordu. Örtü çevirinin zeminini tamamen kapladığından ikisi tek bir siyah kutu gibi görünür.
-  // Pay yalnız oyun yazısının kenar çizgisini örtecek kadardır: dikeyde yüksekliğin %0,4'ü (1080'de 4 piksel), yatayda
-  // genişliğin %0,6'sı. Eskiden her yana %1,2 idi (katmanda %2,2); GTA 6'da altyazının ~20 piksel altındaki görev satırının
-  // ("Follow the plane", "Leave the area") üstü örtünün altında kalıyordu.
-  var COVER_PAD = 0.004;
-  var COVER_PAD_X = 0.006;
+  // Pay: yanlarda genişliğin %1,2'si (1920'de 23 piksel), üstte yüksekliğin %1'i (1080'de 11 piksel), altta %0,8'i
+  // (9 piksel). Okuma kutusu harflere sıkı oturur; satır başı/sonu harfleri, aksanlar ve g/y/p kuyrukları kutudan taşar.
+  // Eskiden her yana %1,2 idi (katmanda %2,2); GTA 6'da altyazının ~18 piksel altındaki görev satırının ("Follow the
+  // plane", "Leave the area") üstü örtünün altında kalıyordu. Önce dikeyde %0,4, yanlarda %0,6'ya inilmişti; TV'de
+  // İngilizce kenarlardan görünüyordu. Alt pay görev satırına inmeyecek kadar kalır.
+  var COVER_PAD_TOP = 0.01;
+  var COVER_PAD_BOTTOM = 0.008;
+  var COVER_PAD_X = 0.012;
 
   // Katman modu (Android TV, #473): HDMI'yı CouchSubs değil TV'nin kendi giriş ekranı çizer ve resmi çoğu TV'de kenar
   // taşmasıyla (overscan) %5'e kadar büyütür. İngilizce satırın yeri bilgisayarın gördüğü karedeki yeridir; ekranda daha
@@ -3298,9 +3301,9 @@
     var zoomed = overlay ? screenBox(box, true) : box;
     return {
       left: Math.min(box.left, zoomed.left) - COVER_PAD_X,
-      top: Math.min(box.top, zoomed.top) - COVER_PAD,
+      top: Math.min(box.top, zoomed.top) - COVER_PAD_TOP,
       right: Math.max(box.right, zoomed.right) + COVER_PAD_X,
-      bottom: Math.max(box.bottom, zoomed.bottom) + COVER_PAD
+      bottom: Math.max(box.bottom, zoomed.bottom) + COVER_PAD_BOTTOM
     };
   }
 

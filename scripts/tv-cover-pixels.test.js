@@ -590,14 +590,14 @@ test('TV: en küçük boyda örtü İngilizce satırın kutusundan (ve küçük 
       pre.textContent = btoa(JSON.stringify(out)); document.body.appendChild(pre);`;
     const m = result(run(['--virtual-time-budget=31000', '--dump-dom', tvPage(temp, events, { english: GTA_LINE })], temp));
     const { width, height } = m.min;
-    // Pay: dikeyde yüksekliğin %0,4'ü, yatayda genişliğin %0,6'sı (app.js COVER_PAD, COVER_PAD_X); yuvarlama için 1 piksel.
-    const padY = 0.004 * height + 1, padX = 0.006 * width + 1;
+    // Pay: üstte yüksekliğin %1'i, altta %0,8'i, yanlarda genişliğin %1,2'si (app.js COVER_PAD_*); yuvarlama için 1 piksel.
+    const padTop = 0.01 * height + 1, padY = 0.008 * height + 1, padX = 0.012 * width + 1;
     const line = { left: GTA_LINE.left * width, top: GTA_LINE.top * height, right: GTA_LINE.right * width, bottom: GTA_LINE.bottom * height };
-    assert.ok(m.min.top >= line.top - padY && m.min.bottom <= line.bottom + padY, 'dikey: ' + JSON.stringify({ line, cover: m.min }));
+    assert.ok(m.min.top >= line.top - padTop && m.min.bottom <= line.bottom + padY, 'dikey: ' + JSON.stringify({ line, cover: m.min }));
     assert.ok(m.min.left >= line.left - padX && m.min.right <= line.right + padX, 'yatay: ' + JSON.stringify({ line, cover: m.min }));
     // İki satırlık çeviri: alt kenar yerinde kalır, örtü yukarı büyür.
     assert.ok(m.grown.bottom <= line.bottom + padY, 'alt kenar: ' + JSON.stringify({ line, cover: m.grown }));
-    assert.ok(m.grown.top < line.top - padY, 'yukarı büyümeli: ' + JSON.stringify({ line, cover: m.grown }));
+    assert.ok(m.grown.top < line.top - padTop, 'yukarı büyümeli: ' + JSON.stringify({ line, cover: m.grown }));
   } finally {
     fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }

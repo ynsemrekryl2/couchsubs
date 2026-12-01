@@ -40,9 +40,9 @@ test('uygulama içinde örtü satırın kutusu ve küçük payı kadardır', () 
   const api = load('band');
   assert.equal(api.isOverlay(), false);
   const bounds = api.coverBounds(line, false);
-  // Pay: yatayda genişliğin %0,6'sı, dikeyde yüksekliğin %0,4'ü (eskiden her yana %1,2).
-  assert.ok(near(bounds.left, 0.194) && near(bounds.right, 0.806), JSON.stringify(bounds));
-  assert.ok(near(bounds.top, 0.856) && near(bounds.bottom, 0.924), JSON.stringify(bounds));
+  // Pay: yanlarda genişliğin %1,2'si, üstte yüksekliğin %1'i, altta %0,8'i (eskiden her yana %1,2).
+  assert.ok(near(bounds.left, 0.188) && near(bounds.right, 0.812), JSON.stringify(bounds));
+  assert.ok(near(bounds.top, 0.85) && near(bounds.bottom, 0.928), JSON.stringify(bounds));
 });
 
 test('katmanda TV resmi büyütse de örtü İngilizce satırı kaplar (#473)', () => {
@@ -68,8 +68,8 @@ test('katmanda TV resmi büyütmese de örtü satırı yine kaplar', () => {
 test('örtü satırın altına yalnız küçük pay kadar iner (GTA 6 görev satırı açıkta kalır)', () => {
   const gta = { left: 0.303, top: 0.88, right: 0.697, bottom: 0.924 };
   const inApp = load('').coverBounds(gta, false);
-  assert.ok(inApp.bottom <= gta.bottom + 0.004 + 1e-9 && inApp.bottom < 0.941, JSON.stringify(inApp));
+  assert.ok(inApp.bottom <= gta.bottom + 0.008 + 1e-9 && inApp.bottom < 0.941, JSON.stringify(inApp));
   // Katman: büyütülmüş yerin altına da yalnız aynı pay.
   const overlay = load('overlay').coverBounds(gta, true);
-  assert.ok(near(overlay.bottom, zoomed(gta, 1.05).bottom + 0.004), JSON.stringify(overlay));
+  assert.ok(near(overlay.bottom, zoomed(gta, 1.05).bottom + 0.008), JSON.stringify(overlay));
 });
