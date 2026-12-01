@@ -3026,6 +3026,7 @@
   // yerindeki görev çevirisi kutusunun) üstüne kayar; "Altında"da çeviri İngilizce satırın üstüne geçer. Görev satırı
   // altyazının özgün yerinin ortasından yukarıdaysa (altyazı görevin kendisiyse) kayma olmaz. Eski bilgisayar göndermez.
   var objectiveBox = null;
+  var OBJECTIVE_INSIDE = 0.004;
   var objectiveShift = 0;
 
   function setObjective(box) {
@@ -3047,7 +3048,11 @@
     var height = page.height;
     var keep = screenBox(objectiveBox, isOverlay());
     var source = currentBox ? screenBox(currentBox, isOverlay()) : null;
-    if (source && keep.top < (source.top + source.bottom) / 2) return;
+    // Görev satırı İngilizce satırın kutusunun içindeyse (altyazının kendisi ya da alt satırı) kayma olmaz. Bilgisayar
+    // kimi zaman altyazının alt satırını görev satırı sanıp yerini gönderiyor (GTA 6, "görev satırının yeri y 0.89-0.92",
+    // sonra "görev sayılmadı"); örtü o satırın üstüne kayınca İngilizcenin alt satırı açıkta kalıyordu (Android TV'de
+    // kayıtla görüldü). Gerçek görev satırı İngilizce kutunun altında başlar.
+    if (source && keep.top < source.bottom - OBJECTIVE_INSIDE) return;
     var top = keep.top * height;
     var line = (keep.bottom - keep.top) * height;
     // Görev satırının yerindeki Türkçesi (kehribar kutu) de örtülmez.
