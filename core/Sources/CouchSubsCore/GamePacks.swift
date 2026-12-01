@@ -171,10 +171,15 @@ public struct GamePack: Sendable {
 public struct PackMatch: Equatable, Sendable {
     public var text: String
     public var spoken: [SpokenLine]
+    /// Aranan metnin atlanan satırları (boş olmayan satırlar arasındaki sırası; `PackLookup.isOverlay`): altyazıyla aynı
+    /// bloğa düşen köşe yazısı, plaka ya da tabela ("HB65", "MAY LEONIDA IN TEL"). Hat TV'ye giden kutuyu bunlarsız
+    /// hesaplar (`SubtitlePipeline.keptBox`); yoksa "Üstünü örtsün" örtüsü altyazının üstündeki tabelaya kadar uzanıyordu.
+    public var skipped: [Int]
 
-    public init(text: String, spoken: [SpokenLine]) {
+    public init(text: String, spoken: [SpokenLine], skipped: [Int] = []) {
         self.text = text
         self.spoken = spoken
+        self.skipped = skipped
     }
 }
 
@@ -535,12 +540,13 @@ public enum PackLookup {
             var skipped = false
             var subtitle = false
             let spoken = lines.contains(where: hasLowercase)
-            for line in lines {
+            var left: [Int] = []
+            for (index, line) in lines.enumerated() {
                 // Küçük harfli konuşmanın bloğuna düşen büyük harfli tabela satırı pakette olsa da atlanır (`isSignOverlay`).
-                if spoken, isSignOverlay(line) { skipped = true; continue }
+                if spoken, isSignOverlay(line) { skipped = true; left.append(index); continue }
                 guard let found = single(line, find: find) else {
                     // Altyazıyla aynı bloğa düşen köşe yazısı ("San Andreas", "First Person • zoom") atlanır.
-                    if isOverlay(line) { skipped = true; continue }
+                    if isOverlay(line) { skipped = true; left.append(index); continue }
                     all = false
                     break
                 }
@@ -555,7 +561,11 @@ public enum PackLookup {
             // Köşe yazısı yalnız bulunan satırlardan biri altyazıysa (küçük harf var) atlanır. Bütün satırları büyük harfli
             // tabelada ("WARNING / WE OPERATE / CAMERAS IN / THIS AREA.") bulunmayan satırlar köşe yazısı değil tabelanın
             // kendisidir: atlanınca yalnız "Uyarı / BU BÖLGE!" gösteriliyordu; tabela motorla çevrilir.
-            if all, !pieces.isEmpty, !skipped || subtitle { return result(pieces, translations) }
+            if all, !pieces.isEmpty, !skipped || subtitle {
+                var found = result(pieces, translations)
+                found.skipped = left
+                return found
+            }
         }
 
         // Cümle cümle (etiket, tire ve ayraçlar olduğu gibi kalır).

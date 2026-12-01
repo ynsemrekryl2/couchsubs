@@ -53,14 +53,16 @@ public static class PackLookup
             var skipped = false;
             var subtitle = false;
             var spoken = lines.Any(HasLowercase);
-            foreach (var line in lines)
+            var left = new List<int>();
+            for (var index = 0; index < lines.Count; index++)
             {
+                var line = lines[index];
                 // Küçük harfli konuşmanın bloğuna düşen büyük harfli tabela satırı pakette olsa da atlanır (IsSignOverlay).
-                if (spoken && IsSignOverlay(line)) { skipped = true; continue; }
+                if (spoken && IsSignOverlay(line)) { skipped = true; left.Add(index); continue; }
                 if (Single(line, find) is not { } found)
                 {
                     // Altyazıyla aynı bloğa düşen köşe yazısı ("San Andreas", "First Person • zoom") atlanır.
-                    if (IsOverlay(line)) { skipped = true; continue; }
+                    if (IsOverlay(line)) { skipped = true; left.Add(index); continue; }
                     all = false;
                     break;
                 }
@@ -76,7 +78,7 @@ public static class PackLookup
             // Köşe yazısı yalnız bulunan satırlardan biri altyazıysa (küçük harf var) atlanır. Bütün satırları büyük harfli
             // tabelada ("WARNING / WE OPERATE / CAMERAS IN / THIS AREA.") bulunmayan satırlar köşe yazısı değil tabelanın
             // kendisidir: atlanınca yalnız "Uyarı / BU BÖLGE!" gösteriliyordu; tabela motorla çevrilir (Mac, Android aynı).
-            if (all && pieces.Count > 0 && (!skipped || subtitle)) return Result(pieces, translations);
+            if (all && pieces.Count > 0 && (!skipped || subtitle)) return Result(pieces, translations) with { Skipped = left };
         }
 
         // Cümle cümle (etiket, tire ve ayraçlar olduğu gibi kalır).

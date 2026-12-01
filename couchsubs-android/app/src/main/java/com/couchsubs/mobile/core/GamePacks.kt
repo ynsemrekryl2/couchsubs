@@ -297,8 +297,12 @@ class GamePack private constructor(
     }
 }
 
-/** Pakette bulunan satırın Türkçesi ve hangi paketten geldiği (ana ekrandaki "… paketi kullanılıyor" için). */
-data class PackMatch(val text: String, val packId: String? = null)
+/**
+ * Pakette bulunan satırın Türkçesi ve hangi paketten geldiği (ana ekrandaki "… paketi kullanılıyor" için). [skipped]: aranan
+ * metnin atlanan satırları (boş olmayan satırlar arasındaki sırası): altyazıyla aynı bloğa düşen köşe yazısı, plaka ya da
+ * tabela ("HB65", "MAY LEONIDA IN TEL"). Hat TV'ye giden kutuyu bunlarsız hesaplar (Mac PackMatch.skipped ile aynı).
+ */
+data class PackMatch(val text: String, val packId: String? = null, val skipped: List<Int> = emptyList())
 
 /**
  * "Yalnızca Oyun Paketi" anahtarı ne zaman etkili (#1431): oyun paketleri açık, dil İngilizce→Türkçe ve anahtar açık.

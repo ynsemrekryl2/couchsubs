@@ -241,10 +241,12 @@ object PackLookup {
             var skipped = false
             var subtitle = false
             val spoken = lines.any { hasLowercase(it) }
-            for (line in lines) {
+            val left = mutableListOf<Int>()
+            for ((index, line) in lines.withIndex()) {
                 // Küçük harfli konuşmanın bloğuna düşen büyük harfli tabela satırı pakette olsa da atlanır ([isSignOverlay]).
                 if (spoken && isSignOverlay(line)) {
                     skipped = true
+                    left.add(index)
                     continue
                 }
                 val found = single(line, find)
@@ -252,6 +254,7 @@ object PackLookup {
                     // Altyazıyla aynı bloğa düşen köşe yazısı ("San Andreas", "First Person • zoom") atlanır.
                     if (isOverlay(line)) {
                         skipped = true
+                        left.add(index)
                         continue
                     }
                     all = false
@@ -268,7 +271,7 @@ object PackLookup {
             // Köşe yazısı yalnız bulunan satırlardan biri altyazıysa (küçük harf var) atlanır. Bütün satırları büyük harfli
             // tabelada ("WARNING / WE OPERATE / CAMERAS IN / THIS AREA.") bulunmayan satırlar köşe yazısı değil tabelanın
             // kendisidir: atlanınca yalnız "Uyarı / BU BÖLGE!" gösteriliyordu; tabela motorla çevrilir (Mac, Windows aynı).
-            if (all && pieces.isNotEmpty() && (!skipped || subtitle)) return result(pieces, translations)
+            if (all && pieces.isNotEmpty() && (!skipped || subtitle)) return result(pieces, translations).copy(skipped = left)
         }
 
         // Cümle cümle (etiket, tire ve ayraçlar olduğu gibi kalır).

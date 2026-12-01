@@ -69,6 +69,9 @@ class PackLookupFuzzyTest {
         assertEquals("Yere yat!\nO da kim?", match("Get down!\nMirror Park\nWho is that?")?.text)
         assertNull(match("San Andreas\nMirror Park"))
         assertNull(match("Get down!\nwho are you"))
+        // Atlanan satırlar bildirilir: TV'ye giden kutu onlarsız hesaplanır (Mac ve Windows ile aynı).
+        assertEquals(listOf(1), match("Get down!\nMirror Park\nWho is that?")?.skipped)
+        assertEquals(emptyList<Int>(), match("Get down!\nWho is that?")?.skipped)
         assertTrue(PackLookup.isOverlay("LOSNN"))
         assertFalse(PackLookup.isOverlay("Listen to me,"))
         assertFalse(PackLookup.isOverlay("Hey, Franklin!"))
