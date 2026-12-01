@@ -603,6 +603,22 @@ CAPABILITIES = {
         ("windows", _WIN_TESTS + "PackOnlyTests.cs", r"pack-only\.json"),
         ("android", _DROID_TESTS + "PackOnlyTest.kt", r"pack-only\.json"),
     ],
+    # GTA 6: altyazı alanına düşen tabela, telefon mesajı ve HUD yazısı oyun metninin bilinen satırlarında yoksa gösterilmez.
+    "Bilinen satırlar kapısı: küme, hat, ayar ve bağlantı her platformda (known-lines.json)": [
+        ("mac", _CORE + "KnownLines.swift", r"public final class KnownLines"),
+        ("windows", "windows/src/CouchSubs.Translation/KnownLines.cs", r"public sealed class KnownLines"),
+        ("android", _DROID + "KnownLines.kt", r"class KnownLines private constructor"),
+        ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"oyun metninde yok, atlandı"),
+        ("windows", _WIN + "SubtitlePipeline.cs", r"oyun metninde yok, atlandı"),
+        ("android", _DROID + "SubtitlePipeline.kt", r"oyun metninde yok, atlandı"),
+        ("mac", "mac/CouchSubs/AppModel.swift", r"settings\.usesKnownLines"),
+        ("iphone", "couchsubs-ios/CouchSubs/PhoneModel.swift", r"settings\.usesKnownLines"),
+        ("windows", "windows/src/CouchSubs.Shell/AppController.cs", r"settings\.UsesKnownLines\(\)"),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/service/TranslationService.kt", r"settings\.usesKnownLines"),
+        ("mac", _CORE_TESTS + "KnownLinesTests.swift", r"known-lines\.json"),
+        ("windows", "windows/tests/CouchSubs.Translation.Tests/KnownLinesTests.cs", r"known-lines\.json"),
+        ("android", _DROID_TESTS + "KnownLinesTest.kt", r"known-lines\.json"),
+    ],
     "Ortak deneme dosyası growing-lines.json": [
         ("mac", _CORE_TESTS + "GrowingLinesTests.swift", r"growing-lines\.json"),
         ("windows", _WIN_TESTS + "GrowingLinesTests.cs", r"growing-lines\.json"),

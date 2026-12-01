@@ -471,6 +471,12 @@ private struct TranslationSettings: View {
                     DSTabs(selection: $model.settings.gamePacksChoice,
                            items: [(GamePacksChoice.off, "Off"), (.on, "On"), (.packOnly, "Pack Only")])
                 }
+                // Bilinen satırlar kapısı (`KnownLines`): kaynak dil İngilizceyken; kümesi olan oyunda (GTA 6) etkili.
+                if model.settings.sourceLanguage == "en" {
+                    DSSwitchRow(title: "Only the Game's Own Subtitles",
+                                subtitle: "Show a line only if it is in the game's dialogue (GTA 6). Signs, phone messages and on-screen text are not shown as subtitles.",
+                                isOn: $model.settings.knownLinesOnly)
+                }
                 DSSwitchRow(title: "Ask Which Game I'm Playing",
                             subtitle: "If no pack recognises the game, asked once two minutes after translation starts.",
                             isOn: $model.settings.askGame)

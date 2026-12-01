@@ -800,7 +800,8 @@ final class AppModel: ObservableObject {
             server.sendStyle(settings.style)
             if settings.output != oldValue.output { outputChanged() }
             if settings.dubbing != oldValue.dubbing { dubbingSettingsChanged(from: oldValue.dubbing) }
-            if settings.gamePacks != oldValue.gamePacks, let pipeline { connectPacks(to: pipeline) }
+            if settings.gamePacks != oldValue.gamePacks || settings.knownLinesOnly != oldValue.knownLinesOnly,
+               let pipeline { connectPacks(to: pipeline) }
             pipeline?.showSpeakerNames = settings.showSpeakerNames
             server.speakerColors = settings.speakerColors
             if settings.setTextApart != oldValue.setTextApart {
@@ -1057,6 +1058,8 @@ final class AppModel: ObservableObject {
     // Oyun paketleri ve ortak havuz
     /// Uygulamayla gelen ve ~/Library/Application Support/CouchSubs/packs klasöründeki paketler.
     let packs = GamePackLibrary(bundled: GamePackLibrary.bundledDirectory, user: GamePackLibrary.userDirectory)
+    /// Oyunların bilinen altyazı satırları (`KnownLines`, GTA 6): paket klasörlerinde durur, paket güncellemesiyle iner.
+    private(set) lazy var knownLines = KnownLinesLibrary(directories: packs.directoryURLs)
     /// Ayarlarda listelenen paketler (açılışta arka planda yüklenince dolar).
     @Published var installedPacks: [GamePackLibrary.Info] = []
     private let pool: LinePool
@@ -1556,6 +1559,10 @@ final class AppModel: ObservableObject {
     private func connectPacks(to pipeline: SubtitlePipeline) {
         let packs = self.packs
         let pool = self.pool
+        // Bilinen satırlar kapısı: oynanan oyunun kümesi varsa (GTA 6) oyun metninde olmayan altyazı gösterilmez.
+        let sense = gameChoice.sense
+        pipeline.knownLookup = demoMode || !settings.usesKnownLines ? nil
+            : knownLines.gate(game: { sense.current?.name }, log: { SubtitleLog.write($0) })
         // Deneme satırları paketlerde aranmaz ve havuza önerilmez.
         if demoMode {
             pipeline.packLookup = nil

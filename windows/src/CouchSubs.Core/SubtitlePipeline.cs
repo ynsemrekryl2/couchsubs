@@ -221,6 +221,13 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// motor hiç çağrılmaz ve çeviri beklemeden gösterilir. Uygulama paketler açıkken verir.
     /// </summary>
     public Func<string, PackMatch?>? PackLookup { get; set; }
+    /// <summary>
+    /// Bilinen satırlar kapısı (<see cref="KnownGate"/>, GTA 6): oynanan oyunun kümesi varsa kararlı okuma önce orada
+    /// aranır; kümede olmayan okuma (tabela, telefon mesajı, HUD) ne pakete ne motora gider, ekrandaki altyazı temizlenir,
+    /// havuza da önerilmez; okumanın yalnız bazı satırları kümedeyse kalanı atılır. Kümesi olmayan oyunda Open döner.
+    /// Yalnız altyazı alanı içindir (ek alanlar etkilenmez). Mac/iPhone (knownLookup) ve Android aynı.
+    /// </summary>
+    public Func<string, KnownGate>? KnownLookup { get; set; }
     /// <summary>Konuşan adı ("ARTHUR: …") TV'ye giden çeviride gösterilir; kapalıysa yalnız cümle gider.</summary>
     public bool ShowSpeakerNames { get; set; } = true;
     /// <summary>
@@ -1321,6 +1328,19 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         return shorter <= 1 ? shared >= 1 : shared >= 2 && shared * 2 >= shorter;
     }
 
+    /// <summary>Satır gösterilmez, çevrilmez: ekrandaki altyazı temizlenir ("Yalnızca Oyun Paketi" ve bilinen satırlar kapısı).</summary>
+    private void Skip(Request request, string message)
+    {
+        lineOnScreen = null;
+        Remember(request.Number, request.Source, null);
+        if (LastPair is not null)
+        {
+            ClearScreen();
+            LastPair = null;
+        }
+        Write(request, message);
+    }
+
     /// <summary>Ekrandaki satır kalktı (ya da yerine başkası geldi); çevirisi sürüyorsa ne zaman kalktığı not edilir.</summary>
     private void LineLeft()
     {
@@ -1354,14 +1374,19 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         return true;
     }
 
-    private Action? Enqueue(string source, TextBox? box, ReadInfo? read = null)
+    private Action? Enqueue(string reading, TextBox? box, ReadInfo? read = null)
     {
-        if (KeepsJittered(source, box)) return null;
-        if (RejectsImplausible(source)) return null;
+        if (KeepsJittered(reading, box)) return null;
+        if (RejectsImplausible(reading)) return null;
+        // Türkçe satır kümede aranmaz (aşağıda olduğu gibi atlanır).
+        var gate = SkipsTurkish && TurkishText.LooksTurkish(reading) ? KnownGate.Open : KnownLookup?.Invoke(reading) ?? KnownGate.Open;
+        // Okumanın kümede olmayan satırları (altyazıyla aynı bloğa düşen tabela) atılır; çeviriye kalan gider.
+        var source = gate.Verdict?.Text ?? reading;
         var request = new Request(++lastRequested, source, box, session)
             { Read = read ?? currentRead ?? new ReadInfo(now(), null, null), EnqueuedAt = now() };
         lineOnScreen = request.Number;
-        lastSent = (source, ReadingScore(source), now());
+        // Yeniden okuma karşılaştırması okumanın kendisiyle yapılır (atılan satırlar dahil).
+        lastSent = (reading, ReadingScore(reading), now());
         // Türkçe satır (harfleri bozulmuş da olsa) pakette aranmaz: paket anahtarları İngilizcedir; PS5'in Türkçe menü
         // satırı ("Yakin zamanda olu...") paketteki bozuk bir parçayla eşleşip "Yakın zamanda öldü." gösteriliyordu.
         if (SkipsTurkish && TurkishText.LooksTurkish(source))
@@ -1371,20 +1396,25 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             Write(request, $"{SubtitleLog.Excerpt(source)} → zaten Türkçe, çevrilmedi");
             return null;
         }
+        if (gate.IsUnknown)
+        {
+            // Pakette olsa da gösterilmez (havuzdan yapılan pakete tabela sızmış olabilir), havuza da önerilmez.
+            Skip(request, $"{SubtitleLog.Excerpt(source)} → oyun metninde yok, atlandı");
+            return null;
+        }
+        if (gate.Verdict is { } verdict)
+        {
+            if (verdict.Dropped.Count > 0)
+                Write(request, "oyun metninde olmayan satır atıldı: " + string.Join(" | ", verdict.Dropped.Select(line => SubtitleLog.Excerpt(line))));
+            if (verdict.How != KnownHow.Exact) Write(request, $"oyun metninde bulundu ({verdict.How.Name()})");
+        }
         // Yalnız ünlemden oluşan satır ("Hey!", "Oh.", "Lucia: Uh...") motora ve pakete gitmez: aslı gösterilir (#1576).
         if (Interjection.IsOnly(source)) return ShowOriginal(request);
         if (FindPack(source) is { } packed) return ShowPacked(request, packed);
         var missed = PackMissed;
         if (PackOnly)
         {
-            lineOnScreen = null;
-            Remember(request.Number, source, null);
-            if (LastPair is not null)
-            {
-                ClearScreen();
-                LastPair = null;
-            }
-            Write(request, $"{SubtitleLog.Excerpt(source)} → pakette yok, atlandı");
+            Skip(request, $"{SubtitleLog.Excerpt(source)} → pakette yok, atlandı");
             return missed is null ? null : () => missed(source);
         }
         if (inFlight is not { } current)

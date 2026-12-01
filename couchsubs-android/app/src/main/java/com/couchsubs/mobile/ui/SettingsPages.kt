@@ -252,6 +252,7 @@ private fun TranslationPage(onOpen: (SettingsPageId) -> Unit, actions: SettingsA
     }
     var packs by remember { mutableStateOf(settings.gamePacksChoice) }
     var askGame by remember { mutableStateOf(settings.askGame) }
+    var knownOnly by remember { mutableStateOf(settings.knownLinesOnly) }
     Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
         SettingUnit(stringResource(R.string.set_packs), stringResource(when (packs) {
             GamePacksChoice.OFF -> R.string.ss_packs_off_note
@@ -264,6 +265,10 @@ private fun TranslationPage(onOpen: (SettingsPageId) -> Unit, actions: SettingsA
                 settings.setGamePacksChoice(choices[index])
                 packs = settings.gamePacksChoice
             }
+        }
+        // Bilinen satırlar kapısı: kaynak dil İngilizceyken görünür (Mac/iPhone ile aynı).
+        if (language == "en") {
+            SwitchRow(stringResource(R.string.set_known_lines), stringResource(R.string.set_known_lines_note), knownOnly) { knownOnly = it; settings.knownLinesOnly = it }
         }
         SwitchRow(stringResource(R.string.set_ask_game), stringResource(R.string.settings_ask_game_short), askGame) { askGame = it; settings.askGame = it }
     }

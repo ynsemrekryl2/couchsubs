@@ -441,6 +441,13 @@ class SubtitlePipeline(
     @Volatile var skipsTurkish = true
     /** Hiçbir pakette bulunmayan kararlı satır (ortak havuz için). */
     @Volatile var onPackMissed: ((String) -> Unit)? = null
+    /**
+     * Bilinen satırlar kapısı ([KnownGate], GTA 6): oynanan oyunun kümesi varsa kararlı okuma önce orada aranır; kümede
+     * olmayan okuma (tabela, telefon mesajı, HUD) ne pakete ne motora gider, ekrandaki altyazı temizlenir, havuza da
+     * önerilmez; okumanın yalnız bazı satırları kümedeyse kalanı atılır. Kümesi olmayan oyunda [KnownGate.Open] döner.
+     * Yalnız altyazı alanı içindir. Mac/iPhone (knownLookup) ve Windows (KnownLookup) aynı.
+     */
+    @Volatile var knownLookup: ((String) -> KnownGate)? = null
     /** Altyazı alanında okunan blok sahne yazısı sayılıp atıldı (nedeni; [GamePhoneHint], Mac/iPhone ve Windows ile aynı). */
     @Volatile var onSceneTextDropped: ((String) -> Unit)? = null
     /** Yeni çeviri gösterilince. */
@@ -1018,13 +1025,29 @@ class SubtitlePipeline(
         return true
     }
 
-    private fun enqueue(source: String, box: TextBox?, capturedAt: Long? = frameAt, ocrMs: Int? = frameOcrMs,
+    /** Satır gösterilmez, çevrilmez: ekrandaki altyazı temizlenir ("Yalnızca Oyun Paketi" ve bilinen satırlar kapısı). */
+    private fun skip(request: Request, message: String) {
+        lineOnScreen = null
+        remember(request.number, request.source, null)
+        if (lastShownSource != null) {
+            clearScreen()
+            lastShownSource = null
+        }
+        onLog?.invoke("#${request.number} $message")
+    }
+
+    private fun enqueue(reading: String, box: TextBox?, capturedAt: Long? = frameAt, ocrMs: Int? = frameOcrMs,
                         firstSeenAt: Long? = frameFirstSeen): (() -> Unit)? {
-        if (keepsJittered(source, box)) return null
-        if (rejectsImplausible(source)) return null
+        if (keepsJittered(reading, box)) return null
+        if (rejectsImplausible(reading)) return null
+        // Türkçe satır kümede aranmaz (aşağıda olduğu gibi atlanır).
+        val gate = if (skipsTurkish && TurkishText.looksTurkish(reading)) KnownGate.Open else knownLookup?.invoke(reading) ?: KnownGate.Open
+        // Okumanın kümede olmayan satırları (altyazıyla aynı bloğa düşen tabela) atılır; çeviriye kalan gider.
+        val source = (gate as? KnownGate.Known)?.verdict?.text ?: reading
         val request = Request(source, ++lastRequested, box, session, capturedAt, ocrMs, firstSeenAt, now())
         lineOnScreen = request.number
-        lastSent = Sent(source, Rereads.score(source), now())
+        // Yeniden okuma karşılaştırması okumanın kendisiyle yapılır (atılan satırlar dahil).
+        lastSent = Sent(reading, Rereads.score(reading), now())
         // Türkçe satır (harfleri bozulmuş da olsa) pakette aranmaz: paket anahtarları İngilizcedir; PS5'in Türkçe menü
         // satırı ("Yakin zamanda olu...") paketteki bozuk bir parçayla eşleşip "Yakın zamanda öldü." gösteriliyordu.
         if (skipsTurkish && TurkishText.looksTurkish(source)) {
@@ -1032,18 +1055,27 @@ class SubtitlePipeline(
             settled.settle(source, box, target = true, shown = false, time = now(), loose = true)
             return null
         }
+        when (gate) {
+            KnownGate.Unknown -> {
+                // Pakette olsa da gösterilmez (havuzdan yapılan pakete tabela sızmış olabilir), havuza da önerilmez.
+                skip(request, "\"${excerpt(source)}\" → oyun metninde yok, atlandı")
+                return null
+            }
+            is KnownGate.Known -> {
+                val verdict = gate.verdict
+                if (verdict.dropped.isNotEmpty()) {
+                    onLog?.invoke("#${request.number} oyun metninde olmayan satır atıldı: " + verdict.dropped.joinToString(" | ") { excerpt(it) })
+                }
+                if (verdict.how != KnownLines.How.EXACT) onLog?.invoke("#${request.number} oyun metninde bulundu (${verdict.how.label})")
+            }
+            KnownGate.Open -> Unit
+        }
         // Yalnız ünlemden oluşan satır ("Hey!", "Oh.", "Lucia: Uh...") motora ve pakete gitmez: aslı gösterilir (#1576).
         if (Interjection.isOnly(source)) return showOriginal(request)
         packMatch(request)?.let { return showPacked(request, it) }
         val missed = onPackMissed
         if (packOnly()) {
-            lineOnScreen = null
-            remember(request.number, source, null)
-            if (lastShownSource != null) {
-                clearScreen()
-                lastShownSource = null
-            }
-            onLog?.invoke("#${request.number} \"${excerpt(source)}\" → pakette yok, atlandı")
+            skip(request, "\"${excerpt(source)}\" → pakette yok, atlandı")
             return missed?.let { callback -> { callback(source) } }
         }
         val current = inFlight

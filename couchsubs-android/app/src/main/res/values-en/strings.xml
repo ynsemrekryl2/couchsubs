@@ -817,6 +817,8 @@
     <string name="set_reset_areas">Reset Areas</string>
     <string name="set_pack_only">Game Pack Only</string>
     <string name="set_pack_only_note">Show only subtitles matched in a game pack. Skip lines without a match.</string>
+    <string name="set_known_lines">Only the Game\'s Own Subtitles</string>
+    <string name="set_known_lines_note">Show a line only if it is in the game\'s dialogue (GTA 6). Signs, phone messages and on-screen text are not shown as subtitles.</string>
     <string name="set_pool">Send the English Subtitles Read to the Shared Pool</string>
     <string name="set_pool_note">Only the game\'s English text is sent, anonymously. It helps make better Turkish translations for everyone.</string>
     <string name="set_usage">Usage Data</string>

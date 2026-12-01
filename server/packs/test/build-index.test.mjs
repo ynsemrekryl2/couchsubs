@@ -140,3 +140,36 @@ it.each([
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it("lists a known-lines archive with its key count and kind", () => {
+  const dir = mkdtempSync(join(tmpdir(), "couchsubs-index-known-"));
+  try {
+    const keys = Buffer.alloc(16);
+    keys.writeBigUInt64LE(1n, 0);
+    keys.writeBigUInt64LE(2n, 8);
+    writeFileSync(join(dir, "sample-game-known.json.gz"), gzipSync(Buffer.from(JSON.stringify({
+      format: 1, kind: "known", id: "sample-game-known", title: "Sample Game (known lines)", count: 2,
+      keys: keys.toString("base64"),
+    }))));
+    const output = JSON.parse(execFileSync(process.execPath, [script, dir, "7"], { encoding: "utf8" }));
+    expect(output.packs[0]).toMatchObject({ id: "sample-game-known", entries: 2, kind: "known", version: 7 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it.each([
+  ["key count mismatch", { format: 1, kind: "known", id: "bad-known", count: 3, keys: Buffer.alloc(16).toString("base64") }],
+  ["no keys", { format: 1, kind: "known", id: "bad-known", count: 0, keys: "" }],
+  ["subtitle pack using the reserved suffix", { format: 2, id: "bad-known", entries: { "0123456789abcdef": "Örnek" } }],
+])("refuses an invalid known-lines archive (%s)", (_label, archive) => {
+  const dir = mkdtempSync(join(tmpdir(), "couchsubs-index-known-bad-"));
+  try {
+    writeFileSync(join(dir, "bad-known.json.gz"), gzipSync(Buffer.from(JSON.stringify(archive))));
+    expect(() => execFileSync(process.execPath, [script, dir, "7"], {
+      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    })).toThrow();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -63,7 +63,8 @@ final class PhoneModel: ObservableObject {
             if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: StoreKey.settings) }
             server.sendStyle(settings.style)
             if settings.output != oldValue.output { outputChanged() }
-            if settings.gamePacks != oldValue.gamePacks, let pipeline { connectPacks(to: pipeline) }
+            if settings.gamePacks != oldValue.gamePacks || settings.knownLinesOnly != oldValue.knownLinesOnly,
+               let pipeline { connectPacks(to: pipeline) }
             pipeline?.showSpeakerNames = settings.showSpeakerNames
             if settings.autoScreenText != oldValue.autoScreenText {
                 showsAutoScreenTextNotice = false
@@ -348,6 +349,8 @@ final class PhoneModel: ObservableObject {
 
     /// Oyun paketleri: uygulamayla gelenler ve sunucudan indirilen güncel sürümleri (ücretsiz, herkese).
     let packs: GamePackLibrary
+    /// Oyunların bilinen altyazı satırları (`KnownLines`, GTA 6): paket klasörlerinde durur, paket güncellemesiyle iner.
+    private(set) lazy var knownLines = KnownLinesLibrary(directories: packs.directoryURLs)
     private let pool: LinePool
     /// Oynanan oyun: PS5'in bildirdiği, kullanıcının seçtiği ya da paketten tanınan (havuza giden satırlar bu oyunla gider).
     let gameChoice: GameChoice
@@ -2053,6 +2056,10 @@ final class PhoneModel: ObservableObject {
     private func connectPacks(to pipeline: SubtitlePipeline) {
         let packs = self.packs
         let pool = self.pool
+        // Bilinen satırlar kapısı: oynanan oyunun kümesi varsa (GTA 6) oyun metninde olmayan altyazı gösterilmez.
+        let sense = gameChoice.sense
+        pipeline.knownLookup = demoMode || !settings.usesKnownLines ? nil
+            : knownLines.gate(game: { sense.current?.name }, log: { SubtitleLog.write($0) })
         // Deneme satırları paketlerde aranmaz ve havuza önerilmez.
         let active = packsActive && !demoMode
         let disabled = disabledPacks
