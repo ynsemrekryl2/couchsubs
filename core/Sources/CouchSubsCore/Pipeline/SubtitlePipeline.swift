@@ -11,10 +11,14 @@ public protocol SubtitleSending: AnyObject {
     func clear()
     /// Ekrandaki görev satırının karedeki yeri (yoksa nil): altyazı kutusu onu örtmez, üstüne kayar (`MissionLine.clearance`).
     func sendObjective(_ box: TextBox?)
+    /// Çevirisi beklenen yeni satırın karedeki yeri: TV "Üstünü örtsün" örtüsünü çeviri gelmeden yeni İngilizce satıra
+    /// büyütür (`SubtitleServer.sendSubtitleBox`).
+    func sendSubtitleBox(_ box: TextBox)
 }
 
 extension SubtitleSending {
     public func sendObjective(_ box: TextBox?) {}
+    public func sendSubtitleBox(_ box: TextBox) {}
 }
 
 extension SubtitleServer: SubtitleSending {}
@@ -361,7 +365,24 @@ public final class SubtitlePipeline {
         // Altyazı alanından okunup çevrilen konuşma satırı (adı olmasa da) ekranda menü olmadığını gösterir: ara sahnede
         // ekran yazıları bir an menü sanılınca satır bekletilmesin (#1240). Menü etiketi konuşma satırı sayılmaz.
         if let onDialogue, SilenceWatch.isSpokenLine(source) { onDialogue() }
+        announcedBox = box
         server.sendSubtitle(translation, durationMs: durationMs, box: box, replaces: replaces)
+    }
+
+    /// TV'ye son giden altyazı kutusu (altyazıyla ya da `announceBox` ile); aynı kutu yeniden gönderilmez.
+    private var announcedBox: TextBox?
+
+    /// Çeviriye giden yeni satırın kutusu çeviri beklenmeden TV'ye gider (`subtitle-box` olayı). TV örtüyü ekrandaki eski
+    /// Türkçeyle birlikte yeni İngilizce satıra büyütür. Eskiden örtü çeviri gelene kadar önceki satırın kutusunda kalıyor,
+    /// daha geniş yeni satır yanlardan görünüyordu: TCL Android TV katmanı, GTA 6, iki kayıtta 420 yeni satırın 171'i eski
+    /// örtünün dışındaydı, taşma çoğunlukla yan başına 40-160 piksel (1920 genişlikte). Windows ve Android aynı.
+    /// Ekrandaki satırın uzamış ya da yeniden okunmuş hali (`revisesShown`) gönderilmez: yanındaki satırdan bir kırıntı
+    /// karışan okumanın kutusu 3-4 satır boyunda olabiliyor; TV aynı çeviriyle gelen böyle okumada örtüyü büyütmüyor
+    /// (`sameLineBox`), kutu önceden gitse örtü çeviri gelene kadar alttaki görev satırına iniyordu.
+    private func announceBox(_ box: TextBox?, source: String) {
+        guard let box, box != announcedBox, !revisesShown(source) else { return }
+        announcedBox = box
+        server.sendSubtitleBox(box)
     }
 
     private func clearScreen() {
@@ -1064,6 +1085,8 @@ public final class SubtitlePipeline {
             log(request, "\(SubtitleLog.excerpt(source)) → pakette yok, atlandı")
             return
         }
+        // Çeviri sürerken TV'deki örtü yeni İngilizce satırı da kaplasın.
+        announceBox(box, source: source)
         guard let current = inFlight else {
             log(request, "\(SubtitleLog.excerpt(source)) → çeviriye")
             inFlight = request
@@ -1519,6 +1542,7 @@ public final class SubtitlePipeline {
             sentClearance = nil
             server.sendObjective(nil)
         }
+        announcedBox = nil
         notices.reset()
         loggedCard = ""
         echo?.reset()

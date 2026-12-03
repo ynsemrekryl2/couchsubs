@@ -114,6 +114,12 @@ interface SubtitleSender {
 
     /** Ekrandaki görev satırının karedeki yeri (yoksa null): altyazı kutusu onu örtmez, üstüne kayar ([MissionLine.clearance]). */
     fun sendObjective(box: TextBox?) {}
+
+    /**
+     * Çevirisi beklenen yeni satırın karedeki yeri: TV "Üstünü örtsün" örtüsünü çeviri gelmeden yeni İngilizce satıra büyütür
+     * ([SubtitleServer.sendSubtitleBox]).
+     */
+    fun sendSubtitleBox(box: TextBox) {}
 }
 
 /** Sunucudan geçen ve telefon ekranındaki altyazı görünümünün de gösterdiği olay. */
@@ -690,6 +696,14 @@ class SubtitleServer(
         }
         broadcast(frame("objective", if (box != null) mapOf("box" to boxJson(box)) else emptyMap()), subtitle = true)
     }
+
+    /**
+     * Çevirisi beklenen yeni altyazı satırının karedeki yeri ([SubtitlePipeline.announceBox]). TV "Üstünü örtsün"de gösterdiği
+     * Türkçenin örtüsünü hemen bu satıra büyütür; çeviri gelince her zamanki gibi yerleşir. Eski TV uygulaması olayı yok
+     * sayar. Mac/iPhone ve Windows aynı olayı gönderir.
+     */
+    override fun sendSubtitleBox(box: TextBox) =
+        broadcast(frame("subtitle-box", mapOf("box" to boxJson(box))), subtitle = true)
 
     override fun clear() {
         val frame = clearFrame()
