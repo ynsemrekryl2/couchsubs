@@ -292,6 +292,12 @@ class TranslationService : Service() {
          * Deneme altyazısı her zaman gönderilebilir (iPhone ile aynı): çeviri sürmüyorsa bekleme sunucusu açılır, TV
          * uygulaması bağlanınca altyazı gider. Sunucu açılamazsa false.
          */
+        /** "TV'de test et" (Ayarlar › TV görüntüyü büyütüyor mu): çerçeveler TV'de bir dakika durur, örnek altyazı da gider. */
+        fun zoomTest(context: Context, text: String): Boolean {
+            liveServer?.let { it.sendStyle(Services.settings.style); it.sendZoomTest() }
+            return testSubtitle(context, text)
+        }
+
         fun testSubtitle(context: Context, text: String): Boolean {
             val server = liveServer
             if (server != null && (standby == null || server.connectedClients > 0)) {

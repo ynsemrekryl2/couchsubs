@@ -28,6 +28,13 @@ enum class TvDisplayMode { AUTO, IN_APP_ONLY, OVERLAY }
 
 enum class SubtitleTextColor { WHITE, YELLOW }
 
+/**
+ * Android TV katmanında TV'nin HDMI resmini büyütüp büyütmediği (Mac/iPhone TVOverlayZoom, Windows TvOverlayZoom ile aynı).
+ * Çoğu TV resmi %5'e kadar büyütür (#473), bazısı büyütmez. Bilinmezken (AUTO) örtü satırın iki olası yerini birlikte kapatır,
+ * en küçük puntoda İngilizce satırın ~2,5 katı boyda kalıyordu. TV'ye `overlayZoom`: "auto", "none", "zoomed".
+ */
+enum class TvOverlayZoom { AUTO, NONE, ZOOMED }
+
 /** Altyazı kutusunun kapladığı alan: yazı kadar ya da tam genişlikte bant (eski TV uygulamaları alanı tanımaz, FIT gibi davranır). */
 enum class SubtitleBackgroundShape { FIT, BAND }
 
@@ -76,6 +83,8 @@ data class SubtitleStyle(
     val nameOnly: Boolean = false,
     /** Kurulumda seçilen TV girişi (HDMI 1–4); TV uygulaması değer değişince o girişi açar. TV'ye `hdmiInput`. */
     val hdmiInput: Int? = null,
+    /** Katmanda TV resmi büyütüyor mu (Ayarlar › TV görüntüyü büyütüyor mu). TV'ye `overlayZoom`. */
+    val overlayZoom: TvOverlayZoom = TvOverlayZoom.AUTO,
 ) {
     companion object {
         const val DEFAULT_BACKGROUND_COLOR = "#101014"
@@ -496,6 +505,7 @@ class SubtitleServer(
                     TvDisplayMode.AUTO -> "inApp"
                 },
                 "fontSize" to style.fontSize,
+                "overlayZoom" to style.overlayZoom.name.lowercase(Locale.ROOT),
                 "placement" to style.placement.name.lowercase(Locale.ROOT),
                 "setApart" to setApart,
                 "stackPrevious" to style.stackPrevious,
@@ -667,6 +677,12 @@ class SubtitleServer(
      * sonraki her altyazı `keep` alanında taşır (sonradan bağlanan TV de alır). TV ve OBS sayfası altyazıyı (örtüsüyle)
      * görev satırının üstüne taşır; eski TV uygulamaları yok sayar. Mac/iPhone ve Windows aynı.
      */
+    /**
+     * "TV'de test et" (Ayarlar › TV görüntüyü büyütüyor mu): TV örtüyü [durationMs] boyunca saydam yapar, İngilizce satırın iki
+     * olası yerini çerçeveler (kırmızı: büyütme yok, yeşil: %5 büyütülmüş). Eski TV yok sayar. Mac/iPhone ve Windows aynı.
+     */
+    fun sendZoomTest(durationMs: Int = 60000) = broadcast(frame("zoom-test", mapOf("duration" to durationMs)))
+
     override fun sendObjective(box: TextBox?) {
         synchronized(lock) {
             if (objective == box) return

@@ -215,7 +215,11 @@ public sealed class GamePack(string id, string title, IReadOnlyDictionary<ulong,
 }
 
 /// <summary>Pakette bulunan satırın Türkçesi ve seslendirilecek cümleleri.</summary>
-public sealed record PackMatch(string Text, IReadOnlyList<SpokenLine> Spoken);
+/// <param name="Skipped">
+/// Aranan metnin atlanan satırları (boş olmayan satırlar arasındaki sırası): altyazıyla aynı bloğa düşen köşe yazısı, plaka
+/// ya da tabela ("HB65", "MAY LEONIDA IN TEL"). Hat TV'ye giden kutuyu bunlarsız hesaplar (Mac PackMatch.skipped ile aynı).
+/// </param>
+public sealed record PackMatch(string Text, IReadOnlyList<SpokenLine> Spoken, IReadOnlyList<int>? Skipped = null);
 
 /// <summary>
 /// "Yalnızca Oyun Paketi" anahtarı ne zaman etkili (#1431): oyun paketleri açık, dil İngilizce→Türkçe ve anahtar açık.

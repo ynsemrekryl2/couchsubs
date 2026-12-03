@@ -85,10 +85,22 @@ function redPixels(image) {
   return red;
 }
 
-function run(args, temp) {
+// Görünen yeşil (altyazının altındaki görev satırı) piksel sayısı.
+function greenPixels(image) {
+  let green = 0;
+  const { width, height, channels, pixels } = image;
+  for (let i = 0; i < width * height * channels; i += channels) {
+    if (pixels[i + 1] > 180 && pixels[i] < 40 && pixels[i + 2] < 40) green++;
+  }
+  return green;
+}
+
+// ratio: cihaz piksel oranı (4K TV'de WebView sayfayı 1920×1080 CSS pikseliyle, 2 kat yoğunlukla çizer).
+function run(args, temp, ratio) {
   const result = spawnSync(browser, ['--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run',
     // LCD (alt piksel) yazı yumuşatması Linux'ta beyaz harflerin kenarına kırmızı saçak koyar; İngilizce altyazı sanılmasın.
-    '--no-default-browser-check', '--hide-scrollbars', '--force-device-scale-factor=1', '--window-size=1920,1080', '--disable-lcd-text',
+    '--no-default-browser-check', '--hide-scrollbars', '--force-device-scale-factor=' + (ratio || 1), '--window-size=1920,1080',
+    '--disable-lcd-text',
     ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--user-data-dir=' + path.join(temp, 'profile'), ...args],
   { encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024, windowsHide: true });
   assert.equal(result.status, 0, String(result.error || result.stderr));
@@ -142,17 +154,23 @@ function tvStyle(placement, fontSize, background) {
     stackPrevious: false };
 }
 
+function boxStyle(box) {
+  return `left:${box.left * 100}%;top:${box.top * 100}%;width:${(box.right - box.left) * 100}%;height:${(box.bottom - box.top) * 100}%`;
+}
+
 // Olaylar bilgi paneli ve ipuçları kapandıktan sonra (30. sn) gelir; ekran görüntüsü 31. sn'de alınır.
-function tvPage(temp, events) {
+// scene: { english, objective } — İngilizce satırın (kırmızı) ve altındaki görev satırının (yeşil) yeri.
+function tvPage(temp, events, scene) {
+  const english = boxStyle((scene && scene.english) || ENGLISH);
+  const objective = scene && scene.objective
+    ? `<div style="position:absolute;background:#0c0;${boxStyle(scene.objective)}"></div>` : '';
   for (const file of fs.readdirSync(tvRoot)) {
     if (/\.(js|css|png)$/.test(file) && file !== 'platform.js') fs.copyFileSync(path.join(tvRoot, file), path.join(temp, file));
   }
   fs.writeFileSync(path.join(temp, 'platform.js'), TV_PRELUDE);
   let html = fs.readFileSync(path.join(tvRoot, 'index.html'), 'utf8');
-  const english = `left:${ENGLISH.left * 100}%;top:${ENGLISH.top * 100}%;width:${(ENGLISH.right - ENGLISH.left) * 100}%;` +
-    `height:${(ENGLISH.bottom - ENGLISH.top) * 100}%`;
   html = html.replace('</head>', '<style>#video-host { background: #fff; }</style></head>');
-  html = html.replace('<div id="video-host"></div>', `<div id="video-host"><div style="position:absolute;background:#f00;${english}"></div></div>`);
+  html = html.replace('<div id="video-host"></div>', `<div id="video-host"><div style="position:absolute;background:#f00;${english}"></div>${objective}</div>`);
   html = html.replace('<script src="app.js"></script>', `<script src="app.js"></script><script>setTimeout(function () {
     ${events}
   }, 30000);</script>`);
@@ -161,6 +179,11 @@ function tvPage(temp, events) {
 }
 
 function tvShot(events) {
+  return tvColors(events).red;
+}
+
+// Ekran görüntüsündeki kırmızı (İngilizce altyazı) ve yeşil (görev satırı) piksel sayıları.
+function tvColors(events, scene) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'couchsubs-cover-pixels-'));
   try {
     const shot = path.join(temp, 'shot.png');
@@ -168,9 +191,10 @@ function tvShot(events) {
     // sayfa doğrudan açılınca yerleşimden sonra görünümün yüksekliği değişiyordu (gerçek TV'de değişmez).
     const page = path.join(temp, 'frame.html');
     fs.writeFileSync(page, `<!doctype html><style>html,body{margin:0;overflow:hidden}</style>
-      <iframe src="${tvPage(temp, events)}" style="border:0;width:1920px;height:1080px"></iframe>`);
-    run(['--virtual-time-budget=31000', '--screenshot=' + shot, pathToFileURL(page).href], temp);
-    return redPixels(decodePng(fs.readFileSync(shot)));
+      <iframe src="${tvPage(temp, events, scene)}" style="border:0;width:1920px;height:1080px"></iframe>`);
+    run(['--virtual-time-budget=31000', '--screenshot=' + shot, pathToFileURL(page).href], temp, scene && scene.ratio);
+    const image = decodePng(fs.readFileSync(shot));
+    return { red: redPixels(image), green: greenPixels(image) };
   } finally {
     fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
@@ -513,4 +537,149 @@ test('TV: örtüde uzun çeviri küçülmeden bölünür, İngilizce altyazı yi
   const red = tvShot(`__send('style', ${JSON.stringify(tvStyle('cover'))});` +
     `__send('subtitle', ${JSON.stringify({ text: LONG, duration: 8000, box: ENGLISH })});`);
   assert.equal(red, 0);
+});
+
+// Kullanıcı bildirimi (Android TV, GTA 6): "Altyazının üstünü örtsün"de kutu İngilizce altyazının altına iniyor, altındaki
+// görev satırının ("Follow Jason", "Leave the area") bir kısmını örtüyordu. Çeviri İngilizce satırın ortasına konuyor, 0.24em
+// iç boşluk ve 1.25 satır yüksekliğiyle ~80 piksel tutan kutu 47 piksellik satırdan iki yana taşıyordu; örtüye her yana
+// %1,2 (katmanda %2,2) pay ekleniyordu. Gerçek GTA 6 karesindeki yerler (testdata/frames: gta6-01, gta6-20).
+const GTA_LINE = { left: 0.303, top: 0.88, right: 0.697, bottom: 0.924 };
+const GTA_OBJECTIVE = { left: 0.44, top: 0.941, right: 0.56, bottom: 0.979 };
+const GTA_SHORT = 'Lucia: Bir bardak buzlu su daha alabilir miyim lütfen?';
+const GTA_LONG = GTA_SHORT + ' Bugün çok sıcak, hiç dayanamıyorum artık.';
+
+test('TV: örtü görev satırına inmez; sığmayan çeviriyle yalnız yukarı büyür (1080 ve 4K)', { skip }, (t) => {
+  const scene = { english: GTA_LINE, objective: GTA_OBJECTIVE };
+  const show = (font, text) => `__send('style', ${JSON.stringify(tvStyle('cover', font))});` +
+    `__send('subtitle', ${JSON.stringify({ text, duration: 8000, box: GTA_LINE })});`;
+  // Denetim: altyazı yokken görev satırının tamamı görünür, İngilizce satır da.
+  const bare = tvColors(`__send('style', ${JSON.stringify(tvStyle('cover'))});`, scene);
+  const bare4k = tvColors(`__send('style', ${JSON.stringify(tvStyle('cover'))});`, Object.assign({ ratio: 2 }, scene));
+  const shots = {
+    // En küçük konuşma boyu (20 istenir, sayfa yüksekliğinin %2,2'sine, 24 piksele çıkar).
+    min: tvColors(show(20, GTA_SHORT), scene),
+    normal: tvColors(show(46, GTA_SHORT), scene),
+    big: tvColors(show(52, GTA_SHORT), scene),
+    twoLines: tvColors(show(46, GTA_LONG), scene),
+  };
+  const shots4k = { normal: tvColors(show(46, GTA_SHORT), Object.assign({ ratio: 2 }, scene)),
+    twoLines: tvColors(show(46, GTA_LONG), Object.assign({ ratio: 2 }, scene)) };
+  t.diagnostic(JSON.stringify({ bare, bare4k, shots, shots4k }));
+  assert.ok(bare.red > 10000 && bare.green > 5000, 'denetim: ' + JSON.stringify(bare));
+  for (const [name, shot] of Object.entries(shots)) {
+    assert.equal(shot.red, 0, name + ': İngilizce görünüyor ' + JSON.stringify(shot));
+    assert.equal(shot.green, bare.green, name + ': görev satırı örtüldü ' + JSON.stringify(shot));
+  }
+  for (const [name, shot] of Object.entries(shots4k)) {
+    assert.equal(shot.red, 0, '4K ' + name + ': İngilizce görünüyor ' + JSON.stringify(shot));
+    assert.equal(shot.green, bare4k.green, '4K ' + name + ': görev satırı örtüldü ' + JSON.stringify(shot));
+  }
+});
+
+test('TV: en küçük boyda örtü İngilizce satırın kutusundan (ve küçük payından) büyük değil', { skip }, () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'couchsubs-cover-tight-'));
+  try {
+    const rect = `(function () { var r = document.getElementById('subtitle-cover').getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: innerWidth, height: innerHeight }; })()`;
+    const send = (font, text) => `__send('style', ${JSON.stringify(tvStyle('cover', font))});
+      __send('subtitle', ${JSON.stringify({ text, duration: 8000, box: GTA_LINE })});`;
+    const events = `var out = {};
+      ${send(20, GTA_SHORT)} out.min = ${rect};
+      ${send(46, GTA_LONG)} out.grown = ${rect};
+      var pre = document.createElement('pre'); pre.id = 'result';
+      pre.textContent = btoa(JSON.stringify(out)); document.body.appendChild(pre);`;
+    const m = result(run(['--virtual-time-budget=31000', '--dump-dom', tvPage(temp, events, { english: GTA_LINE })], temp));
+    const { width, height } = m.min;
+    // Pay: üstte yüksekliğin %1'i, altta %0,8'i, yanlarda genişliğin %1,2'si (app.js COVER_PAD_*); yuvarlama için 1 piksel.
+    const padTop = 0.01 * height + 1, padY = 0.008 * height + 1, padX = 0.012 * width + 1;
+    const line = { left: GTA_LINE.left * width, top: GTA_LINE.top * height, right: GTA_LINE.right * width, bottom: GTA_LINE.bottom * height };
+    assert.ok(m.min.top >= line.top - padTop && m.min.bottom <= line.bottom + padY, 'dikey: ' + JSON.stringify({ line, cover: m.min }));
+    assert.ok(m.min.left >= line.left - padX && m.min.right <= line.right + padX, 'yatay: ' + JSON.stringify({ line, cover: m.min }));
+    // İki satırlık çeviri: alt kenar yerinde kalır, örtü yukarı büyür.
+    assert.ok(m.grown.bottom <= line.bottom + padY, 'alt kenar: ' + JSON.stringify({ line, cover: m.grown }));
+    assert.ok(m.grown.top < line.top - padTop, 'yukarı büyümeli: ' + JSON.stringify({ line, cover: m.grown }));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
+// TV'de kayıt (GTA 6, Android TV katmanı): bilgisayar ekrandaki satırı yeniden okuyup aynı çeviriyi "replace" ile gönderiyor;
+// okumaya bir kırıntı karışınca ("But you know what? Since I like you, ne") kutu 0,894-0,918'den 0,823-0,922'ye çıkıyor,
+// örtü ~1 sn 57 pikselden 139-156 piksele büyüyüp görev satırına iniyordu. Aynı çeviride örtü büyümez; küçülebilir.
+// Çeviri değişirse (yeni satır) yeni kutu her zaman geçerlidir.
+test('TV: aynı çeviriyle gelen yeniden okuma (replace ile ya da işaretsiz) örtüyü büyütmez, yeni satır büyütür', { skip }, () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'couchsubs-cover-reread-'));
+  try {
+    const line = { left: 0.336, top: 0.894, right: 0.664, bottom: 0.918 };
+    const noisy = { left: 0.316, top: 0.8226, right: 0.684, bottom: 0.9222 };
+    const tight = { left: 0.34, top: 0.896, right: 0.66, bottom: 0.917 };
+    const text = 'Ama biliyor musun? Seni sevdiğimden,';
+    const rect = `(function () { var r = document.getElementById('subtitle-cover').getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; })()`;
+    const send = (data) => `__send('subtitle', ${JSON.stringify(Object.assign({ duration: 8000 }, data))});`;
+    const events = `var out = {};
+      __send('style', ${JSON.stringify(tvStyle('cover', 20))});
+      ${send({ text, box: line })} out.first = ${rect};
+      ${send({ text, box: noisy, replace: true })} out.reread = ${rect};
+      ${send({ text, box: tight, replace: true })} out.shrunk = ${rect};
+      ${send({ text, box: noisy })} out.plainReread = ${rect};
+      ${send({ text: 'Başka bir satır.', box: noisy })} out.next = ${rect};
+      document.body.className += ' overlay';
+      ${send({ text, box: line })} out.overlayFirst = ${rect};
+      ${send({ text, box: noisy, replace: true })} out.overlayReread = ${rect};
+      var pre = document.createElement('pre'); pre.id = 'result';
+      pre.textContent = btoa(JSON.stringify(out)); document.body.appendChild(pre);`;
+    const m = result(run(['--virtual-time-budget=31000', '--dump-dom', tvPage(temp, events, { english: line })], temp));
+    assert.deepEqual(m.reread, m.first, 'kırıntılı yeniden okuma örtüyü büyüttü: ' + JSON.stringify(m));
+    assert.deepEqual(m.overlayReread, m.overlayFirst, 'katmanda kırıntılı yeniden okuma örtüyü büyüttü: ' + JSON.stringify(m));
+    // Aynı çeviri "replace" işareti olmadan (yeni satır diye) gelse de örtü büyümez ("...a ghost. the day. He's like").
+    assert.deepEqual(m.plainReread, m.shrunk, 'işaretsiz yeniden okuma örtüyü büyüttü: ' + JSON.stringify(m));
+    assert.ok(m.shrunk.bottom - m.shrunk.top <= m.first.bottom - m.first.top, 'küçülmeli: ' + JSON.stringify(m));
+    assert.ok(m.next.top < m.first.top - 50, 'yeni satırın büyük kutusu örtülmeli: ' + JSON.stringify(m));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
+// Ayarlar › "TV görüntüyü büyütüyor mu": "TV'de test et" (zoom-test) örtüyü saydam yapıp satırın iki olası yerini çerçeveler;
+// seçilen değer (style.overlayZoom) katmanda örtüyü tek yere indirir.
+test('TV: büyütme denemesi iki çerçeve çizer ve süresi bitince kalkar; "büyütmüyor" seçilince katmanda örtü satır boyunda', { skip }, () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'couchsubs-zoom-test-'));
+  try {
+    const line = { left: 0.36, top: 0.88, right: 0.64, bottom: 0.903 };
+    const rect = (id) => `(function () { var el = document.getElementById('${id}'); if (!el || el.style.display === 'none') return null;
+      var r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right,
+      opacity: getComputedStyle(el).opacity }; })()`;
+    const send = (style) => `__send('style', ${JSON.stringify(Object.assign(tvStyle('cover', 20), style))});
+      __send('subtitle', ${JSON.stringify({ text: 'Kısa.', duration: 60000, box: line })});`;
+    const events = `var out = { h: document.documentElement.clientHeight, w: document.documentElement.clientWidth };
+      document.body.className += ' overlay';
+      ${send({})} out.auto = ${rect('subtitle-cover')};
+      __send('zoom-test', { duration: 5000 });
+      out.raw = ${rect('zoom-test-raw')}; out.zoomed = ${rect('zoom-test-zoomed')}; out.testCover = ${rect('subtitle-cover')};
+      out.legend = !!document.getElementById('zoom-test-legend');
+      ${send({ overlayZoom: 'none' })} out.none = ${rect('subtitle-cover')};
+      setTimeout(function () {
+        out.after = ${rect('zoom-test-raw')}; out.afterCover = ${rect('subtitle-cover')};
+        var pre = document.createElement('pre'); pre.id = 'result';
+        pre.textContent = btoa(JSON.stringify(out)); document.body.appendChild(pre);
+      }, 5500);`;
+    const m = result(run(['--virtual-time-budget=37000', '--dump-dom', tvPage(temp, events, { english: line })], temp));
+    const info = JSON.stringify(m);
+    const h = m.h, w = m.w;
+    // Kırmızı çerçeve karedeki yer, yeşil %5 büyütülmüş yer; deneme sürerken örtü saydam.
+    assert.ok(Math.abs(m.raw.top - line.top * h) <= 1 && Math.abs(m.raw.bottom - line.bottom * h) <= 1, info);
+    assert.ok(Math.abs(m.zoomed.bottom - (0.5 + (line.bottom - 0.5) * 1.05) * h) <= 1, info);
+    assert.equal(m.testCover.opacity, '0', info);
+    assert.ok(m.legend, info);
+    // Bilinmezken örtü büyütülmüş yere de iner; "büyütmüyor"da yalnız satır ve 3 piksellik pay.
+    assert.ok(m.auto.bottom > line.bottom * h + 15, info);
+    assert.ok(m.none.bottom <= line.bottom * h + 0.003 * h + 1 && m.none.top >= line.top * h - 0.003 * h - 1, info);
+    assert.ok(m.none.left >= line.left * w - 0.006 * w - 1 || m.none.right - m.none.left > (line.right - line.left) * w, info);
+    // Süre bitince çerçeveler kalkar, örtü yine opak.
+    assert.equal(m.after, null, info);
+    assert.equal(m.afterCover.opacity, '1', info);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
 });

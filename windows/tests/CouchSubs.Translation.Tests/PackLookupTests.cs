@@ -57,6 +57,9 @@ public class PackLookupTests
         Assert.Equal("Yere yat!\nO da kim?", Match("Get down!\nMirror Park\nWho is that?")?.Text);
         Assert.Null(Match("San Andreas\nMirror Park"));
         Assert.Null(Match("Get down!\nwho are you"));
+        // Atlanan satırlar bildirilir: TV'ye giden kutu onlarsız hesaplanır (Mac ve Android ile aynı).
+        Assert.Equal([1], Match("Get down!\nMirror Park\nWho is that?")!.Skipped);
+        Assert.True(Match("Get down!\nWho is that?")!.Skipped is null or { Count: 0 });
         Assert.True(PackLookup.IsOverlay("LOSNN"));
         Assert.False(PackLookup.IsOverlay("Listen to me,"));
         Assert.False(PackLookup.IsOverlay("Hey, Franklin!"));

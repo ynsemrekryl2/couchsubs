@@ -86,9 +86,9 @@ const mission = {
 };
 
 // how: 'keep' altyazıyla birlikte, 'event' altyazıdan sonra objective olayı, 'none' yer yok (eski bilgisayar).
-function scene(placement, how, withMission) {
+function scene(placement, how, withMission, keepBox) {
   const send = (at, name, data) => `setTimeout(function () { __send('${name}', ${JSON.stringify(data)}); }, ${at});`;
-  const subtitle = how === 'keep' ? Object.assign({ keep: objective }, line) : line;
+  const subtitle = how === 'keep' ? Object.assign({ keep: keepBox || objective }, line) : line;
   return [
     send(2000, 'style', { placement, background: 80 }),
     withMission ? send(2400, 'region', mission) : '',
@@ -102,7 +102,7 @@ function scene(placement, how, withMission) {
   ].join('\n');
 }
 
-function render(placement, how, width = 1920, height = 1080, withMission = false) {
+function render(placement, how, width = 1920, height = 1080, withMission = false, keepBox = null) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'couchsubs-objective-test-'));
   try {
     for (const file of fs.readdirSync(root)) {
@@ -111,7 +111,7 @@ function render(placement, how, width = 1920, height = 1080, withMission = false
     fs.writeFileSync(path.join(temp, 'platform.js'), PRELUDE);
     let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     html = html.replace('<script src="app.js"></script>',
-      `<script src="app.js"></script><pre id="__result"></pre><script>${MEASURE}${scene(placement, how, withMission)}</script>`);
+      `<script src="app.js"></script><pre id="__result"></pre><script>${MEASURE}${scene(placement, how, withMission, keepBox)}</script>`);
     fs.writeFileSync(path.join(temp, 'index.html'), html);
     const run = spawnSync(browser, ['--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run',
       '--no-default-browser-check', '--hide-scrollbars', '--force-device-scale-factor=1', `--window-size=${width},${height}`,
@@ -148,11 +148,12 @@ for (const placement of ['cover', 'above', 'below', 'fixed']) {
   });
 }
 
-test('görev satırının yeri gelmezse (eski bilgisayar) yerleşim değişmez; yer kalkınca altyazı yerine döner',
+test('görev satırının yeri gelmese de (eski bilgisayar) örtü ona inmez; yer kalkınca altyazı yerine döner',
   { skip: !browser && 'Chrome/Edge bulunamadı' }, () => {
     const old = render('cover', 'none');
-    // Düzeltmeden önceki durum: iki satırlık Türkçe İngilizce satırın ortasına göre büyüyüp görev satırına iniyordu.
-    assert.ok(bottomOf(old.shown) > objective.top * old.shown.height, `beklenen eski örtüşme yok: ${JSON.stringify(old.shown)}`);
+    // Eskiden iki satırlık Türkçe İngilizce satırın ortasına göre büyüyüp görev satırına iniyordu; yer gelmeyince kaydırılacak
+    // bir şey bilinmiyordu. Örtü artık İngilizce satırın alt kenarında kalır, yalnız yukarı büyür (app.js layout).
+    assert.ok(bottomOf(old.shown) <= objective.top * old.shown.height, `örtü görev satırına indi: ${JSON.stringify(old.shown)}`);
     const moved = render('cover', 'event');
     assert.deepEqual(moved.gone.text, old.shown.text);
   });
@@ -170,5 +171,17 @@ test('yerindeki görev kutusu kaymaz, altyazı onun da üstünde kalır (720p, 1
 test('görev satırı altyazının üstündeyse altyazı kaymaz', { skip: !browser && 'Chrome/Edge bulunamadı' }, () => {
   const above = render('cover', 'none');
   const r = render('cover', 'keep');
-  assert.ok(r.shown.text[3] < above.shown.text[3], 'altyazı görev satırının altındayken kaymalı');
+  // Görev satırı altyazının altında: altyazı ve örtü ona inmez (gerekirse kayar; örtü dar olunca kaymaya gerek kalmaz).
+  assert.ok(bottomOf(r.shown) <= objective.top * r.shown.height, 'altyazı görev satırına indi: ' + JSON.stringify(r.shown));
+  assert.ok(r.shown.text[3] <= above.shown.text[3], 'altyazı aşağı kaydı');
+});
+
+// Bilgisayar altyazının alt satırını görev satırı sanıp yerini gönderdiğinde (GTA 6, "görev satırının yeri y 0.89-0.92",
+// sonra "görev sayılmadı") örtü kaymaz: kayınca İngilizcenin alt satırı açıkta kalıyordu (Android TV kaydı).
+test('görev satırının yeri İngilizce satırın içindeyse örtü kaymaz, İngilizce açıkta kalmaz', { skip: !browser && 'Chrome/Edge bulunamadı' }, () => {
+  const inside = { left: 0.36, top: 0.889, right: 0.76, bottom: 0.93 };
+  const bare = render('cover', 'none');
+  const r = render('cover', 'keep', 1920, 1080, false, inside);
+  assert.deepEqual(r.shown.cover, bare.shown.cover, 'örtü kaydı: ' + JSON.stringify({ bare: bare.shown, keep: r.shown }));
+  assert.ok(r.shown.cover[3] >= Math.floor(english.bottom * r.shown.height), 'İngilizcenin altı açıkta: ' + JSON.stringify(r.shown));
 });

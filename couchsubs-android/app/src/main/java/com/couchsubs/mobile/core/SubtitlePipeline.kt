@@ -678,6 +678,7 @@ class SubtitlePipeline(
             frameFirstSeen = if (action.kind == StabilizerKind.TRANSLATE) candidateSeenAt else null
             if (action.kind == StabilizerKind.TRANSLATE) stabilizerSource = action.text!!
             val box = reading.box?.placedIn(area)?.centeredOnScreen()
+            frameLines = reading.lines.map { it.text.trim() to it.box?.placedIn(area)?.centeredOnScreen() }
             var fromHold: (() -> Unit)? = null
             held?.let { waiting ->
                 val time = now()
@@ -1144,6 +1145,26 @@ class SubtitlePipeline(
     private fun present(translation: String, request: Request) =
         SpeakerPrefix.present(translation, request.source, showSpeakerNames())
 
+    /** Bu karede okunan satırlar ve ekrandaki yerleri ([keptBox]). */
+    private var frameLines: List<Pair<String, TextBox?>> = emptyList()
+
+    /**
+     * Paket köşe yazısını, plakayı ya da tabelayı atladıysa ([PackMatch.skipped]) TV'ye giden kutu yalnız kalan satırları
+     * kaplar. GTA 6'da altyazının üstündeki plaka ve tabela aynı bloğa düşüyor, "Üstünü örtsün" örtüsü iki satır yukarı
+     * uzanıyordu. Satırlar bu karede bulunamazsa bütün bloğun kutusu kalır (Mac keptBox, Windows KeptBox aynı).
+     */
+    private fun keptBox(request: Request, packed: PackMatch): TextBox? {
+        if (packed.skipped.isEmpty()) return request.box
+        val lines = request.source.replace("\r\n", "\n").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        var kept: TextBox? = null
+        for ((index, line) in lines.withIndex()) {
+            if (index in packed.skipped) continue
+            val box = frameLines.firstOrNull { it.first == line }?.second ?: return request.box
+            kept = kept?.union(box) ?: box
+        }
+        return kept ?: request.box
+    }
+
     private fun showPacked(request: Request, packed: PackMatch): (() -> Unit)? {
         waiting.clear()
         packHits++
@@ -1154,7 +1175,7 @@ class SubtitlePipeline(
         settled.settle(source, request.box, target = !shouldSend, shown = shouldSend, time = now())
         if (!shouldSend) return null
         lastShown = request.number
-        send(translated, source, 15000, request.box, revisesShown(source))
+        send(translated, source, 15000, keptBox(request, packed), revisesShown(source))
         lastShownSource = source
         val shown = onPairShown
         val total = totalMs(request)

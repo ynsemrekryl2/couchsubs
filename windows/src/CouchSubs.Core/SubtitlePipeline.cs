@@ -796,6 +796,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                     : $"çöp: {SubtitleLog.Excerpt(note.Text)} kararlı olmadan kalktı, gönderilmedi");
             }
             var box = reading.Box?.PlacedIn(area).CenteredOnScreen();
+            frameLines = reading.Lines.Select(line => (line.Text.Trim(), line.Box?.PlacedIn(area).CenteredOnScreen())).ToList();
             // Satır henüz doğrulanmadı: çevirisi şimdiden başlasın, doğrulanınca beklemeden gösterilsin.
             if (action.Kind == StabilizerKind.None && translator.Prefetches && reading.Text.Trim() is { Length: >= 6 } early && early != lastPrefetched
                 && !(SkipsTurkish && TurkishText.LooksTurkish(early)) && !OcrNoise.LooksBracketGarbled(early) && !settled.IsSettled(early)
@@ -1519,6 +1520,29 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// <summary>Satır az önce gösterilenin uzamış ya da düzelmiş okuması mı (TV yerine koyar, üstüne yığmaz).</summary>
     private bool RevisesShown(string source) => LastPair is { } shown && TextMatch.IsRevision(source, shown.Source);
 
+    /// <summary>Bu karede okunan satırlar ve ekrandaki yerleri (<see cref="KeptBox"/>).</summary>
+    private List<(string Text, TextBox? Box)> frameLines = [];
+
+    /// <summary>
+    /// Paket köşe yazısını, plakayı ya da tabelayı atladıysa (<see cref="PackMatch.Skipped"/>) TV'ye giden kutu yalnız kalan
+    /// satırları kaplar. GTA 6'da altyazının üstündeki plaka ve tabela aynı bloğa düşüyor, "Üstünü örtsün" örtüsü iki satır
+    /// yukarı uzanıyordu. Satırlar bu karede bulunamazsa bütün bloğun kutusu kalır (Mac keptBox, Android keptBox aynı).
+    /// </summary>
+    private TextBox? KeptBox(Request request, PackMatch packed)
+    {
+        if (packed.Skipped is not { Count: > 0 } skipped) return request.Box;
+        var lines = request.Source.Replace("\r\n", "\n").Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
+        TextBox? kept = null;
+        for (var index = 0; index < lines.Count; index++)
+        {
+            if (skipped.Contains(index)) continue;
+            var match = frameLines.FirstOrDefault(line => line.Text == lines[index]);
+            if (match.Box is not { } box) return request.Box;
+            kept = kept?.Union(box) ?? box;
+        }
+        return kept ?? request.Box;
+    }
+
     /// <summary>Paketteki Türkçe hemen gösterilir; süren çevirinin sonucu (eski satır) artık gösterilmez.</summary>
     private Action? ShowPacked(Request request, PackMatch packed)
     {
@@ -1538,9 +1562,10 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         }
         Write(request, $"{SubtitleLog.Excerpt(source)} → {pack}");
         lastShown = request.Number;
-        Send(translated, source, 15000, request.Box, replaces: RevisesShown(source));
+        var box = KeptBox(request, packed);
+        Send(translated, source, 15000, box, replaces: RevisesShown(source));
         LastPair = (source, translated);
-        LastBox = request.Box;
+        LastBox = box;
         LastOrigin = "paket";
         var read = request.Read;
         var metrics = LineMetrics.Measure(read.CapturedAt, read.OcrMs, null, now(), read.Confidence, LineOrigin.Pack);

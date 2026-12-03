@@ -2614,6 +2614,13 @@ final class AppModel: ObservableObject {
         openingTVAppForTest = false
     }
 
+    /// "TV'de test et" (Ayarlar › TV görüntüyü büyütüyor mu): TV bir dakika boyunca İngilizce satırın iki olası yerini çerçeveler;
+    /// oyunda altyazı yoksa son bilinen yerde örnek bir altyazı da gösterilir.
+    func sendZoomTest() {
+        server.sendZoomTest()
+        if lastSubtitleBox == nil { sendTestSubtitle() }
+    }
+
     func sendTestSubtitle() {
         server.sendStyle(settings.style)
         // Oyunda henüz altyazı görülmediyse altyazı bölgesinin altına yakın tipik bir yer kullanılır.

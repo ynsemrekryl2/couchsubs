@@ -907,6 +907,83 @@
 
   // --- Altyazı ---
 
+  // Aynı çeviriyle gelen yeniden okuma örtüyü büyütmez. Bilgisayar ekrandaki satırı yeniden okuyunca (yazı tanıma farkı ya
+  // da pakette aynı satıra eşleşen okuma) çeviriyi okumanın kutusuyla yeniden gönderir: kimi zaman "replace" ile, kimi
+  // zaman yeni satır diye. Okumaya yakındaki bir kırıntı karışınca ("But you know what? Since I like you, ne", "...He's like
+  // a ghost. the day. He's like", GTA 6) kutu 3-4 satır boyuna çıkıyor, örtü ~1 sn kocaman bir siyah kutu olup alttaki görev
+  // satırına da iniyordu. Çeviri aynıysa İngilizce satır da aynıdır: kutu küçülebilir ya da aynı kalır;
+  // bir kenarı (biraz paydan fazla) dışarı taşıyorsa ekrandaki kutu kalır.
+  var boxFromLine = false;
+  var REREAD_SLACK_Y = 0.006;
+  var REREAD_SLACK_X = 0.012;
+  function sameLineBox(shown, next) {
+    if (!next) return shown;
+    var grows = next.top < shown.top - REREAD_SLACK_Y || next.bottom > shown.bottom + REREAD_SLACK_Y ||
+      next.left < shown.left - REREAD_SLACK_X || next.right > shown.right + REREAD_SLACK_X;
+    return grows ? shown : next;
+  }
+
+  // "TV'de test et" (Ayarlar › TV görüntüyü büyütüyor mu): örtü bir süre saydam olur, İngilizce satırın iki olası yeri
+  // çerçevelenir: kırmızı karedeki yer (TV resmi büyütmüyor), yeşil %5 büyütülmüş yer. Kullanıcı İngilizcenin hangisine
+  // oturduğuna bakıp ayarı seçer. Her yeni altyazıda çerçeveler onun yerine taşınır.
+  var ZOOM_TEST_MS = 60000;
+  var zoomTestTimer = null;
+  function zoomFrame(id, color) {
+    var el = $(id);
+    if (!el) {
+      el = document.createElement('div');
+      el.id = id;
+      el.style.cssText = 'position:absolute;z-index:50;pointer-events:none;box-sizing:border-box;border:3px solid ' + color;
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+  function drawZoomTest() {
+    if (!zoomTestTimer) return;
+    var box = currentBox || lastCoverBox;
+    var legend = $('zoom-test-legend');
+    if (!legend) {
+      legend = document.createElement('div');
+      legend.id = 'zoom-test-legend';
+      legend.style.cssText = 'position:absolute;z-index:50;left:10%;right:10%;top:6%;text-align:center;font-size:30px;' +
+        'font-weight:700;color:#fff;background:rgba(0,0,0,0.75);padding:12px 20px;border-radius:12px';
+      document.body.appendChild(legend);
+    }
+    legend.textContent = t(box ? 'zoomTestLegend' : 'zoomTestWaiting');
+    var frames = [['zoom-test-raw', '#ff2d2d', box], ['zoom-test-zoomed', '#2dff5a', box && zoomedBox(box)]];
+    for (var i = 0; i < frames.length; i++) {
+      var el = zoomFrame(frames[i][0], frames[i][1]);
+      var b = frames[i][2];
+      el.style.display = b ? 'block' : 'none';
+      if (!b) continue;
+      el.style.left = (b.left * 100) + '%';
+      el.style.top = (b.top * 100) + '%';
+      el.style.width = ((b.right - b.left) * 100) + '%';
+      el.style.height = ((b.bottom - b.top) * 100) + '%';
+    }
+  }
+  function zoomedBox(box) {
+    function at(value) { return Math.max(0, Math.min(1, 0.5 + (value - 0.5) * OVERLAY_ZOOM)); }
+    return { left: at(box.left), top: at(box.top), right: at(box.right), bottom: at(box.bottom) };
+  }
+  function endZoomTest() {
+    clearTimeout(zoomTestTimer);
+    zoomTestTimer = null;
+    setBodyClass('zoom-test', false);
+    var ids = ['zoom-test-raw', 'zoom-test-zoomed', 'zoom-test-legend'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = $(ids[i]);
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    }
+  }
+  function zoomTest(data) {
+    var ms = data && typeof data.duration === 'number' ? Math.max(5000, Math.min(180000, data.duration)) : ZOOM_TEST_MS;
+    clearTimeout(zoomTestTimer);
+    zoomTestTimer = setTimeout(endZoomTest, ms);
+    setBodyClass('zoom-test', true);
+    drawZoomTest();
+  }
+
   // Kutunun sayıları geçerli mi (0–1 arası, sağ soldan, alt üstten büyük).
   function validBox(box) {
     if (!box || typeof box !== 'object') return null;
@@ -1135,18 +1212,31 @@
       var candidate = lines === 1 ? text : wrapBalance(words, lines);
       var width = lineWidths(el, candidate, size);
       if (!width || width > room) continue;
-      // İç boşluk: yanlarda toplam bir yazı boyu, üstte ve altta 0.24em.
-      var area = Math.max(cover.width, width + size) * Math.max(cover.height, size * (ratio * lines + 0.48));
+      // Örtü varken yazının iç boşluğu yanlarda COVER_TEXT_PAD em, üstte ve altta yok (compactCoverText).
+      var area = Math.max(cover.width, width + 2 * COVER_TEXT_PAD * size) * Math.max(cover.height, size * ratio * lines);
       if (!best || area < best.area * COVER_LINE_GAIN) best = { text: candidate, area: area };
     }
     return best ? { text: best.text, scale: 1 } : null;
+  }
+
+  // "Örtsün"de zemini örtü verir, yazının kendi zemini saydamdır: style.css'teki iç boşluk (üstte ve altta 0.24em) ve
+  // 1.25 satır yüksekliği yalnız örtüyü büyütüyordu. 46 piksellik tek satır ~80 piksel tutuyor, 37-53 piksellik İngilizce
+  // satırın (GTA 6) ortasına konunca örtü altındaki görev satırına iniyordu. Örtü varken dikey iç boşluk yok, satır
+  // yüksekliği 1.0: en küçük konuşma boyunda (sayfa yüksekliğinin %2,2'si) tek satır İngilizce satırın içine sığar.
+  var COVER_TEXT_PAD = 0.3;
+  var COVER_LINE_HEIGHT = 1.0;
+
+  function compactCoverText(on) {
+    var el = $('subtitle-text');
+    el.style.padding = on ? '0 ' + COVER_TEXT_PAD + 'em' : '';
+    el.style.lineHeight = on ? String(COVER_LINE_HEIGHT) : '';
   }
 
   function coverSize(textId) {
     if (textId !== 'subtitle-text' || placement !== 'cover' || !currentBox) return null;
     var width = pageSize().width;
     var height = pageSize().height;
-    var box = coverBounds(screenBox(currentBox, isOverlay()), isOverlay());
+    var box = coverBounds(currentBox, isOverlay());
     return {
       width: bandShape ? width : (box.right - box.left) * width,
       height: (box.bottom - box.top) * height
@@ -1231,6 +1321,8 @@
     el.style.width = '';
     // Sabit yazı boyu "Örtsün" ve "Yazı kadar" zeminde (Mac, Windows ve OBS katmanı ile aynı); bant eskisi gibi bölünür.
     var cover = paragraphs ? null : coverSize(textId);
+    // Ölçümden önce: satır bölme, çizilecek satır yüksekliğiyle hesaplansın.
+    if (textId === 'subtitle-text') compactCoverText(!!cover && !SUBTITLE_BAND);
     var stable = cover && !bandShape;
     var wrapped = paragraphs ? { text: text, scale: 1 } : stable ? coverWrap(text, el, baseSize, cover)
       : wrapSubtitle(text, el, baseSize, cover);
@@ -1304,6 +1396,8 @@
   function showSubtitle(text, duration, box, paragraphs, replaces, speakers) {
     var now = Date.now();
     var current = rawText('subtitle-text');
+    // Ekrandaki çevirinin aynısı (bilgisayar "replace" ile ya da yeni satır diye göndermiş olsun): kutu büyümez.
+    var reread = !paragraphs && $('subtitle').className !== 'hidden' && current === text && boxFromLine;
     // Önceki satır kısa göründüyse yeni satırın üstünde kalır. Aynı cümlenin başka bir okunuşu (ya da yeniden gelen
     // satır) ikinci çeviri gibi durmasın diye üste çıkmaz; görev paneli gibi çok satırlı yazılar da üst üste binmez.
     if (replacesCurrent(replaces, paragraphs)) {
@@ -1320,7 +1414,9 @@
     shownAt = now;
     shownParagraphs = !!paragraphs;
     holdUntil = shownAt + Math.min(HOLD_MAX_MS, 2000 + text.length * 60);
-    currentBox = validBox(box);
+    currentBox = reread ? sameLineBox(currentBox, validBox(box)) : validBox(box);
+    // Kutu bu satırın kendi okumasından mı (son bilinen yerden değil): yalnız o zaman yeniden okumada korunur.
+    boxFromLine = !!currentBox && !paragraphs;
     // Oyundaki altyazının yeri gelmezse son bilinen yer kullanılır (Mac, Windows ve OBS katmanı ile aynı): "Örtsün"de orası
     // örtülür, "Üstünde"/"Altında"da çeviri onun üstünde/altında kalır. Eskiden "Üstünde"de yeri gelmeyen satır sabit
     // yüksekliğe (alttan %7) iniyor, alttaki İngilizce satırın üstüne biniyordu (X, beta.89, TCL Android TV).
@@ -1330,6 +1426,7 @@
     $('subtitle-text').style.textAlign = paragraphs ? 'left' : '';
     $('subtitle').className = '';
     layout();
+    drawZoomTest();
     setStatus('st-last', text.length > 40 ? text.slice(0, 40) + '…' : text);
     notePlace();
     clearTimeout(hideTimer);
@@ -2991,6 +3088,7 @@
   // yerindeki görev çevirisi kutusunun) üstüne kayar; "Altında"da çeviri İngilizce satırın üstüne geçer. Görev satırı
   // altyazının özgün yerinin ortasından yukarıdaysa (altyazı görevin kendisiyse) kayma olmaz. Eski bilgisayar göndermez.
   var objectiveBox = null;
+  var OBJECTIVE_INSIDE = 0.004;
   var objectiveShift = 0;
 
   function setObjective(box) {
@@ -3012,7 +3110,11 @@
     var height = page.height;
     var keep = screenBox(objectiveBox, isOverlay());
     var source = currentBox ? screenBox(currentBox, isOverlay()) : null;
-    if (source && keep.top < (source.top + source.bottom) / 2) return;
+    // Görev satırı İngilizce satırın kutusunun içindeyse (altyazının kendisi ya da alt satırı) kayma olmaz. Bilgisayar
+    // kimi zaman altyazının alt satırını görev satırı sanıp yerini gönderiyor (GTA 6, "görev satırının yeri y 0.89-0.92",
+    // sonra "görev sayılmadı"); örtü o satırın üstüne kayınca İngilizcenin alt satırı açıkta kalıyordu (Android TV'de
+    // kayıtla görüldü). Gerçek görev satırı İngilizce kutunun altında başlar.
+    if (source && keep.top < source.bottom - OBJECTIVE_INSIDE) return;
     var top = keep.top * height;
     var line = (keep.bottom - keep.top) * height;
     // Görev satırının yerindeki Türkçesi (kehribar kutu) de örtülmez.
@@ -3177,6 +3279,8 @@
     cover.className = 'hidden';
     $('subtitle-text').style.background = ownBackground();
     $('subtitle-text').style.marginTop = '';
+    // Örtü çizilmeyecekse (yerleşim değişti, yer bilinmiyor) yazı kendi zemininde, olağan iç boşluğuyla durur.
+    if (placement !== 'cover' || !box) compactCoverText(false);
     // Altyazı yokken (ör. ayar değişince yeniden yerleşirken) örtü tek başına boş siyah kutu olarak kalmasın.
     if (!box || el.className === 'hidden') return avoidRegions();
 
@@ -3197,11 +3301,17 @@
     el.style.right = (Math.max(SIDE_MIN, 1 - center - half) * 100) + '%';
 
     if (mode === 'cover') {
-      // İngilizce yazı koyu bir zeminle örtülür, çeviri onun ortasına gelir.
-      var middle = (1 - (box.top + box.bottom) / 2) * height;
-      el.style.bottom = Math.max(0, Math.round(middle - $('subtitle-text').offsetHeight / 2)) + 'px';
+      // İngilizce yazı koyu bir zeminle örtülür. Çeviri örtünün içine sığıyorsa ortasına gelir; sığmıyorsa (büyük yazı,
+      // çok satır) alt kenarı örtünün alt kenarına oturur, örtü yalnız yukarı büyür. Eskiden çeviri her zaman İngilizce
+      // satırın ortasına konuyor, sığmayan yazıyla örtü aşağı da büyüyüp altyazının altındaki görev satırını örtüyordu.
+      var bounds = coverBounds(currentBox, isOverlay());
+      var textHeight = $('subtitle-text').offsetHeight;
+      var room = (bounds.bottom - bounds.top) * height;
+      var bottom = textHeight <= room ? (1 - (bounds.top + bounds.bottom) / 2) * height - textHeight / 2
+        : (1 - bounds.bottom) * height;
+      el.style.bottom = Math.max(0, Math.round(bottom)) + 'px';
       var textRect = pageRect($('subtitle-text').getBoundingClientRect());
-      placeCover(cover, box, textRect);
+      placeCover(cover, currentBox, textRect);
       // Zemini örtü verir; çevirinin kendi yarı saydam zemini örtünün üstünde ikinci bir kutu gibi görünmesin.
       $('subtitle-text').style.background = 'transparent';
       liftPrevious(cover, textRect);
@@ -3219,14 +3329,25 @@
   // Örtü İngilizce satırın kutusunu (biraz paylı) kaplar. Türkçe daha uzun ya da daha çok satırsa örtü çevirinin
   // kutusunu da içine alacak kadar büyür: eskiden çevirinin yarı saydam zemini siyah örtüden taşıyor, ekranda boyları
   // farklı iki kutu görünüyordu. Örtü çevirinin zeminini tamamen kapladığından ikisi tek bir siyah kutu gibi görünür.
-  var COVER_PAD = 0.012;
+  // Pay: yanlarda genişliğin %0,6'sı (1920'de 12 piksel), üstte ve altta yüksekliğin %0,3'ü (1080'de 3 piksel): en küçük
+  // puntoda örtü İngilizce satırla hemen hemen aynı boyda. Okuma kutusunun İngilizce yazıya birebir oturduğu TV'de
+  // görüldü (Android TV katmanı, deneme çerçeveleriyle). Eskiden her yanda %1,2 (katmanda %2,2) idi; katmanda TV resmi
+  // büyütüyor mu bilinmediğinden iki yer birden örtülünce kenarlardaki taşma pay sanılıyordu. Satırın tek yeri
+  // bilinmiyorsa (overlayZoom 'auto') iki yer yine birlikte örtülür.
+  var COVER_PAD_TOP = 0.003;
+  var COVER_PAD_BOTTOM = 0.003;
+  var COVER_PAD_X = 0.006;
 
   // Katman modu (Android TV, #473): HDMI'yı CouchSubs değil TV'nin kendi giriş ekranı çizer ve resmi çoğu TV'de kenar
   // taşmasıyla (overscan) %5'e kadar büyütür. İngilizce satırın yeri bilgisayarın gördüğü karedeki yeridir; ekranda daha
   // geniş ve kenara doğru kaymış durur. Örtü kareye göre çizilince İngilizce satırdan dar kalıyor, yazı yanlardan
   // görünüyordu (arka plan "Tam" olsa da saydam sanılıyordu). Uygulama içinde (TvView) resim büyütülmez; orada değişmez.
   var OVERLAY_ZOOM = 1.05;
-  var OVERLAY_PAD = 0.01;
+  // TV resmi büyütüyor mu (Ayarlar › "TV görüntüyü büyütüyor mu", style.overlayZoom): 'auto' bilinmiyor, satırın iki yeri
+  // de örtülür (göndermeyen eski bilgisayarda da); 'none' resim büyütülmüyor, yalnız karedeki yer; 'zoomed' yalnız
+  // büyütülmüş yer. Bilinmezken örtü satırın ~23 piksel altına iniyordu (1080'de, alttaki altyazıda); kullanıcı TV'de
+  // deneme çerçeveleriyle (zoomTest) hangisi olduğunu görüp seçer.
+  var overlayZoom = 'auto';
 
   function isOverlay() {
     return (' ' + ((document.body && document.body.className) || '') + ' ').indexOf(' overlay ') >= 0;
@@ -3234,16 +3355,24 @@
 
   // Karedeki kutunun ekrandaki yeri: katmanda ekran ortasına göre büyütülmüş, uygulama içinde aynı.
   function screenBox(box, overlay) {
-    if (!overlay) return box;
+    if (!overlay || overlayZoom === 'none') return box;
     function at(value) { return Math.max(0, Math.min(1, 0.5 + (value - 0.5) * OVERLAY_ZOOM)); }
     return { left: at(box.left), top: at(box.top), right: at(box.right), bottom: at(box.bottom) };
   }
 
-  // Örtünün kapladığı alan (ekranın oranı olarak): satırın kutusu ve iki yanında pay. Katmanda pay biraz daha geniştir:
-  // TV resmi hiç büyütmese de büyütülmüş kutu ile bu pay İngilizce satırı yine kaplar.
+  // Örtünün kapladığı alan (ekranın oranı olarak): oyundaki satırın karedeki kutusu (box) ve çevresinde küçük pay.
+  // Katmanda TV resmi büyütüp büyütmediği bilinmez: satırın kareye göre ve büyütülmüş yeri birlikte örtülür, hangisi
+  // olursa olsun İngilizce satır görünmez. Eskiden büyütülmüş yere %2,2 pay ekleniyordu; örtü satırın altına ~45 piksel
+  // iniyordu.
   function coverBounds(box, overlay) {
-    var pad = COVER_PAD + (overlay ? OVERLAY_PAD : 0);
-    return { left: box.left - pad, top: box.top - pad, right: box.right + pad, bottom: box.bottom + pad };
+    var zoomed = overlay ? screenBox(box, true) : box;
+    var raw = overlay && overlayZoom === 'zoomed' ? zoomed : box;
+    return {
+      left: Math.min(raw.left, zoomed.left) - COVER_PAD_X,
+      top: Math.min(raw.top, zoomed.top) - COVER_PAD_TOP,
+      right: Math.max(raw.right, zoomed.right) + COVER_PAD_X,
+      bottom: Math.max(raw.bottom, zoomed.bottom) + COVER_PAD_BOTTOM
+    };
   }
 
   function placeCover(cover, box, text) {
@@ -3288,6 +3417,7 @@
     cover.className = 'hidden';
     $('subtitle-text').style.background = ownBackground();
     $('subtitle-text').style.marginTop = '';
+    compactCoverText(false);
   }
 
   // "Örtsün"de önceki satırlar örtünün üstünde durur. Örtü İngilizce altyazının kutusu kadardır; aynı anda konuşan iki üç
@@ -3389,6 +3519,9 @@
     }
     if (PLACEMENTS[style.placement]) placement = style.placement;
     bandShape = style.backgroundShape === 'band';
+    if (style.overlayZoom === 'auto' || style.overlayZoom === 'none' || style.overlayZoom === 'zoomed') {
+      overlayZoom = style.overlayZoom;
+    }
     // "Ekran yazılarını altyazıdan ayır" (alanı göndermeyen eski bilgisayarda açık).
     setApart = style.setApart !== false;
     setBodyClass('band', bandShape);
@@ -3749,6 +3882,7 @@
       onClear();
     });
     // Ekrandaki görev satırının yeri değişti (bkz. clearObjective).
+    onEvent('zoom-test', zoomTest);
     onEvent('objective', function (data) {
       setObjective(data.box);
       avoidRegions();

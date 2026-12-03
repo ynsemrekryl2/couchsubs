@@ -683,6 +683,18 @@ private struct AdvancedPage: View {
                     SegmentedTabs(options: [TVDisplayMode.auto: "Automatic", .inApp: "Inside the app", .overlay: "Overlay"],
                                   selection: $model.settings.style.displayMode)
                 }
+                // Katmanda TV resmi büyütüyor mu (Mac Ayarlar ve Android ile aynı): bilinince örtü İngilizce satır boyunda kalır.
+                if model.settings.style.displayMode != .inApp {
+                    SettingUnit(title: "Does the TV zoom the picture?",
+                                hint: "Overlay only. Some TVs slightly enlarge the PS5 picture on their own HDMI input, which moves the English subtitle. Test on TV makes the cover see-through for a minute and frames the subtitle: if the English fits the red frame, choose No; if it fits the green one, choose Yes. With Not sure the cover hides both places and is taller.") {
+                        VStack(alignment: .leading, spacing: Mobile.Space.gap) {
+                            SegmentedTabs(options: [TVOverlayZoom.auto: "Not sure", .none: "No, it doesn't zoom", .zoomed: "Yes, it zooms"],
+                                          selection: $model.settings.style.overlayZoom)
+                            Button("Test on TV") { model.sendZoomTest() }
+                                .buttonStyle(DSButtonStyle(kind: .secondary))
+                        }
+                    }
+                }
             }
         }
         Tile(spacing: Mobile.Space.unit) {

@@ -220,6 +220,12 @@
     <string name="settings_display_mode_in_app">Inside the app</string>
     <string name="settings_display_mode_overlay">Overlay</string>
     <string name="settings_display_mode_note">Automatic uses Overlay whenever the TV app allows it: the TV shows the PS5 on its own HDMI input and the subtitles appear on top. On some TVs the picture stays black inside the CouchSubs TV app. To show the PS5 inside the CouchSubs TV app instead, choose Inside the app; the TV app then never switches to Overlay by itself: if no picture arrives, it reopens the HDMI input and lists the inputs, and you can choose Overlay there. With Overlay the TV also keeps its picture mode, Game mode and HDR. The TV app from Google Play has no Overlay mode: there Automatic stays inside the app, and the TV says so on screen if Overlay is chosen.</string>
+    <string name="settings_overlay_zoom">Does the TV zoom the picture?</string>
+    <string name="settings_overlay_zoom_auto">Not sure</string>
+    <string name="settings_overlay_zoom_none">No, it doesn\'t zoom</string>
+    <string name="settings_overlay_zoom_zoomed">Yes, it zooms</string>
+    <string name="settings_overlay_zoom_test">Test on TV</string>
+    <string name="settings_overlay_zoom_note">Overlay only. Some TVs slightly enlarge the PS5 picture on their own HDMI input, which moves the English subtitle. Test on TV makes the cover see-through for a minute and frames the subtitle: if the English fits the red frame, choose No; if it fits the green one, choose Yes. With Not sure the cover hides both places and is taller.</string>
     <string name="settings_screen_on">Keep screen on</string>
     <string name="settings_screen_on_note">Translation to the TV keeps going when the phone is locked or the screen turns off. While the screen is off, though, Wi-Fi switches to power saving, and on some phones the connection can slow down or drop. The most reliable way is to leave the screen on and turn the brightness down.</string>
     <string name="background_limit_title">Translation may stop when the phone locks</string>

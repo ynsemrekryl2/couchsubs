@@ -138,6 +138,7 @@
       "tvBackgroundShape": "backgroundShape",
       "tvBottomPercent": "bottomPercent",
       "tvDisplayMode": "displayMode",
+      "tvOverlayZoom": "overlayZoom",
       "tvPlacement": "placement",
       "dubbingEnabled": "dubbing"
     },

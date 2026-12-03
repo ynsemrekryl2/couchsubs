@@ -223,6 +223,12 @@
     <string name="settings_display_mode_in_app">Uygulama içinde</string>
     <string name="settings_display_mode_overlay">Katman</string>
     <string name="settings_display_mode_note">Otomatik, TV uygulaması izin verdikçe Katman\'ı kullanır: TV, PS5\'i kendi HDMI girişinde gösterir, altyazı görüntünün üstünde çıkar. Bazı TV\'lerde CouchSubs TV uygulamasının içinde görüntü siyah kalıyor. PS5\'i CouchSubs TV uygulamasının içinde görmek isterseniz Uygulama içinde\'yi seçin; TV uygulaması o zaman kendiliğinden Katman\'a hiç geçmez: görüntü gelmezse HDMI girişini yeniden açar ve girişleri gösterir, Katman\'ı oradan siz seçebilirsiniz. Katman\'da TV\'nin görüntü modu değişmez, oyun modu ya da HDR kaybolmaz. Google Play\'den kurulan TV uygulamasında Katman yok: orada Otomatik uygulamanın içinde kalır, Katman seçilirse TV bunu ekranda söyler.</string>
+    <string name="settings_overlay_zoom">TV görüntüyü büyütüyor mu?</string>
+    <string name="settings_overlay_zoom_auto">Bilmiyorum</string>
+    <string name="settings_overlay_zoom_none">Hayır, büyütmüyor</string>
+    <string name="settings_overlay_zoom_zoomed">Evet, büyütüyor</string>
+    <string name="settings_overlay_zoom_test">TV\'de test et</string>
+    <string name="settings_overlay_zoom_note">Yalnız Katman\'da. Bazı TV\'ler kendi HDMI ekranında PS5 görüntüsünü biraz büyütür, İngilizce altyazının yeri kayar. TV\'de test et, örtüyü bir dakika saydam yapıp altyazıyı çerçeveler: İngilizce kırmızı çerçeveye oturuyorsa Hayır\'ı, yeşile oturuyorsa Evet\'i seç. Bilmiyorum\'da örtü iki yeri birden kapatır, daha yüksek olur.</string>
     <string name="settings_screen_on">Ekranı açık tut</string>
     <string name="settings_screen_on_note">Telefon kilitlense ya da ekran kapansa da TV\'deki çeviri sürer. Ancak ekran kapalıyken Wi-Fi güç tasarrufuna geçer; bazı telefonlarda bağlantı yavaşlayabilir ya da kopabilir. En sağlam yol, ekranı açık bırakıp parlaklığı kısmak.</string>
     <string name="background_limit_title">Telefon kilitlenince çeviri durabilir</string>

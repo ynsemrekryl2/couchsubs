@@ -585,6 +585,8 @@ public class SubtitleServerTests
         Assert.Contains("\"stackPrevious\":true", data);
         // Tam genişlik bandı TV'ye gider; eski kayıtta alan yoksa yazı kadar kalır.
         Assert.Contains("\"backgroundShape\":\"band\"", data);
+        // Katmanda TV resmi büyütüyor mu: kayıtta yoksa "Bilmiyorum" (Mac/iPhone ve Android ile aynı değer).
+        Assert.Contains("\"overlayZoom\":\"auto\"", data);
         Assert.Equal(SubtitleBackgroundShape.Fit, System.Text.Json.JsonSerializer.Deserialize<SubtitleStyle>("{\"FontSize\":58}")!.BackgroundShape);
         // Köşe seçilmediyse yuvarlak gider (#1613).
         Assert.Contains("\"corners\":\"round\"", data);

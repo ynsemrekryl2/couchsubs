@@ -996,6 +996,20 @@ struct AndroidDisplayModePicker: View {
     }
 }
 
+/// Katmanda TV resmi büyütüyor mu (`TVOverlayZoom`): "TV'de test et" İngilizce satırın iki olası yerini TV'de çerçeveler.
+struct OverlayZoomPicker: View {
+    @Binding var zoom: TVOverlayZoom
+    let test: () -> Void
+
+    var body: some View {
+        DSSelectRow(title: "Does the TV zoom the picture?", selection: $zoom,
+                    options: [(TVOverlayZoom.auto, String(localized: "Not sure")), (TVOverlayZoom.none, String(localized: "No, it doesn't zoom")), (TVOverlayZoom.zoomed, String(localized: "Yes, it zooms"))])
+        DSUnit(hint: "Overlay only. Some TVs slightly enlarge the PS5 picture on their own HDMI input, which moves the English subtitle. Test on TV makes the cover see-through for a minute and frames the subtitle: if the English fits the red frame, choose No; if it fits the green one, choose Yes. With Not sure the cover hides both places and is taller.") {
+            Button("Test on TV", action: test).buttonStyle(.dsSecondary)
+        }
+    }
+}
+
 /// Çevrimiçi motor hatalarının metinleri (ana ekran, kurulum ve ayarlar aynı metni kullanır).
 enum TranslationCard {
     /// Çevrimiçi motor hatasının kullanıcıya söylenişi (ayarlar ve ana ekran aynı metni kullanır). Yerel modelde

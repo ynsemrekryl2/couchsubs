@@ -906,6 +906,19 @@
                                         <ComboBoxItem Content="{t:T 'Overlay (for a black screen)'}" Tag="Overlay" />
                                     </ComboBox>
                                 </c:Unit>
+                                <!-- Katmanda TV resmi büyütüyor mu (Mac OverlayZoomPicker): bilinince örtü İngilizce satır boyunda. -->
+                                <c:Unit x:Name="OverlayZoomPanel" Title="{t:T 'Does the TV zoom the picture?'}" Visibility="Collapsed"
+                                        Hint="{t:T 'Overlay only. Some TVs slightly enlarge the PS5 picture on their own HDMI input, which moves the English subtitle. Test on TV makes the cover see-through for a minute and frames the subtitle: if the English fits the red frame, choose No; if it fits the green one, choose Yes. With Not sure the cover hides both places and is taller.'}">
+                                    <StackPanel>
+                                        <ComboBox x:Name="OverlayZoom" SelectionChanged="OnOverlayZoom">
+                                            <ComboBoxItem Content="{t:T 'Not sure'}" Tag="Auto" />
+                                            <ComboBoxItem Content="{t:T 'No, it doesn\'t zoom'}" Tag="None" />
+                                            <ComboBoxItem Content="{t:T 'Yes, it zooms'}" Tag="Zoomed" />
+                                        </ComboBox>
+                                        <Button Content="{t:T 'Test on TV'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Left"
+                                                Margin="0,8,0,0" Click="OnZoomTest" />
+                                    </StackPanel>
+                                </c:Unit>
                                 <c:SwitchRow x:Name="TransitionAnimations" Content="{t:T 'Transition Animations'}" Description="{t:T 'When off, only a short fade is used.'}"
                                              Checked="OnTransitionAnimations" Unchecked="OnTransitionAnimations" />
                                 <c:Unit Hint="{t:T 'Makes new OBS and second-screen addresses; the old addresses stop working.'}">

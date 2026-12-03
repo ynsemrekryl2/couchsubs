@@ -610,6 +610,7 @@ public final class SubtitlePipeline {
         if echoPaused?() != true { echo?.record(reading, region: region) }
         currentRead = ReadInfo(capturedAt: captured, ocrMs: lastReadMs, confidence: reading.confidence)
         let box = reading.box?.placed(in: place).centeredOnScreen()
+        frameLines = reading.lines.map { ($0.text.trimmingCharacters(in: .whitespaces), $0.box?.placed(in: place).centeredOnScreen()) }
         if !sawText, !reading.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             sawText = true
             log("ilk yazı: oturum başından \(now() - sessionStart) ms sonra \(SubtitleLog.excerpt(reading.text))")
@@ -1175,6 +1176,25 @@ public final class SubtitlePipeline {
         SpeakerPrefix.present(translation, source: request.source, show: showSpeakerNames)
     }
 
+    /// Bu karede okunan satırlar ve ekrandaki yerleri (`keptBox`).
+    private var frameLines: [(text: String, box: TextBox?)] = []
+
+    /// Paket köşe yazısını, plakayı ya da tabelayı atladıysa (`PackMatch.skipped`) TV'ye giden kutu yalnız kalan satırları
+    /// kaplar. GTA 6'da altyazının üstündeki plaka ve tabela ("HB65", "MAY LEONIDA IN TEL") aynı bloğa düşüyor, Türkçe
+    /// doğru gelse de "Üstünü örtsün" örtüsü iki satır yukarı uzanıyordu (Android TV kaydı, 81-95 px yerine 51 px). Satırlar
+    /// bu karede bulunamazsa (eski okuma, bekletilmiş satır) bütün bloğun kutusu kalır. Windows ve Android aynı.
+    private func keptBox(_ request: Request, _ packed: PackMatch) -> TextBox? {
+        guard !packed.skipped.isEmpty else { return request.box }
+        let lines = request.source.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        var kept: TextBox?
+        for (index, line) in lines.enumerated() where !packed.skipped.contains(index) {
+            guard let box = frameLines.first(where: { $0.text == line })?.box else { return request.box }
+            kept = kept?.union(box) ?? box
+        }
+        return kept ?? request.box
+    }
+
     /// Paketteki Türkçe hemen gösterilir; süren çevirinin sonucu (eski satır) artık gösterilmez.
     private func showPacked(_ request: Request, _ packed: PackMatch) {
         for old in waiting { log(old, "atıldı: sonraki satır paketten geldi (#\(request.number))") }
@@ -1193,9 +1213,10 @@ public final class SubtitlePipeline {
         let metrics = measure(request, translation: nil, origin: .pack)
         log(request, "\(SubtitleLog.excerpt(source)) → \(pack)")
         lastShown = request.number
-        send(translated, source: source, durationMs: 15000, box: request.box, replaces: revisesShown(source))
+        let box = keptBox(request, packed)
+        send(translated, source: source, durationMs: 15000, box: box, replaces: revisesShown(source))
         lastPair = (source, translated)
-        lastBox = request.box
+        lastBox = box
         lastOrigin = "paket"
         lastMetrics = metrics
         onMetrics?(metrics)

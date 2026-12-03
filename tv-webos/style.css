@@ -61,6 +61,8 @@ html, body {
   background: rgb(0, 0, 0);
 }
 #subtitle-cover.hidden { display: none; }
+/* "TV'de test et" (app.js zoomTest): İngilizce satır çerçevelerin içinde görünsün diye örtü saydam. */
+body.zoom-test #subtitle-cover { opacity: 0; }
 
 /* "Ekranı çevir": her çeviri kendi İngilizce yazısının üstünde, onu örterek ve aynı boyda; altyazının altında kalır. */
 #screen {
