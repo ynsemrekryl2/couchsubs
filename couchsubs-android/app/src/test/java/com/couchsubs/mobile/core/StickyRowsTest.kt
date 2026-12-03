@@ -12,6 +12,24 @@ class StickyRowsTest {
 
     private fun StickyRows.text(text: String, time: Long) = filter(Reading.fromText(text), time).text
 
+    /**
+     * Büyük harfli görev başlığı her karede başka okunsa da aynı satırdır: altyazının başına yapışmaz. GTA 6 Mac günlüğü
+     * (GTA 6, günlükteki gerçek okunuşlar): "GOGUTINE STATE / Guess what? …" çevriliyordu (Mac: testHudVariantsStayOneRow).
+     */
+    @Test fun hudVariantsStayOneRow() {
+        val rows = StickyRows()
+        val guess = "Guess what? They're never gonna tell you that, you gotta take it."
+        val hud = listOf("• GOODTIME STATE «", "• SOSTIME STATE", "GOOSTIME STATE", "• BOUTIME STATTO", "• DOSTIME STATE")
+        hud.forEachIndexed { k, line -> rows.text(line, k * 400L) }
+        assertEquals(guess, rows.text("• ECODTIME STATE\n$guess", 2000))
+        assertEquals(guess, rows.text("GOGUTINE STATE\n$guess", 2200))
+        assertEquals("$guess\nOh my God.", rows.text("$guess\nOh my God.", 2400))
+        // Büyük/küçük harfli konuşma satırları gevşek eşlenmez.
+        val talk = StickyRows()
+        talk.text("Get in the car now.", 0)
+        assertEquals("Get in the boat now.\nOkay.", talk.text("Get in the boat now.\nOkay.", 2000))
+    }
+
     @Test fun objectiveUnderChangingDialogueIsDropped() {
         val rows = StickyRows()
         assertEquals(objective, rows.text(objective, 0))

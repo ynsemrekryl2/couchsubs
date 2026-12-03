@@ -30,6 +30,10 @@ class StickyRows {
          * sözcük çevriliyordu (GitHub #715).
          */
         const val LINGER_MS = 1200L
+        /** Büyük harfli HUD satırının (görev başlığı) her karede başka okunuşu aynı satır sayılır (isHudVariant). */
+        const val HUD_VARIANT_SIMILARITY = 0.6
+        /** HUD okunuşu sayılacak satırın en az bu kadar harfi olmalı. */
+        const val HUD_MIN_LETTERS = 8
         /**
          * Eklenen satır görev sayılmak için ekrandaki en uzun satırın en çok bu kadarı olmalı (görev kısa: "Follow
          * John"); boyları yakınsa hangisinin görev olduğu bilinmez, eski kural uygulanır.
@@ -111,10 +115,16 @@ class StickyRows {
         val matched = mutableListOf<Row?>()
         val used = mutableSetOf<Row>()
         val created = mutableListOf<Int>()
+        // Okumanın bir satırının tam eşleştiği satırlar başka satırın gevşek (HUD) eşi olamaz.
+        val exact = reading.lines.mapNotNull { line ->
+            val text = TextMatch.normalize(line.text)
+            if (text.length < 3) null else rows.firstOrNull { TextMatch.isSimilar(text, it.text) }
+        }.toSet()
         for (line in reading.lines) {
             val text = TextMatch.normalize(line.text)
             if (text.length < 3) { matched.add(null); continue }
             val row = rows.firstOrNull { it !in used && TextMatch.isSimilar(text, it.text) }
+                ?: rows.firstOrNull { it !in used && it !in exact && isHudVariant(line.text, it) }
                 ?: Row(text, line.text, time).also { rows.add(it); created.add(matched.size) }
             if (text.length >= row.text.length + 3) {
                 // Satır büyüdü (yazı yazılır gibi): yaşı yeniden başlar; okuma sapmaları (kısalıp uzama) saymaz.
@@ -163,6 +173,21 @@ class StickyRows {
         rows.removeAll { time - it.lastSeen > FORGET_AFTER_MS }
         return if (kept.size == reading.lines.size) reading else Reading(kept)
     }
+
+    /**
+     * Büyük harfli HUD satırının (görev başlığı, yer adı) başka okunuşu mu. Süslü yazı tipindeki "• GOODTIME STATE «"
+     * her karede başka okunuyor ("GOGUTINE STATE", "SOSTIME STATE"); her okunuşu yeni satır sayılınca eski satır kuralı
+     * ([LINGER_MS]) onu tanımıyor, satır altyazının başına yapışıp çevriliyordu (GTA 6 Mac günlüğü). Yalnız küçük
+     * harfsiz, en az [HUD_MIN_LETTERS] harfli satırlar gevşek eşlenir. Mac ve Windows aynı.
+     */
+    private fun isHudVariant(raw: String, row: Row): Boolean {
+        if (!isHud(raw) || !isHud(row.raw)) return false
+        val text = TextMatch.normalize(raw)
+        return TextMatch.isSimilar(text, row.text, HUD_VARIANT_SIMILARITY) ||
+            TextMatch.isSimilar(text, TextMatch.normalize(row.raw), HUD_VARIANT_SIMILARITY)
+    }
+
+    private fun isHud(raw: String): Boolean = raw.count { it.isLetter() } >= HUD_MIN_LETTERS && raw.none { it.isLowerCase() }
 
     /**
      * Yeni satır ([index]) ekrandaki konuşmanın altına eklenen görev yazısı mı (bkz. [Row.joined]). Yazı yazılır gibi

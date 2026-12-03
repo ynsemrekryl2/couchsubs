@@ -59,6 +59,7 @@ public enum TextMatch {
         let x = cleanWords(reread), y = cleanWords(flat)
         // Uzayan metin (daktilo efekti ya da aynı sözlerle başlayan yeni satır) karakterce benzese de yenidir.
         if !y.isEmpty, x.count > y.count, x.starts(with: y) || x.suffix(y.count).elementsEqual(y) { return false }
+        if scrolls(x, past: y) { return false }
         if isSimilar(reread, flat) { return true }
         // Baştan ya da sondan kesilmiş okuma: altyazının yalnız tam satırları okunduysa aynıdır, yoksa başka bir cümledir.
         if !x.isEmpty, x.count < y.count, y.starts(with: x) || y.suffix(x.count).elementsEqual(x) {
@@ -279,6 +280,22 @@ public enum TextMatch {
             total += cleanWords(row).count
             if total == count { return true }
             if total > count { return false }
+        }
+        return false
+    }
+
+    /// Okuma, gönderilenin kaymış hali mi: gönderilenin baştan bir kısmı düşmüş, kalan sonu okumanın başı, okumanın
+    /// sonunda gönderilende olmayan sözcükler var (iki satırlık altyazıda üst satır kalkıp alta yeni satır geldi; ya da
+    /// gönderilene başta yapışan çöp düşüp yeni satır eklendi). Sözcük örtüşmesi yüksek kalsa da yeni satırdır. GTA 6 Mac günlüğü
+    /// (GTA 6): gönderilen "GOGUTINE STATE / Guess what? … take it." iken gelen "Guess what? … take it. / Oh my God."
+    /// 15 sözcüğün 12'si ortak diye aynı sayılıyor, "Oh my God." hiç çevrilmiyordu. Örtüşme gönderilenin en az yarısı ve en
+    /// az 3 sözcük, eklenen sözcükler en az 4 harf olmalı (tek kırıntı yeni satır sayılmaz). Windows ve Android aynı.
+    static func scrolls(_ x: [Substring], past y: [Substring]) -> Bool {
+        let longest = min(x.count, y.count) - 1
+        guard longest >= 3 else { return false }
+        for k in stride(from: longest, through: 3, by: -1) where k * 2 >= y.count {
+            guard x.prefix(k).elementsEqual(y.suffix(k)) else { continue }
+            return x.dropFirst(k).reduce(0) { $0 + $1.count } >= 4
         }
         return false
     }
