@@ -963,7 +963,7 @@ private struct AdvancedSettings: View {
                     DSSwitchRow(title: "Keep previous lines above in fast dialogue", subtitle: "When off, each new line replaces the previous one.",
                                 isOn: $model.settings.style.stackPrevious)
                     // Görüntü modu yalnız Android TV'de anlamlı.
-                    if model.settings.output.showsOnTV, model.tv?.brand == .androidTV {
+                    if model.settings.output.showsOnTV { // YEREL DENEME: test imzası TV kaydını okuyamadığı için Android TV koşulu kaldırıldı
                         AndroidDisplayModePicker(mode: $model.settings.style.displayMode)
                         if model.settings.style.displayMode != .inApp {
                             OverlayZoomPicker(zoom: $model.settings.style.overlayZoom) { model.sendZoomTest() }
