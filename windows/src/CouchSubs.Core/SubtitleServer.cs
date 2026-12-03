@@ -162,6 +162,12 @@ public interface ISubtitleSender
 
     /// <summary>Ekrandaki görev satırının karedeki yeri (yoksa null): altyazı kutusu onu örtmez, üstüne kayar (<see cref="MissionLine.Clearance"/>).</summary>
     void SendObjective(TextBox? box) { }
+
+    /// <summary>
+    /// Çevirisi beklenen yeni satırın karedeki yeri: TV "Üstünü örtsün" örtüsünü çeviri gelmeden yeni İngilizce satıra büyütür
+    /// (<see cref="SubtitleServer.SendSubtitleBox"/>).
+    /// </summary>
+    void SendSubtitleBox(TextBox box) { }
 }
 
 /// <summary>
@@ -606,6 +612,14 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         if (box is { } b) json["box"] = BoxJson(b);
         Broadcast(Frame("objective", json), subtitle: true);
     }
+
+    /// <summary>
+    /// Çevirisi beklenen yeni altyazı satırının karedeki yeri (SubtitlePipeline.AnnounceBox). TV "Üstünü örtsün"de gösterdiği
+    /// Türkçenin örtüsünü hemen bu satıra büyütür; çeviri gelince her zamanki gibi yerleşir. Eski TV uygulaması olayı yok sayar.
+    /// Mac/iPhone ve Android aynı olayı gönderir.
+    /// </summary>
+    public void SendSubtitleBox(TextBox box) =>
+        Broadcast(Frame("subtitle-box", new SortedDictionary<string, object> { ["box"] = BoxJson(box) }), subtitle: true);
 
     /// <summary>
     /// "TV'de test et" (Ayarlar › TV görüntüyü büyütüyor mu): TV örtüyü <paramref name="durationMs"/> boyunca saydam yapar,

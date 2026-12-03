@@ -68,6 +68,14 @@ public sealed class MenuPausedSender(ISubtitleSender inner, Func<bool> inMenu, A
     /// <summary>Görev satırının yeri menüde de bekletilmez.</summary>
     public void SendObjective(TextBox? box) => inner.SendObjective(box);
 
+    /// <summary>Yeni satırın kutusu menüde gönderilmez: satırın kendisi bekletiliyor.</summary>
+    public void SendSubtitleBox(TextBox box)
+    {
+        lock (gate)
+            if (paused) return;
+        inner.SendSubtitleBox(box);
+    }
+
     /// <summary>
     /// Altyazı alanında menünün geçmiş listesi okundu (SubtitlePipeline.ListRead): menü sırasında bekletilen satırlar
     /// listenin satırlarıdır (kaydırırken tek satır okunabiliyor), menü kapanınca altyazı olarak gönderilmez.

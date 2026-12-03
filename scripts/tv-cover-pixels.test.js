@@ -683,3 +683,80 @@ test('TV: büyütme denemesi iki çerçeve çizer ve süresi bitince kalkar; "b�
     fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
+
+// TCL 4K Android TV katmanı, GTA 6 (iki kayıt): 420 yeni satırın 171'inde yeni İngilizce satırın kutusu önceki örtünün
+// dışındaydı; örtü çeviri gelene kadar eski kutuda kalıyor, geniş yeni satır yan başına çoğunlukla 40-160 piksel
+// görünüyordu. Bilgisayar yeni satırın yerini çeviriyi beklemeden gönderir ("subtitle-box"); örtü eski Türkçeyle birlikte
+// hemen yeni satıra büyür, görev satırına inmez. Çeviri gelince yeni kutuya oturur.
+test('TV: yeni satırın yeri gelince örtü çeviriyi beklemeden büyür, İngilizce yanlardan görünmez, görev satırı açık', { skip }, (t) => {
+  const narrow = { left: 0.42, top: 0.88, right: 0.58, bottom: 0.924 };
+  const scene = { english: GTA_LINE, objective: GTA_OBJECTIVE };
+  const overlayScene = Object.assign({ ratio: 2 }, scene);
+  const style = (extra) => `__send('style', ${JSON.stringify(Object.assign(tvStyle('cover', 20), extra || {}))});`;
+  // Bilgisayar görev satırının yerini her altyazıyla gönderir ("keep").
+  const old = `__send('subtitle', ${JSON.stringify({ text: 'Tamam.', duration: 8000, box: narrow, keep: GTA_OBJECTIVE })});`;
+  const grow = (box) => `__send('subtitle-box', ${JSON.stringify({ box })});`;
+  const overlay = 'document.body.className += " overlay";';
+  const bare = tvColors(style(), scene);
+  const bare4k = tvColors(style(), overlayScene);
+  const shots = {
+    // Denetim: olay yokken örtü eski (dar) satırda kalır, yeni satır yanlardan görünür.
+    waiting: tvColors(style() + old, scene),
+    grown: tvColors(style() + old + grow(GTA_LINE), scene),
+    // Görev satırına uzanan (yanlış okunmuş) kutu: örtü görev satırına inmez.
+    tooTall: tvColors(style() + old + grow({ left: GTA_LINE.left, top: GTA_LINE.top, right: GTA_LINE.right, bottom: 0.97 }), scene),
+    // Çeviri gelince yeni kutuya oturur.
+    translated: tvColors(style() + old + grow(GTA_LINE) +
+      `__send('subtitle', ${JSON.stringify({ text: 'Bir bardak su daha.', duration: 8000, box: GTA_LINE, keep: GTA_OBJECTIVE })});`, scene),
+    // Katman (4K, "TV görüntüyü büyütmüyor").
+    overlay: tvColors(overlay + style({ overlayZoom: 'none' }) + old + grow(GTA_LINE), overlayScene),
+  };
+  t.diagnostic(JSON.stringify({ bare, bare4k, shots }));
+  assert.ok(bare.red > 10000 && bare.green > 5000, 'denetim: ' + JSON.stringify(bare));
+  assert.ok(shots.waiting.red > 1000, 'denetim: eski örtü yeni satırı örtmemeli ' + JSON.stringify(shots.waiting));
+  for (const name of ['grown', 'tooTall', 'translated']) {
+    assert.equal(shots[name].red, 0, name + ': İngilizce görünüyor ' + JSON.stringify(shots[name]));
+    assert.equal(shots[name].green, bare.green, name + ': görev satırı örtüldü ' + JSON.stringify(shots[name]));
+  }
+  assert.equal(shots.overlay.red, 0, 'katman: İngilizce görünüyor ' + JSON.stringify(shots.overlay));
+  assert.equal(shots.overlay.green, bare4k.green, 'katman: görev satırı örtüldü ' + JSON.stringify(shots.overlay));
+});
+
+// Olay altyazı yokken, başka yerleşimde ve görev paneli gibi çok parçalı yazıda örtüyü değiştirmez; aynı çeviriyle gelen
+// yeniden okuma denetimi (sameLineBox) olaydan sonra da geçerli.
+test('TV: yeni satırın yeri yalnız "Örtsün"de gösterilen altyazının örtüsünü büyütür', { skip }, () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'couchsubs-cover-newline-'));
+  try {
+    const narrow = { left: 0.42, top: 0.88, right: 0.58, bottom: 0.924 };
+    const rect = `(function () { var c = document.getElementById('subtitle-cover');
+      if (c.className === 'hidden') return null; var r = c.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; })()`;
+    const box = () => `(function () { var s = document.getElementById('subtitle').getBoundingClientRect();
+      return { top: Math.round(s.top), bottom: Math.round(s.bottom) }; })()`;
+    const send = (data) => `__send('subtitle', ${JSON.stringify(Object.assign({ duration: 8000 }, data))});`;
+    const grow = `__send('subtitle-box', ${JSON.stringify({ box: GTA_LINE })});`;
+    const events = `var out = {};
+      __send('style', ${JSON.stringify(tvStyle('cover', 20))});
+      ${grow} out.empty = ${rect};
+      ${send({ text: 'Tamam.', box: narrow })} out.first = ${rect};
+      ${grow} out.grown = ${rect};
+      ${grow} out.again = ${rect};
+      ${send({ text: 'Tamam.', box: narrow })} out.sameText = ${rect};
+      __send('style', ${JSON.stringify(tvStyle('above', 20))});
+      ${send({ text: 'Başka.', box: narrow })} out.aboveBefore = ${box()};
+      ${grow} out.aboveAfter = ${box()};
+      var pre = document.createElement('pre'); pre.id = 'result';
+      pre.textContent = btoa(JSON.stringify(out)); document.body.appendChild(pre);`;
+    const m = result(run(['--virtual-time-budget=31000', '--dump-dom', tvPage(temp, events, { english: GTA_LINE })], temp));
+    const info = JSON.stringify(m);
+    assert.equal(m.empty, null, 'altyazı yokken örtü çizilmemeli: ' + info);
+    assert.ok(m.grown.left < m.first.left - 100 && m.grown.right > m.first.right + 100, 'yanlara büyümeli: ' + info);
+    assert.ok(Math.abs(m.grown.bottom - m.first.bottom) <= 1, 'alt kenar yerinde: ' + info);
+    assert.deepEqual(m.again, m.grown, 'aynı kutu yeniden gelince değişmemeli: ' + info);
+    // Yeni satırın çevirisi eskisiyle aynı çıktı: örtü yeni satırın kutusuna oturur.
+    assert.deepEqual(m.sameText, m.first, 'aynı çeviri yeni kutuya oturmalı: ' + info);
+    assert.deepEqual(m.aboveAfter, m.aboveBefore, '"Üstünde" yerleşimi değişmemeli: ' + info);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});

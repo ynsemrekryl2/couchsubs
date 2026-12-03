@@ -786,6 +786,13 @@ public final class SubtitleServer: @unchecked Sendable {
         broadcast(event: "objective", json: box.map { ["box": Self.json($0)] } ?? [:])
     }
 
+    /// Çevirisi beklenen yeni altyazı satırının karedeki yeri (`SubtitlePipeline.announceBox`). TV "Üstünü örtsün"de
+    /// gösterdiği Türkçenin örtüsünü hemen bu satıra büyütür; çeviri gelince her zamanki gibi yerleşir. Eski TV uygulaması
+    /// olayı yok sayar. Windows ve Android aynı olayı gönderir.
+    public func sendSubtitleBox(_ box: TextBox) {
+        broadcast(event: "subtitle-box", json: ["box": Self.json(box)])
+    }
+
     /// "TV'de test et" (Ayarlar › TV görüntüyü büyütüyor mu): TV örtüyü `durationMs` boyunca saydam yapar, İngilizce satırın
     /// iki olası yerini çerçeveler (kırmızı: büyütme yok, yeşil: %5 büyütülmüş). Eski TV uygulaması olayı yok sayar.
     public func sendZoomTest(durationMs: Int = 60000) {
@@ -1378,7 +1385,7 @@ public final class SubtitleServer: @unchecked Sendable {
     }
 
     static let subtitleEvents: Set<String> = ["subtitle", "clear", "screen", "screen-clear", "style", "region", "region-clear",
-                                              "anchor", "objective"]
+                                              "anchor", "objective", "subtitle-box"]
 
     /// Gönderim hatası alan bağlantı kopmuş sayılır ve listeden çıkarılır. `includingTVs` false ise yalnız izleyiciler
     /// (OBS) alır.

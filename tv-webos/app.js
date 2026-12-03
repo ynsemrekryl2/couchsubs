@@ -131,7 +131,7 @@
   // regions/big: gelen ek alan ve "ekranı çevir" olayları ile çizilmeyen aşırı büyük kutular; speechWeb/speechElement:
   // dublajın hangi yoldan çalındığı (LG ve Samsung'da <audio> yolu HDMI görüntüsünü karartabiliyor).
   var diag = { subtitles: 0, clears: 0, drops: 0, backgrounded: 0, lastHide: '-', place: '-', error: '',
-    regions: 0, big: 0, speechWeb: 0, speechElement: 0, keep: null };
+    regions: 0, big: 0, speechWeb: 0, speechElement: 0, keep: null, coverGrown: 0 };
 
   function $(id) { return document.getElementById(id); }
 
@@ -187,6 +187,8 @@
     // keep: görev satırının üstü (ekranın yüzdesi) ve altyazının ondan kaçmak için kayması (bkz. clearObjective).
     var page = (size ? size + ' · ' : '') + 'reg ' + diag.regions + ' · big ' + diag.big + ' · ' + coverageText() +
       (diag.keep !== null && diag.keep !== undefined ? ' · keep ' + diag.keep + '%' + (objectiveShift ? ' ' + objectiveShift + 'px' : '') : '') +
+      // grow: örtünün yeni satırın yerine (çevirisi gelmeden) kaç kez büyüdüğü (bkz. coverNewLine).
+      (diag.coverGrown ? ' · grow ' + diag.coverGrown : '') +
       (diag.speechWeb || diag.speechElement ? ' · tts w' + diag.speechWeb + ' a' + diag.speechElement : '') +
       // Dublaj çalarken açık Web Audio bağlamı (dublaj hiç çalmadıysa bağlam yoktur, HDMI sesine karışamaz).
       (audioContext ? ' ac ' + audioContext.state : '');
@@ -921,6 +923,36 @@
     var grows = next.top < shown.top - REREAD_SLACK_Y || next.bottom > shown.bottom + REREAD_SLACK_Y ||
       next.left < shown.left - REREAD_SLACK_X || next.right > shown.right + REREAD_SLACK_X;
     return grows ? shown : next;
+  }
+
+  // Yeni satırın yeri ("subtitle-box" olayı): bilgisayar yeni İngilizce satırı çeviriye gönderirken yerini hemen bildirir.
+  // Örtü, ekrandaki Türkçe yerinde kalarak yeni satırı da kaplayacak kadar büyür (satır uzaktaysa oraya taşınır); çeviri
+  // gelince her zamanki gibi yerleşir. Eskiden örtü çeviri gelene kadar önceki satırın kutusunda kalıyor, daha geniş yeni
+  // satır yanlardan görünüyordu (TCL 4K Android TV katmanı, GTA 6: iki kayıtta 420 yeni satırın 171'i önceki örtünün
+  // dışındaydı, yan başına çoğunlukla 40-160 piksel; yan payı 12'den 24 piksele çıksa yalnız ~8'i örtülürdü). Çeviri henüz
+  // yok, satır başka: aynı çeviri denetimine (sameLineBox) girmez. Görev satırının yeri biliniyorsa örtü ona inmez. Eski
+  // bilgisayar olayı göndermez, eski TV uygulaması yok sayar.
+  function coverNewLine(box) {
+    var next = validBox(box);
+    if (!next || placement !== 'cover' || SUBTITLE_BAND || shownParagraphs || !currentBox ||
+        $('subtitle').className === 'hidden') return;
+    var shown = currentBox;
+    var line = Math.max(next.bottom - next.top, shown.bottom - shown.top);
+    var apart = next.top > shown.bottom + line || shown.top > next.bottom + line;
+    var grown = apart ? { left: next.left, top: next.top, right: next.right, bottom: next.bottom } : {
+      left: Math.min(shown.left, next.left), top: Math.min(shown.top, next.top),
+      right: Math.max(shown.right, next.right), bottom: Math.max(shown.bottom, next.bottom)
+    };
+    if (objectiveBox && grown.bottom > objectiveBox.top && shown.bottom <= objectiveBox.top) {
+      grown.bottom = Math.max(shown.bottom, objectiveBox.top);
+    }
+    if (grown.left === shown.left && grown.top === shown.top && grown.right === shown.right && grown.bottom === shown.bottom) return;
+    currentBox = grown;
+    lastCoverBox = grown;
+    diag.coverGrown++;
+    layout();
+    drawZoomTest();
+    notePlace();
   }
 
   // "TV'de test et" (Ayarlar › TV görüntüyü büyütüyor mu): örtü bir süre saydam olur, İngilizce satırın iki olası yeri
@@ -3982,6 +4014,8 @@
       lastLine = null;
       onClear();
     });
+    // Çevirisi beklenen yeni satırın yeri (bkz. coverNewLine).
+    onEvent('subtitle-box', function (data) { coverNewLine(data.box); });
     // Ekrandaki görev satırının yeri değişti (bkz. clearObjective).
     onEvent('zoom-test', zoomTest);
     onEvent('objective', function (data) {
