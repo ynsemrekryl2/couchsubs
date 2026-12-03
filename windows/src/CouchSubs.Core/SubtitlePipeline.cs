@@ -1380,6 +1380,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         if (RejectsImplausible(reading)) return null;
         // Türkçe satır kümede aranmaz (aşağıda olduğu gibi atlanır).
         var gate = SkipsTurkish && TurkishText.LooksTurkish(reading) ? KnownGate.Open : KnownLookup?.Invoke(reading) ?? KnownGate.Open;
+        if (gate.IsUnknown && KeepsEcho(reading)) return null;
         // Okumanın kümede olmayan satırları (altyazıyla aynı bloğa düşen tabela) atılır; çeviriye kalan gider.
         var source = gate.Verdict?.Text ?? reading;
         var request = new Request(++lastRequested, source, box, session)
@@ -1475,6 +1476,22 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         lastSent = (last.Source, ReadingScore(last.Source), now());
         Write($"#{lastShown} yazı tanıma farkıyla yeniden okundu: {SubtitleLog.Excerpt(source)} ekrandaki çeviri kaldı, motora gitmedi");
         Send(last.Translation, last.Source, 15000, box ?? LastBox, replaces: true);
+        return true;
+    }
+
+    /// <summary>
+    /// Bilinen satırlar kapısının tanımadığı okuma ekrandaki altyazının çöple ya da bozuk ikinci okumayla karışmış hâliyse
+    /// (<see cref="TextMatch.Echoes"/>) atlanır ama ekran silinmez: canlı GTA 6 günlüğünde "ca So, you deal or what?" gibi
+    /// okumalar doğru çeviriyi erkenden kaldırıyordu. Yeniden okuma karşılaştırması bu okumayla sürer (aynısı yeniden gelmez).
+    /// Mac/iPhone (keepsEcho) ve Android (keepsEcho) aynı.
+    /// </summary>
+    private bool KeepsEcho(string reading)
+    {
+        if (LastPair is not { } last || lastShown == 0 || (lineOnScreen is { } current && current != lastShown)
+            || !TextMatch.Echoes(reading, last.Source)) return false;
+        lineOnScreen = lastShown;
+        lastSent = (reading, ReadingScore(reading), now());
+        Write($"#{lastShown} ekrandaki satırın bozuk okunuşu oyun metninde yok: {SubtitleLog.Excerpt(reading)} ekrandaki çeviri kaldı");
         return true;
     }
 

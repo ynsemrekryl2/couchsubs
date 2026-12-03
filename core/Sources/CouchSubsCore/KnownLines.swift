@@ -128,7 +128,7 @@ public final class KnownLines: Sendable {
         guard !lines.isEmpty else { return nil }
         let whole = knows(lines.joined(separator: " "))
         let all = whole.map { how in
-            Verdict(text: lines.count == 1 && how == .corrected ? shown(lines[0]) : lines.joined(separator: "\n"),
+            Verdict(text: lines.count == 1 ? shown(lines[0], how) : lines.joined(separator: "\n"),
                     dropped: [], how: how)
         }
         // Bulanık ya da düzeltmeli eşleşme fazlalığı (köşe yazısı, tabela: "From the hook spot. / PATRIOT BEER") da kabul
@@ -139,6 +139,31 @@ public final class KnownLines: Sendable {
             return Verdict(text: trimmed.kept.joined(separator: "\n"), dropped: trimmed.dropped, how: trimmed.how)
         }
         return all
+    }
+
+    /// Bulunan tek satırın gösterilecek hâli: düzeltmeyle bulunduysa yapışık çöp kırpılmış hâli (`shown`), cümle cümle
+    /// bulunduysa her cümlesinin (`shownSentences`); tam ya da bulanık bulunduysa satırın kendisi.
+    func shown(_ line: String, _ how: How) -> String {
+        switch how {
+        case .exact, .fuzzy: line
+        case .sentences: shownSentences(line)
+        case .corrected: shown(line)
+        }
+    }
+
+    /// Cümle cümle bulunan satırda cümlelerden birinin yapışık çöpü kırpılarak bulunmuş olabilir (canlı GTA 6 günlüğü:
+    /// "INTWS VC8 It's complicated. You know, they were Guardia Brothers." kapıdan geçti ama pakete çöpüyle gitti, TV'de
+    /// "INTWS VC8 Karmaşık. …" göründü). Her cümle `shown` ile kırpılır; hiçbiri değişmediyse satırın kendisi.
+    /// Windows ve Android aynı.
+    func shownSentences(_ line: String) -> String {
+        var changed = false
+        let text = SubtitleSegmenter.split(line).map { piece -> String in
+            guard piece.translate else { return piece.text }
+            let cleaned = shown(piece.text)
+            if cleaned != piece.text { changed = true }
+            return cleaned
+        }.joined()
+        return changed ? text : line
     }
 
     /// Düzeltmeyle bulunan tek satır yapışık çöp kırpılarak bulunuyorsa kırpılmış hâli (çeviriye "BLORIANA", "866", "ạ"
@@ -176,7 +201,7 @@ public final class KnownLines: Sendable {
                     dropped += trimmed.dropped
                     weakest = max(weakest, trimmed.how)
                 } else {
-                    kept += end - start == 1 && how == .corrected ? [shown(lines[start])] : Array(lines[start..<end])
+                    kept += end - start == 1 ? [shown(lines[start], how)] : Array(lines[start..<end])
                     weakest = max(weakest, how)
                 }
                 start = end
@@ -200,7 +225,7 @@ public final class KnownLines: Sendable {
         while start < end, !Self.hasLowercase(group[start]) { start += 1 }
         while end > start, !Self.hasLowercase(group[end - 1]) { end -= 1 }
         guard start < end, end - start < group.count, let how = knows(group[start..<end].joined(separator: " ")) else { return nil }
-        let kept = end - start == 1 && how == .corrected ? [shown(group[start])] : Array(group[start..<end])
+        let kept = end - start == 1 ? [shown(group[start], how)] : Array(group[start..<end])
         return (kept, Array(group[group.startIndex..<start]) + Array(group[end..<group.endIndex]), how)
     }
 

@@ -100,7 +100,7 @@ public sealed class KnownLines
         if (lines.Count == 0) return null;
         var whole = Knows(string.Join(" ", lines));
         var all = whole is { } how
-            ? new KnownVerdict(lines.Count == 1 && how == KnownHow.Corrected ? Shown(lines[0]) : string.Join("\n", lines), [], how)
+            ? new KnownVerdict(lines.Count == 1 ? Shown(lines[0], how) : string.Join("\n", lines), [], how)
             : null;
         // Bulanık ya da düzeltmeli eşleşme fazlalığı (köşe yazısı, tabela: "From the hook spot. / PATRIOT BEER") da kabul
         // eder: çok satırlı okumada önce satır satır bakılır, bir satır bile bulunamazsa bütün okumanın eşleşmesi kalır.
@@ -121,9 +121,37 @@ public sealed class KnownLines
         while (start < end && !HasLowercase(group[start])) start++;
         while (end > start && !HasLowercase(group[end - 1])) end--;
         if (start >= end || end - start >= group.Count || Knows(string.Join(" ", group.GetRange(start, end - start))) is not { } how) return null;
-        List<string> kept = end - start == 1 && how == KnownHow.Corrected
-            ? new List<string> { Shown(group[start]) } : group.GetRange(start, end - start);
+        List<string> kept = end - start == 1
+            ? new List<string> { Shown(group[start], how) } : group.GetRange(start, end - start);
         return (kept, group.Take(start).Concat(group.Skip(end)).ToList(), how);
+    }
+
+    /// <summary>Bulunan tek satırın gösterilecek hâli: düzeltmeyle bulunduysa yapışık çöp kırpılmış hâli (<see cref="Shown(string)"/>),
+    /// cümle cümle bulunduysa her cümlesinin (<see cref="ShownSentences"/>); tam ya da bulanık bulunduysa satırın kendisi.</summary>
+    internal string Shown(string line, KnownHow how) => how switch
+    {
+        KnownHow.Sentences => ShownSentences(line),
+        KnownHow.Corrected => Shown(line),
+        _ => line,
+    };
+
+    /// <summary>
+    /// Cümle cümle bulunan satırda cümlelerden birinin yapışık çöpü kırpılarak bulunmuş olabilir (canlı GTA 6 günlüğü:
+    /// "INTWS VC8 It's complicated. You know, they were Guardia Brothers." kapıdan geçti ama pakete çöpüyle gitti, TV'de
+    /// "INTWS VC8 Karmaşık. …" göründü). Her cümle <see cref="Shown(string)"/> ile kırpılır; hiçbiri değişmediyse satırın
+    /// kendisi. Mac/iPhone ve Android aynı.
+    /// </summary>
+    internal string ShownSentences(string line)
+    {
+        var changed = false;
+        var text = string.Concat(SubtitleSegmenter.Split(line).Select(piece =>
+        {
+            if (!piece.Translate) return piece.Text;
+            var cleaned = Shown(piece.Text);
+            if (cleaned != piece.Text) changed = true;
+            return cleaned;
+        }));
+        return changed ? text : line;
     }
 
     /// <summary>Düzeltmeyle bulunan tek satır yapışık çöp kırpılarak bulunuyorsa kırpılmış hâli (çeviriye "BLORIANA", "866",
@@ -208,7 +236,7 @@ public sealed class KnownLines
                 }
                 else
                 {
-                    if (end - start == 1 && how == KnownHow.Corrected) kept.Add(Shown(lines[start]));
+                    if (end - start == 1) kept.Add(Shown(lines[start], how));
                     else kept.AddRange(lines.GetRange(start, end - start));
                     if (how > weakest) weakest = how;
                 }

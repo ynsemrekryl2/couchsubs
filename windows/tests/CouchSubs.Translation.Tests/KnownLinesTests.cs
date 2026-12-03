@@ -192,6 +192,8 @@ public class KnownLinesTests
         Assert.True(List("shown").SequenceEqual(shown), trace);
         Assert.True(List("poolOffers").SequenceEqual(offers), trace);
         Assert.True(sender.Clears >= expect.GetProperty("minClears").GetInt32(), trace);
+        if (expect.TryGetProperty("maxClears", out var most)) Assert.True(sender.Clears <= most.GetInt32(), trace);
+        if (expect.TryGetProperty("logContains", out var text)) Assert.True(log.Any(line => line.Contains(text.GetString()!)), trace);
         Assert.True(log.Any(line => line.Contains("oyun metninde yok, atlandı")) == expect.GetProperty("skippedLog").GetBoolean(), trace);
     }
 }

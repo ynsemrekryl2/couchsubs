@@ -1025,6 +1025,22 @@ class SubtitlePipeline(
         return true
     }
 
+    /**
+     * Bilinen satırlar kapısının tanımadığı okuma ekrandaki altyazının çöple ya da bozuk ikinci okumayla karışmış hâliyse
+     * ([TextMatch.echoes]) atlanır ama ekran silinmez: canlı GTA 6 günlüğünde "ca So, you deal or what?" gibi okumalar
+     * doğru çeviriyi erkenden kaldırıyordu. Yeniden okuma karşılaştırması bu okumayla sürer (aynısı yeniden gelmez).
+     * Mac/iPhone (keepsEcho) ve Windows (KeepsEcho) aynı. lock tutulurken çağrılır.
+     */
+    private fun keepsEcho(reading: String): Boolean {
+        val shownSource = lastShownSource ?: return false
+        if (lastShown == 0 || (lineOnScreen != null && lineOnScreen != lastShown)) return false
+        if (!TextMatch.echoes(reading, shownSource)) return false
+        lineOnScreen = lastShown
+        lastSent = Sent(reading, Rereads.score(reading), now())
+        onLog?.invoke("#$lastShown ekrandaki satırın bozuk okunuşu oyun metninde yok: \"${excerpt(reading)}\" ekrandaki çeviri kaldı")
+        return true
+    }
+
     /** Satır gösterilmez, çevrilmez: ekrandaki altyazı temizlenir ("Yalnızca Oyun Paketi" ve bilinen satırlar kapısı). */
     private fun skip(request: Request, message: String) {
         lineOnScreen = null
@@ -1042,6 +1058,7 @@ class SubtitlePipeline(
         if (rejectsImplausible(reading)) return null
         // Türkçe satır kümede aranmaz (aşağıda olduğu gibi atlanır).
         val gate = if (skipsTurkish && TurkishText.looksTurkish(reading)) KnownGate.Open else knownLookup?.invoke(reading) ?: KnownGate.Open
+        if (gate == KnownGate.Unknown && keepsEcho(reading)) return null
         // Okumanın kümede olmayan satırları (altyazıyla aynı bloğa düşen tabela) atılır; çeviriye kalan gider.
         val source = (gate as? KnownGate.Known)?.verdict?.text ?: reading
         val request = Request(source, ++lastRequested, box, session, capturedAt, ocrMs, firstSeenAt, now())

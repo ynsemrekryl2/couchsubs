@@ -168,7 +168,7 @@ class KnownLines private constructor(
         if (lines.isEmpty()) return null
         val whole = knows(lines.joinToString(" "))
         val all = whole?.let { how ->
-            Verdict(if (lines.size == 1 && how == How.CORRECTED) shown(lines[0]) else lines.joinToString("\n"), emptyList(), how)
+            Verdict(if (lines.size == 1) shown(lines[0], how) else lines.joinToString("\n"), emptyList(), how)
         }
         // Bulanık ya da düzeltmeli eşleşme fazlalığı (köşe yazısı, tabela: "From the hook spot. / PATRIOT BEER") da kabul
         // eder: çok satırlı okumada önce satır satır bakılır, bir satır bile bulunamazsa bütün okumanın eşleşmesi kalır.
@@ -190,7 +190,7 @@ class KnownLines private constructor(
         while (end > start && !hasLowercase(group[end - 1])) end--
         if (start >= end || end - start >= group.size) return null
         val how = knows(group.subList(start, end).joinToString(" ")) ?: return null
-        val kept = if (end - start == 1 && how == How.CORRECTED) listOf(shown(group[start])) else group.subList(start, end).toList()
+        val kept = if (end - start == 1) listOf(shown(group[start], how)) else group.subList(start, end).toList()
         return Triple(kept, group.subList(0, start) + group.subList(end, group.size), how)
     }
 
@@ -211,7 +211,7 @@ class KnownLines private constructor(
                     dropped += trimmed.second
                     if (trimmed.third > weakest) weakest = trimmed.third
                 } else {
-                    if (end - start == 1 && how == How.CORRECTED) kept += shown(lines[start]) else kept += lines.subList(start, end)
+                    if (end - start == 1) kept += shown(lines[start], how) else kept += lines.subList(start, end)
                     if (how > weakest) weakest = how
                 }
                 start = end
@@ -239,6 +239,28 @@ class KnownLines private constructor(
         bangRepaired(body)?.let { repaired -> knowsRead(repaired, named)?.let { return maxOf(it, How.CORRECTED) } }
         if (knowsRespaced(body)) return How.CORRECTED
         return if (junkTrimmed(body).any { knowsTrimmed(it, named) }) How.CORRECTED else null
+    }
+
+    /** Bulunan tek satırın gösterilecek hâli: düzeltmeyle bulunduysa yapışık çöp kırpılmış hâli ([shown]), cümle cümle
+     *  bulunduysa her cümlesinin ([shownSentences]); tam ya da bulanık bulunduysa satırın kendisi. */
+    internal fun shown(line: String, how: How): String = when (how) {
+        How.EXACT, How.FUZZY -> line
+        How.SENTENCES -> shownSentences(line)
+        How.CORRECTED -> shown(line)
+    }
+
+    /**
+     * Cümle cümle bulunan satırda cümlelerden birinin yapışık çöpü kırpılarak bulunmuş olabilir (canlı GTA 6 günlüğü:
+     * "INTWS VC8 It's complicated. You know, they were Guardia Brothers." kapıdan geçti ama pakete çöpüyle gitti, TV'de
+     * "INTWS VC8 Karmaşık. …" göründü). Her cümle [shown] ile kırpılır; hiçbiri değişmediyse satırın kendisi.
+     * Mac/iPhone ve Windows aynı.
+     */
+    internal fun shownSentences(line: String): String {
+        var changed = false
+        val text = SubtitleSegmenter.split(line).joinToString("") { piece ->
+            if (!piece.translate) piece.text else shown(piece.text).also { if (it != piece.text) changed = true }
+        }
+        return if (changed) text else line
     }
 
     /**

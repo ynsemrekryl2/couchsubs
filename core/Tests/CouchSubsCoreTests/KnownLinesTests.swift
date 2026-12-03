@@ -148,6 +148,8 @@ final class KnownLinesTests: XCTestCase {
             XCTAssertEqual(shown, expect["shown"] as! [String], trace)
             XCTAssertEqual(offers, expect["poolOffers"] as! [String], trace)
             XCTAssertGreaterThanOrEqual(sender.clears, expect["minClears"] as! Int, trace)
+            if let most = expect["maxClears"] as? Int { XCTAssertLessThanOrEqual(sender.clears, most, trace) }
+            if let text = expect["logContains"] as? String { XCTAssertTrue(log.contains { $0.contains(text) }, trace) }
             XCTAssertEqual(log.contains { $0.contains("oyun metninde yok, atlandı") }, expect["skippedLog"] as! Bool, trace)
         }
     }

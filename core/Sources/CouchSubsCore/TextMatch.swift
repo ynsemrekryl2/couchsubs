@@ -261,6 +261,31 @@ public enum TextMatch {
         return isSimilar(a, b, threshold: 0.9) && x.filter { !isJunkToken($0) }.count <= y.count
     }
 
+    /// Bir okumanın ekrandaki altyazıyla aynı sözleri taşıması için gereken en kısa ortak sözcük dizisi (`echoes`).
+    static let echoWords = 4
+
+    /// `reading`, ekrandaki `shown` altyazının çöple ya da ikinci, bozuk bir okumayla karışmış hâli mi: ikisi art arda en az
+    /// `echoWords` sözcüğü (ya da `shown` en az üç sözcükse tamamını) paylaşıyor. Canlı GTA 6 günlüğünde bilinen satırlar
+    /// kapısı "ca So, you deal or what?", "MTWS VCgl had two brothers. They died." gibi okumaları tanımadı; atarken
+    /// ekrandaki doğru çeviriyi de siliyordu. Böyle okuma ekrandakine dokunmaz. Windows ve Android aynı.
+    public static func echoes(_ reading: String, _ shown: String) -> Bool {
+        let x = normalize(reading).split(separator: " ")
+        let y = normalize(shown).split(separator: " ")
+        guard !x.isEmpty, y.count >= 3 else { return false }
+        let need = min(echoWords, y.count)
+        // En uzun ortak ardışık sözcük dizisi.
+        var previous = [Int](repeating: 0, count: y.count + 1)
+        for i in 1...x.count {
+            var row = [Int](repeating: 0, count: y.count + 1)
+            for j in 1...y.count where x[i - 1] == y[j - 1] {
+                row[j] = previous[j - 1] + 1
+                if row[j] >= need { return true }
+            }
+            previous = row
+        }
+        return false
+    }
+
     /// İngilizcede tek başına geçen kısa sözcükler (Windows: SubtitleStabilizer.ShortWords).
     private static let shortWords: Set<String> = [
         "a", "i", "o", "an", "am", "as", "at", "be", "by", "do", "go", "ha", "he", "hi", "if", "in", "is", "it", "me", "mr",

@@ -1017,6 +1017,19 @@ public final class SubtitlePipeline {
         return true
     }
 
+    /// Bilinen satırlar kapısının tanımadığı okuma ekrandaki altyazının çöple ya da bozuk ikinci okumayla karışmış hâliyse
+    /// (`TextMatch.echoes`) atlanır ama ekran silinmez: canlı GTA 6 günlüğünde "ca So, you deal or what?" gibi okumalar
+    /// doğru çeviriyi erkenden kaldırıyordu. Yeniden okuma karşılaştırması bu okumayla sürer (aynısı yeniden gelmez).
+    /// Windows (KeepsEcho) ve Android (keepsEcho) aynı.
+    private func keepsEcho(_ reading: String) -> Bool {
+        guard let last = lastPair, lastShown > 0, lineOnScreen == lastShown || lineOnScreen == nil,
+              TextMatch.echoes(reading, last.source) else { return false }
+        lineOnScreen = lastShown
+        lastSent = (reading, Rereads.score(reading), now())
+        log("#\(lastShown) ekrandaki satırın bozuk okunuşu oyun metninde yok: \(SubtitleLog.excerpt(reading)) ekrandaki çeviri kaldı")
+        return true
+    }
+
     /// Pakette olmayan, yazı tanımanın bozduğu satır (`ReadPlausibility`) çeviri motoruna gitmez (GitHub #1293): Windows'un
     /// yazı tanıması güven değeri vermediği için düşük güven süzgeci orada çalışmıyor, bozuk okumalar Gemini'ye gidip TV'de
     /// anlamsız çeviriler beliriyordu. Önceki altyazı ekranda kalır; kararlayıcı satırı gönderilmemiş sayar, sonraki
@@ -1038,6 +1051,7 @@ public final class SubtitlePipeline {
         if rejectsImplausible(reading) { return }
         // Türkçe satır kümede aranmaz (aşağıda olduğu gibi atlanır).
         let gate = skipsTurkish && TurkishText.looksTurkish(reading) ? KnownGate.open : knownLookup?(reading) ?? .open
+        if case .unknown = gate, keepsEcho(reading) { return }
         // Okumanın kümede olmayan satırları (altyazıyla aynı bloğa düşen tabela) atılır; çeviriye kalan gider.
         var source = reading
         if case .known(let verdict) = gate { source = verdict.text }

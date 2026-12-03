@@ -108,6 +108,8 @@ CASES = [
     {"read": "LUCIA: Welcome to Vice Beach", "text": "LUCIA: Welcome to Vice Beach", "how": "exact"},
     {"read": "And that's how we do business in this town", "text": "And that's how we do business in this town", "how": "exact"},
     {"read": "AND THAT'S HOW WE DO BUSINESS IN THIS TOWN", "text": None, "why": "büyük harfli noktalamasız"},
+    # Cümle cümle bulunan satırda bir cümlenin yapışık çöpü kırpılır (canlı GTA 6: "INTWS VC8 It's complicated. …").
+    {"read": "INTWS VC8 Stay close. Backup is on the way.", "text": "Stay close. Backup is on the way.", "how": "sentences"},
 ]
 
 # Altyazı hattı: küme kapısı açıkken (known) bilinmeyen okuma ne pakete ne motora gider; bilinen satır paketten ya da
@@ -147,6 +149,19 @@ PIPELINE = [
      "reads": [{"text": "Okay.", "times": 4}, {"text": "Stay close. Backup is on the way.", "times": 4}],
      "expect": {"engineCalls": [], "shown": ["Tamam."],
                 "poolOffers": ["Stay close. Backup is on the way."], "minClears": 1, "skippedLog": False}},
+    {"name": "kapı açık: cümle cümle bulunan satırın yapışık çöpü motora gitmez",
+     "gate": True, "pack": {}, "frameMs": 100,
+     "reads": [{"text": "INTWS VC8 Stay close. Backup is on the way.", "times": 10}],
+     "expect": {"engineCalls": ["Stay close. Backup is on the way."], "shown": ["Stay close. Backup is on the way."],
+                "poolOffers": ["Stay close. Backup is on the way."], "minClears": 0, "skippedLog": False}},
+    {"name": "kapı açık: ekrandaki satırın tanınmayan bozuk okunuşu ekrandaki çeviriyi silmez",
+     "gate": True, "pack": {}, "frameMs": 100,
+     "reads": [{"text": "Stay close. Backup is on the way.", "times": 4},
+               {"text": "Stay clse Bckup is on th wy KEMUKAW Stay close. Backup is on the way.", "times": 4}],
+     "expect": {"engineCalls": ["Stay close. Backup is on the way."],
+                "shown": ["Stay close. Backup is on the way."],
+                "poolOffers": ["Stay close. Backup is on the way."], "minClears": 0, "skippedLog": False,
+                "maxClears": 0, "logContains": "ekrandaki çeviri kaldı"}},
     {"name": "kapı yok: bütün satırlar bugünkü gibi çevrilir",
      "gate": False, "pack": {"Okay.": "Tamam."}, "frameMs": 100,
      "reads": [{"text": "Okay.", "times": 4}, {"text": "Your package will arrive tomorrow morning.", "times": 4}],
@@ -164,7 +179,7 @@ def main():
              "(knownlines.py biçimi, gzip'siz). cases: KnownLines.check(read) → text (null: atılır), dropped (atılan "
              "satırlar, yoksa boş), how (exact/sentences/corrected/fuzzy). pipeline: PackOnly testindeki gibi okumalar; "
              "gate doğruysa hat küme kapısıyla kurulur; poolOffers: ortak havuza önerilen satırlar; skippedLog: günlükte "
-             "'oyun metninde yok, atlandı'. Mac/iPhone KnownLinesTests.swift, Windows KnownLinesTests.cs ve Android "
+             "'oyun metninde yok, atlandı'; maxClears (varsa): en çok ekran temizleme; logContains (varsa): günlükte geçen yazı. Mac/iPhone KnownLinesTests.swift, Windows KnownLinesTests.cs ve Android "
              "KnownLinesTest.kt bu dosyayı okur.")
     out = os.path.join(repo, "core", "Tests", "CouchSubsCoreTests", "Fixtures", "known-lines.json")
     with open(out, "w", encoding="utf-8") as f:
