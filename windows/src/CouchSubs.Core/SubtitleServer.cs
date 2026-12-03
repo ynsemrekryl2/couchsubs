@@ -100,7 +100,7 @@ public sealed record SubtitleStyle(
 /// <summary>
 /// Android TV katmanında TV'nin HDMI resmini büyütüp büyütmediği (Mac/iPhone TVOverlayZoom, Android TvOverlayZoom ile
 /// aynı). Çoğu TV resmi %5'e kadar büyütür (#473), bazısı büyütmez. Bilinmezken örtü satırın iki olası yerini birlikte
-/// kapatır, en küçük puntoda İngilizce satırın ~2,5 katı boyda kalıyordu. Kullanıcı "TV'de dene" ile görüp seçer.
+/// kapatır, en küçük puntoda İngilizce satırın ~2,5 katı boyda kalıyordu. Kullanıcı "TV'de test et" ile görüp seçer.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<TvOverlayZoom>))]
 public enum TvOverlayZoom
@@ -560,7 +560,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     }
 
     /// <summary>
-    /// "TV'de dene" (Ayarlar › TV görüntüyü büyütüyor mu): TV örtüyü <paramref name="durationMs"/> boyunca saydam yapar,
+    /// "TV'de test et" (Ayarlar › TV görüntüyü büyütüyor mu): TV örtüyü <paramref name="durationMs"/> boyunca saydam yapar,
     /// İngilizce satırın iki olası yerini çerçeveler (kırmızı: büyütme yok, yeşil: %5 büyütülmüş). Eski TV yok sayar.
     /// Mac/iPhone ve Android aynı.
     /// </summary>

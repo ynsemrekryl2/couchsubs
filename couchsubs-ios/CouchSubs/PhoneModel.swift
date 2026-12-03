@@ -2544,14 +2544,15 @@ final class PhoneModel: ObservableObject {
         server.sendSubtitle(String(format: String(localized: "Couldn't translate the screen: %@"), reason), durationMs: 6000)
     }
 
-    /// Deneme altyazısı: TV'de ya da telefon ekranında yazının nasıl göründüğü.
-    /// "TV'de dene" (Profil › TV görüntüyü büyütüyor mu): TV bir dakika boyunca İngilizce satırın iki olası yerini çerçeveler.
+    /// "TV'de test et" (Ayarlar › Gelişmiş › TV görüntüyü büyütüyor mu): TV bir dakika boyunca İngilizce satırın iki olası
+    /// yerini çerçeveler.
     func sendZoomTest() {
         server.sendStyle(settings.style)
         server.sendZoomTest()
         sendTestSubtitle()
     }
 
+    /// Deneme altyazısı: TV'de ya da telefon ekranında yazının nasıl göründüğü.
     func sendTestSubtitle() {
         Task {
             try? await startServer()

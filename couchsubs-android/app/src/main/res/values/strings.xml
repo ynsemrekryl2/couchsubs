@@ -227,8 +227,8 @@
     <string name="settings_overlay_zoom_auto">Bilmiyorum</string>
     <string name="settings_overlay_zoom_none">Hayır, büyütmüyor</string>
     <string name="settings_overlay_zoom_zoomed">Evet, büyütüyor</string>
-    <string name="settings_overlay_zoom_test">TV\'de dene</string>
-    <string name="settings_overlay_zoom_note">Yalnız Katman\'da. Bazı TV\'ler kendi HDMI ekranında PS5 görüntüsünü biraz büyütür, İngilizce altyazının yeri kayar. TV\'de dene, örtüyü bir dakika saydam yapıp altyazıyı çerçeveler: İngilizce kırmızı çerçeveye oturuyorsa Hayır\'ı, yeşile oturuyorsa Evet\'i seç. Bilmiyorum\'da örtü iki yeri birden kapatır, daha yüksek olur.</string>
+    <string name="settings_overlay_zoom_test">TV\'de test et</string>
+    <string name="settings_overlay_zoom_note">Yalnız Katman\'da. Bazı TV\'ler kendi HDMI ekranında PS5 görüntüsünü biraz büyütür, İngilizce altyazının yeri kayar. TV\'de test et, örtüyü bir dakika saydam yapıp altyazıyı çerçeveler: İngilizce kırmızı çerçeveye oturuyorsa Hayır\'ı, yeşile oturuyorsa Evet\'i seç. Bilmiyorum\'da örtü iki yeri birden kapatır, daha yüksek olur.</string>
     <string name="settings_screen_on">Ekranı açık tut</string>
     <string name="settings_screen_on_note">Telefon kilitlense ya da ekran kapansa da TV\'deki çeviri sürer. Ancak ekran kapalıyken Wi-Fi güç tasarrufuna geçer; bazı telefonlarda bağlantı yavaşlayabilir ya da kopabilir. En sağlam yol, ekranı açık bırakıp parlaklığı kısmak.</string>
     <string name="background_limit_title">Telefon kilitlenince çeviri durabilir</string>

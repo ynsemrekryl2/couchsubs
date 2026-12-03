@@ -641,7 +641,7 @@ test('TV: aynı çeviriyle gelen yeniden okuma (replace ile ya da işaretsiz) ö
   }
 });
 
-// Ayarlar › "TV görüntüyü büyütüyor mu": "TV'de dene" (zoom-test) örtüyü saydam yapıp satırın iki olası yerini çerçeveler;
+// Ayarlar › "TV görüntüyü büyütüyor mu": "TV'de test et" (zoom-test) örtüyü saydam yapıp satırın iki olası yerini çerçeveler;
 // seçilen değer (style.overlayZoom) katmanda örtüyü tek yere indirir.
 test('TV: büyütme denemesi iki çerçeve çizer ve süresi bitince kalkar; "büyütmüyor" seçilince katmanda örtü satır boyunda', { skip }, () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'couchsubs-zoom-test-'));

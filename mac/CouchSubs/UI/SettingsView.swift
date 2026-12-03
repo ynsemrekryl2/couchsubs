@@ -996,7 +996,7 @@ struct AndroidDisplayModePicker: View {
     }
 }
 
-/// Katmanda TV resmi büyütüyor mu (`TVOverlayZoom`): "TV'de dene" İngilizce satırın iki olası yerini TV'de çerçeveler.
+/// Katmanda TV resmi büyütüyor mu (`TVOverlayZoom`): "TV'de test et" İngilizce satırın iki olası yerini TV'de çerçeveler.
 struct OverlayZoomPicker: View {
     @Binding var zoom: TVOverlayZoom
     let test: () -> Void

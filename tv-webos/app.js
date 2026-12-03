@@ -907,13 +907,12 @@
 
   // --- Altyazı ---
 
-  // Kutunun sayıları geçerli mi (0–1 arası, sağ soldan, alt üstten büyük).
   // Aynı çeviriyle gelen yeniden okuma örtüyü büyütmez. Bilgisayar ekrandaki satırı yeniden okuyunca (yazı tanıma farkı ya
   // da pakette aynı satıra eşleşen okuma) çeviriyi okumanın kutusuyla yeniden gönderir: kimi zaman "replace" ile, kimi
   // zaman yeni satır diye. Okumaya yakındaki bir kırıntı karışınca ("But you know what? Since I like you, ne", "...He's like
   // a ghost. the day. He's like", GTA 6) kutu 3-4 satır boyuna çıkıyor, örtü ~1 sn kocaman bir siyah kutu olup alttaki görev
-  // satırına da iniyordu. Çeviri aynıysa İngilizce satır da aynıdır: kutu
-  // küçülebilir ya da aynı kalır; bir kenarı (biraz paydan fazla) dışarı taşıyorsa ekrandaki kutu kalır.
+  // satırına da iniyordu. Çeviri aynıysa İngilizce satır da aynıdır: kutu küçülebilir ya da aynı kalır;
+  // bir kenarı (biraz paydan fazla) dışarı taşıyorsa ekrandaki kutu kalır.
   var boxFromLine = false;
   var REREAD_SLACK_Y = 0.006;
   var REREAD_SLACK_X = 0.012;
@@ -924,7 +923,7 @@
     return grows ? shown : next;
   }
 
-  // "TV'de dene" (Ayarlar › TV görüntüyü büyütüyor mu): örtü bir süre saydam olur, İngilizce satırın iki olası yeri
+  // "TV'de test et" (Ayarlar › TV görüntüyü büyütüyor mu): örtü bir süre saydam olur, İngilizce satırın iki olası yeri
   // çerçevelenir: kırmızı karedeki yer (TV resmi büyütmüyor), yeşil %5 büyütülmüş yer. Kullanıcı İngilizcenin hangisine
   // oturduğuna bakıp ayarı seçer. Her yeni altyazıda çerçeveler onun yerine taşınır.
   var ZOOM_TEST_MS = 60000;
@@ -985,6 +984,7 @@
     drawZoomTest();
   }
 
+  // Kutunun sayıları geçerli mi (0–1 arası, sağ soldan, alt üstten büyük).
   function validBox(box) {
     if (!box || typeof box !== 'object') return null;
     var keys = ['left', 'top', 'right', 'bottom'];
@@ -1222,7 +1222,7 @@
   // "Örtsün"de zemini örtü verir, yazının kendi zemini saydamdır: style.css'teki iç boşluk (üstte ve altta 0.24em) ve
   // 1.25 satır yüksekliği yalnız örtüyü büyütüyordu. 46 piksellik tek satır ~80 piksel tutuyor, 37-53 piksellik İngilizce
   // satırın (GTA 6) ortasına konunca örtü altındaki görev satırına iniyordu. Örtü varken dikey iç boşluk yok, satır
-  // yüksekliği 1.2: en küçük konuşma boyunda (sayfa yüksekliğinin %2,2'si) tek satır İngilizce satırın içine sığar.
+  // yüksekliği 1.0: en küçük konuşma boyunda (sayfa yüksekliğinin %2,2'si) tek satır İngilizce satırın içine sığar.
   var COVER_TEXT_PAD = 0.3;
   var COVER_LINE_HEIGHT = 1.0;
 
@@ -3331,8 +3331,8 @@
   // farklı iki kutu görünüyordu. Örtü çevirinin zeminini tamamen kapladığından ikisi tek bir siyah kutu gibi görünür.
   // Pay: yanlarda genişliğin %0,6'sı (1920'de 12 piksel), üstte ve altta yüksekliğin %0,3'ü (1080'de 3 piksel): en küçük
   // puntoda örtü İngilizce satırla hemen hemen aynı boyda. Okuma kutusunun İngilizce yazıya birebir oturduğu TV'de
-  // görüldü (Android TV katmanı, deneme çerçeveleriyle). Eskiden üstte %1, altta %0,8, yanlarda %1,2 idi; katmanda TV
-  // resmi büyütüyor mu bilinmediğinden iki yer birden örtülünce kenarlardaki taşma pay sanılıyordu. Satırın tek yeri
+  // görüldü (Android TV katmanı, deneme çerçeveleriyle). Eskiden her yanda %1,2 (katmanda %2,2) idi; katmanda TV resmi
+  // büyütüyor mu bilinmediğinden iki yer birden örtülünce kenarlardaki taşma pay sanılıyordu. Satırın tek yeri
   // bilinmiyorsa (overlayZoom 'auto') iki yer yine birlikte örtülür.
   var COVER_PAD_TOP = 0.003;
   var COVER_PAD_BOTTOM = 0.003;

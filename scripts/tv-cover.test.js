@@ -41,7 +41,7 @@ test('uygulama içinde örtü satırın kutusu ve küçük payı kadardır', () 
   const api = load('band');
   assert.equal(api.isOverlay(), false);
   const bounds = api.coverBounds(line, false);
-  // Pay: yanlarda genişliğin %0,6'sı, üstte ve altta yüksekliğin %0,3'ü (eskiden yanlarda %1,2, üstte %1, altta %0,8).
+  // Pay: yanlarda genişliğin %0,6'sı, üstte ve altta yüksekliğin %0,3'ü (eskiden her yanda %1,2).
   assert.ok(near(bounds.left, 0.194) && near(bounds.right, 0.806), JSON.stringify(bounds));
   assert.ok(near(bounds.top, 0.857) && near(bounds.bottom, 0.923), JSON.stringify(bounds));
 });

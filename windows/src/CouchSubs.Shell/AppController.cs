@@ -2226,7 +2226,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public Task WaitForModelAsync() => modelDownload ?? Task.CompletedTask;
 
     /// <summary>
-    /// "TV'de dene" (Ayarlar › TV görüntüyü büyütüyor mu): TV bir dakika boyunca İngilizce satırın iki olası yerini
+    /// "TV'de test et" (Ayarlar › TV görüntüyü büyütüyor mu): TV bir dakika boyunca İngilizce satırın iki olası yerini
     /// çerçeveler; oyunda altyazı görülmediyse örnek bir altyazı da gider (Mac AppModel.sendZoomTest ile aynı).
     /// </summary>
     public void SendZoomTest()

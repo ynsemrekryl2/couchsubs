@@ -67,7 +67,7 @@ public enum TVDisplayMode: String, Codable, CaseIterable, Sendable {
 /// Android TV katmanında TV'nin HDMI resmini büyütüp büyütmediği (Ayarlar › "TV görüntüyü büyütüyor mu"; Windows
 /// TvOverlayZoom, Android TvOverlayZoom ile aynı). TV'ye `overlayZoom`. Katmanda HDMI'yı TV'nin kendi ekranı çizer; çoğu
 /// TV resmi %5'e kadar büyütür (#473), bazısı büyütmez. Bilinmezken örtü satırın iki olası yerini birlikte kapatır, en
-/// küçük puntoda İngilizce satırın ~2,5 katı boyda kalıyordu. Kullanıcı "TV'de dene" ile (`sendZoomTest`) görüp seçer.
+/// küçük puntoda İngilizce satırın ~2,5 katı boyda kalıyordu. Kullanıcı "TV'de test et" ile (`sendZoomTest`) görüp seçer.
 public enum TVOverlayZoom: String, Codable, CaseIterable, Sendable {
     /// Bilinmiyor: iki yer birlikte örtülür (eski davranış; eski TV uygulaması alanı tanımaz, böyle davranır).
     case auto
@@ -745,7 +745,7 @@ public final class SubtitleServer: @unchecked Sendable {
         broadcast(event: "objective", json: box.map { ["box": Self.json($0)] } ?? [:])
     }
 
-    /// "TV'de dene" (Ayarlar › TV görüntüyü büyütüyor mu): TV örtüyü `durationMs` boyunca saydam yapar, İngilizce satırın
+    /// "TV'de test et" (Ayarlar › TV görüntüyü büyütüyor mu): TV örtüyü `durationMs` boyunca saydam yapar, İngilizce satırın
     /// iki olası yerini çerçeveler (kırmızı: büyütme yok, yeşil: %5 büyütülmüş). Eski TV uygulaması olayı yok sayar.
     public func sendZoomTest(durationMs: Int = 60000) {
         broadcast(event: "zoom-test", json: ["duration": durationMs])
