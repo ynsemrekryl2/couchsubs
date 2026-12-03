@@ -248,6 +248,10 @@ public final class GamePackLibrary: @unchecked Sendable {
                        imported.map { (url: $0, builtIn: false) }].compactMap { $0 }
     }
 
+    /// Paketlerin okunduğu klasörler (uygulamanınki, indirilenler, içe aktarılanlar); bilinen satır kümeleri de buradadır
+    /// (`KnownLinesLibrary`).
+    public var directoryURLs: [URL] { directories.map(\.url) }
+
     /// Kurulu paketler; ilk çağrıda yüklenir.
     public var packs: [Info] {
         lock.withLock {
@@ -484,9 +488,11 @@ public final class GamePackLibrary: @unchecked Sendable {
         files = packs.map(\.file)
     }
 
-    static func packFiles(in directory: URL) -> [URL] {
+    /// Klasördeki paket dosyaları; `known` doğruysa yalnız bilinen satır kümeleri (`KnownLines.isKnownFile`), değilse
+    /// onlar hariç (kümeler paket değildir, her yüklemede boşuna açılmasınlar).
+    static func packFiles(in directory: URL, known: Bool = false) -> [URL] {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.lastPathComponent.hasSuffix(".json.gz") || $0.pathExtension == "json" }
+        return files.filter { ($0.lastPathComponent.hasSuffix(".json.gz") || $0.pathExtension == "json") && KnownLines.isKnownFile($0) == known }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 

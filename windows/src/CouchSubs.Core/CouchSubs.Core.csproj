@@ -29,6 +29,8 @@
     <!-- Paket imzasının (PackFuzzy) iç adımları Mac ve betikle aynı mı: ortak deneme verisiyle sınanır. -->
     <InternalsVisibleTo Include="CouchSubs.Core.Tests" />
     <InternalsVisibleTo Include="CouchSubs.Translation.Tests" />
+    <!-- Bilinen satırlar (CouchSubs.Translation.KnownLines) paketlerin bulanık imzalarını ve düzeltmelerini kullanır. -->
+    <InternalsVisibleTo Include="CouchSubs.Translation" />
   </ItemGroup>
 
 </Project>

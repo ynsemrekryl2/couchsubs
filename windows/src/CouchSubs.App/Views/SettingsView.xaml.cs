@@ -112,6 +112,7 @@ public partial class SettingsView : UserControl
         // Telefonlardaki Gizlilik › Kullanım verisi ile aynı; ölçüm bu derlemede yoksa gizli.
         UsageDataRow.Visibility = controller.UsageConfigured ? Visibility.Visible : Visibility.Collapsed;
         AskGame.IsChecked = settings.AskGame;
+        KnownLinesOnly.IsChecked = settings.KnownLinesOnly;
         ShowPacks();
         (settings.Appearance switch { AppAppearance.Light => AppearanceLight, AppAppearance.System => AppearanceSystem, _ => AppearanceDark }).IsChecked = true;
         TransitionAnimations.IsChecked = settings.TransitionAnimations;
@@ -985,6 +986,9 @@ public partial class SettingsView : UserControl
 
     private void OnAskGame(object sender, RoutedEventArgs e) => Update(s => s with { AskGame = AskGame.IsChecked == true });
 
+    private void OnKnownLinesOnly(object sender, RoutedEventArgs e) =>
+        Update(s => s with { KnownLinesOnly = KnownLinesOnly.IsChecked == true });
+
     private void OnSetTextApart(object sender, RoutedEventArgs e) => Update(s => s with { SetTextApart = SetTextApart.IsChecked == true });
 
     private void OnScreenTextBeside(object sender, RoutedEventArgs e) => Update(s => s with { ScreenTextBeside = ScreenTextBeside.IsChecked == true });
@@ -1039,6 +1043,7 @@ public partial class SettingsView : UserControl
         // Yalnız Paket yalnız İngilizce→Türkçe paketlerde anlamlı (#1431); seçiliyse yine görünür.
         PacksOnly.Visibility = packs == GamePacksChoice.PackOnly || (settings.SourceLanguage == "en" && settings.TargetLanguage == "tr")
             ? Visibility.Visible : Visibility.Collapsed;
+        KnownLinesRow.Visibility = settings.SourceLanguage == "en" ? Visibility.Visible : Visibility.Collapsed;
         GamePacksHint.Text = text[packs switch
         {
             GamePacksChoice.Off => "Every line is translated live.",

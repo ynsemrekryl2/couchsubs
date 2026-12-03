@@ -829,6 +829,8 @@
     <string name="set_reset_areas">Alanları Sıfırla</string>
     <string name="set_pack_only">Yalnızca Oyun Paketi</string>
     <string name="set_pack_only_note">Yalnızca oyun paketinde eşleşen altyazıları gösterir. Eşleşmeyen satırları atlar.</string>
+    <string name="set_known_lines">GTA 6 Bilinen Satırlar</string>
+    <string name="set_known_lines_note">Satır yalnız GTA 6\'nın konuşmalarında varsa gösterilir. Tabela, telefon mesajı ve ekran yazısı altyazı diye çıkmaz. Açıkken GTA 6\'da Yalnızca Oyun Paketi uygulanmaz.</string>
     <string name="set_pool">Okunan İngilizce Altyazıları Ortak Havuza Gönder</string>
     <string name="set_pool_note">Yalnız oyunun İngilizce metni, adsız gönderilir. Herkes için daha iyi Türkçe çeviri yapmaya yarar.</string>
     <string name="set_usage">Kullanım Verisi</string>

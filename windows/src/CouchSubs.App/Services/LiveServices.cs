@@ -52,6 +52,9 @@ public sealed class LiveServices : IAppServices
     // Oyun paketleri: uygulamaya gömülü olanlar ve %LOCALAPPDATA%\CouchSubs\packs klasöründekiler.
     public GamePackLibrary? GamePacks { get; } = new(GamePackLibrary.EmbeddedPacks, GamePackLibrary.UserDirectory);
     public PackMatch? FindInPacks(string text) => GamePacks is { } packs ? PackLookup.Match(packs, text) : null;
+    // Bilinen satır kümeleri (GTA 6): paket güncellemesiyle paket klasörüne iner.
+    private readonly KnownLinesLibrary knownLines = new(GamePackLibrary.UserDirectory);
+    public Func<string, KnownGate>? KnownLinesGate(Func<string?> game, Action<string> log) => knownLines.Gate(game, log);
     public LinePool? Pool { get; } = new(Path.Combine(AppPaths.Data, "pool.json"),
         AppVersion.Current(System.Reflection.Assembly.GetEntryAssembly() ?? typeof(LiveServices).Assembly));
     public string? HistoryFile { get; } = Path.Combine(AppPaths.Data, "history.json");

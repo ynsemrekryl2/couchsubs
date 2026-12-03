@@ -1,0 +1,596 @@
+{
+  "about": "Bilinen satırlar kapısı (KnownLines): GTA 6'da altyazı alanında okunan yazı oyun dökümünün diyalog satırlarında yoksa gösterilmez. set: tools/packs/knownfixture.py ile ROWS'tan üretilen küme (knownlines.py biçimi, gzip'siz). cases: KnownLines.check(read) → text (null: atılır), dropped (atılan satırlar, yoksa boş), how (exact/sentences/corrected/fuzzy). pipeline: PackOnly testindeki gibi okumalar; gate doğruysa hat küme kapısıyla kurulur; poolOffers: ortak havuza önerilen satırlar; skippedLog: günlükte 'oyun metninde yok, atlandı'; maxClears (varsa): en çok ekran temizleme; logContains (varsa): günlükte geçen yazı. Mac/iPhone KnownLinesTests.swift, Windows KnownLinesTests.cs ve Android KnownLinesTest.kt bu dosyayı okur.",
+  "set": {
+    "format": 1,
+    "kind": "known",
+    "id": "gta-6-known",
+    "title": "Grand Theft Auto VI (bilinen satırlar)",
+    "source": "knownfixture.py",
+    "count": 38,
+    "keys": "leCaMi7OHQBKmd4iq4GFDVcSQnSY+Ugjyre4fLJHqiQ3mKOE8NQlJRu/IGwpi7omFRp+QSp9zC+P8ZyCJ6RHMQcVKqFUTVlDjk2aVQEjP0WeldIg7iiJUAZWGAHpHlhq+660iTf2vHxF5n54h4FIg/6+4DORESuaxClSihfJ36EkCcI78dcoowi6F4Vx/s2p8LqHivWns6wa0J25+yRbtK+8URusQui33RErUAWPyblWPkStZirFyM9mvD9rVS7QNly5DBZzbdAK2/QTW6ki0u8rJhAeS/PdxNJrmF33w+L+37BwJ4GR5rsZCkjZZtHpOAbw2jWigeoRXBfLSvqm63jlKuu0Gy/2FZni8rcLU/d7naM86y+l99LfHgaCC2n6S7K613KGZ/yCkKlc1H7n/w==",
+    "fuzzy": {
+      "version": 1,
+      "count": 38,
+      "mask": "6tO8ijU=",
+      "lengths": "FicUOxEQEBMZECAdEBkSEyARFB4hEA==",
+      "blooms": "BhAAAIIACUAEEwAAYgAAEBYQoAWDFAnIBjMAEGJAABAkAYAAIqAl9BQAIASiMAEAIAMAAEAAJFACEIABA4QJ6AYwABAiQASEEiGgEQNUAAggAIE2AAkFAAIAABKACgmCBAEBFUDYUIAAAgAigBgBAAIAiBCEAiiCAJAAuABBBNICFAEABDhAAASFABVIwBCGAIABiAhAIMMAkAAwAAEEMJIQAYCAIIESBEAwIKAACAAwFAAKUChIEBmCSUMAAiBCIACBNgAJBSGBACIAiSgEBAgBgRgIYggZRhOAgAAASQyIBQgYFYgRQRBCAABCIEYIAHGAEEYEAQBEAqiCCigRQAQBgQICYAAgBFQgKJAICBA="
+    }
+  },
+  "cases": [
+    {
+      "read": "You got something you want to tell me?",
+      "text": "You got something you want to tell me?",
+      "how": "exact"
+    },
+    {
+      "read": "JASON: You got something you want to tell me?",
+      "text": "JASON: You got something you want to tell me?",
+      "how": "exact"
+    },
+    {
+      "read": "Okay.",
+      "text": "Okay.",
+      "how": "exact"
+    },
+    {
+      "read": "Lucia: Okay.",
+      "text": "Lucia: Okay.",
+      "how": "exact"
+    },
+    {
+      "read": "okay",
+      "text": null,
+      "why": "kısa ve noktalamasız"
+    },
+    {
+      "read": "Open!",
+      "text": "Open!",
+      "how": "exact"
+    },
+    {
+      "read": "OPEN",
+      "text": null,
+      "why": "kısa, büyük harfli tabela"
+    },
+    {
+      "read": "Sale",
+      "text": null,
+      "why": "arayüz satırı, kümede yok"
+    },
+    {
+      "read": "NO PARKING",
+      "text": null,
+      "why": "arayüz satırı, kümede yok"
+    },
+    {
+      "read": "[grunts]",
+      "text": "[grunts]",
+      "how": "exact"
+    },
+    {
+      "read": "In Spanish: Move your car, idiot.",
+      "text": "In Spanish: Move your car, idiot.",
+      "how": "exact"
+    },
+    {
+      "read": "Move your car, idiot.",
+      "text": "Move your car, idiot.",
+      "how": "exact"
+    },
+    {
+      "read": "We never found the money.",
+      "text": "We never found the money.",
+      "how": "exact"
+    },
+    {
+      "read": "That's the motel over there. Nobody saw anything. We never found the money.",
+      "text": "That's the motel over there. Nobody saw anything. We never found the money.",
+      "how": "exact"
+    },
+    {
+      "read": "Okay. We never found the money.",
+      "text": "Okay. We never found the money.",
+      "how": "sentences"
+    },
+    {
+      "read": "I told you we should have\ntaken the boat.",
+      "text": "I told you we should have\ntaken the boat.",
+      "how": "exact"
+    },
+    {
+      "read": "VICE CITY PAWN\nI told you we should have taken the boat.",
+      "text": "I told you we should have taken the boat.",
+      "dropped": [
+        "VICE CITY PAWN"
+      ],
+      "how": "exact"
+    },
+    {
+      "read": "I toId you we should have taken the boat.",
+      "text": "I toId you we should have taken the boat.",
+      "how": "corrected"
+    },
+    {
+      "read": "I tolcl you we shouId have taken the boal.",
+      "text": "I tolcl you we shouId have taken the boal.",
+      "how": "fuzzy"
+    },
+    {
+      "read": "You think this is a game? Look around you.",
+      "text": "You think this is a game? Look around you.",
+      "how": "exact"
+    },
+    {
+      "read": "Grand opening this weekend",
+      "text": null,
+      "why": "sosyal medya gönderisi kümeye girmez"
+    },
+    {
+      "read": "GRAND OPENING",
+      "text": null,
+      "why": "resim yazısı kümeye girmez"
+    },
+    {
+      "read": "New message from Lucia",
+      "text": null,
+      "why": "arayüz satırı, kümede yok"
+    },
+    {
+      "read": "Your package will arrive tomorrow morning.",
+      "text": null,
+      "why": "kümede yok"
+    },
+    {
+      "read": "My bad, brol",
+      "text": "My bad, brol",
+      "how": "corrected"
+    },
+    {
+      "read": "A'ightl",
+      "text": "A'ightl",
+      "how": "corrected"
+    },
+    {
+      "read": "A'ightI",
+      "text": "A'ightI",
+      "how": "corrected"
+    },
+    {
+      "read": "A'ight|",
+      "text": "A'ight|",
+      "how": "corrected"
+    },
+    {
+      "read": "A'IGHTL",
+      "text": null,
+      "why": "büyük harfte ünlem onarımı yok"
+    },
+    {
+      "read": "Whatup",
+      "text": "Whatup",
+      "how": "corrected"
+    },
+    {
+      "read": "Free refill",
+      "text": null,
+      "why": "doğru okunmuş tabela: düzeltme gerekmiyor, noktalamasız"
+    },
+    {
+      "read": "Freerefill",
+      "text": "Freerefill",
+      "how": "corrected"
+    },
+    {
+      "read": "WHATUP",
+      "text": null,
+      "why": "büyük harfli satıra boşluk düzeltmesi yok"
+    },
+    {
+      "read": "Hey, keep it down.\nYou keep it down, man.",
+      "text": "Hey, keep it down.\nYou keep it down, man.",
+      "how": "exact"
+    },
+    {
+      "read": "You keep it down, man.",
+      "text": "You keep it down, man.",
+      "how": "exact"
+    },
+    {
+      "read": "You always do this.",
+      "text": "You always do this.",
+      "how": "exact"
+    },
+    {
+      "read": "Three days for you,",
+      "text": "Three days for you,",
+      "how": "exact"
+    },
+    {
+      "read": "Wait, wait a sec-",
+      "text": "Wait, wait a sec-",
+      "how": "exact"
+    },
+    {
+      "read": "Thanks for the ride. SUNSHINE",
+      "text": "Thanks for the ride.",
+      "how": "corrected"
+    },
+    {
+      "read": "What is going on here 742",
+      "text": "What is going on here",
+      "how": "corrected"
+    },
+    {
+      "read": "TOW - ZONE - B Thanks for the ride.",
+      "text": "Thanks for the ride.",
+      "how": "corrected"
+    },
+    {
+      "read": "Thanks for the ride. Blah",
+      "text": "Thanks for the ride.",
+      "how": "corrected"
+    },
+    {
+      "read": "ạThanks for the ride.",
+      "text": "Thanks for the ride.",
+      "how": "corrected"
+    },
+    {
+      "read": "JASON: Thanks for the ride. 55",
+      "text": "JASON: Thanks for the ride.",
+      "how": "corrected"
+    },
+    {
+      "read": "Thanks for the ride.\nGAS STATION",
+      "text": "Thanks for the ride.",
+      "dropped": [
+        "GAS STATION"
+      ],
+      "how": "exact"
+    },
+    {
+      "read": "GAS STATION 24",
+      "text": null,
+      "why": "kırpınca küçük harf kalmıyor"
+    },
+    {
+      "read": "BOB\nI told you we should have taken the boat.",
+      "text": "I told you we should have taken the boat.",
+      "dropped": [
+        "BOB"
+      ],
+      "how": "exact"
+    },
+    {
+      "read": "I VICE - ET\nALO 344\nI told you we should have taken the boat.",
+      "text": "I told you we should have taken the boat.",
+      "dropped": [
+        "I VICE - ET",
+        "ALO 344"
+      ],
+      "how": "exact"
+    },
+    {
+      "read": "ALO 344\nThanks for the ride. SUNSHINE",
+      "text": "Thanks for the ride.",
+      "dropped": [
+        "ALO 344"
+      ],
+      "how": "corrected"
+    },
+    {
+      "read": "Nice shocs.",
+      "text": "Nice shocs.",
+      "how": "corrected"
+    },
+    {
+      "read": "Nice shocs",
+      "text": null,
+      "why": "kısa ve noktalamasız"
+    },
+    {
+      "read": "Aight, let's roll.",
+      "text": "Aight, let's roll.",
+      "how": "corrected"
+    },
+    {
+      "read": "Welcome to Vice Beach",
+      "text": null,
+      "why": "beş sözcüğe kadar noktalamasız: tabela olabilir"
+    },
+    {
+      "read": "WELCOME TO VICE BEACH",
+      "text": null,
+      "why": "büyük harfli noktalamasız"
+    },
+    {
+      "read": "Welcome to Vice Beach.",
+      "text": "Welcome to Vice Beach.",
+      "how": "exact"
+    },
+    {
+      "read": "LUCIA: Welcome to Vice Beach",
+      "text": "LUCIA: Welcome to Vice Beach",
+      "how": "exact"
+    },
+    {
+      "read": "And that's how we do business in this town",
+      "text": "And that's how we do business in this town",
+      "how": "exact"
+    },
+    {
+      "read": "AND THAT'S HOW WE DO BUSINESS IN THIS TOWN",
+      "text": null,
+      "why": "büyük harfli noktalamasız"
+    },
+    {
+      "read": "INTWS VC8 Stay close. Backup is on the way.",
+      "text": "Stay close. Backup is on the way.",
+      "how": "sentences"
+    }
+  ],
+  "pipeline": [
+    {
+      "name": "kapı açık: kümede olmayan satır atılır, bilinen satır pakette yoksa motora gider",
+      "gate": true,
+      "pack": {
+        "Okay.": "Tamam."
+      },
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "Okay.",
+          "times": 4
+        },
+        {
+          "text": "Your package will arrive tomorrow morning.",
+          "times": 4
+        },
+        {
+          "text": "Stay close. Backup is on the way.",
+          "times": 4
+        }
+      ],
+      "expect": {
+        "engineCalls": [
+          "Stay close. Backup is on the way."
+        ],
+        "shown": [
+          "Tamam.",
+          "Stay close. Backup is on the way."
+        ],
+        "poolOffers": [
+          "Stay close. Backup is on the way."
+        ],
+        "minClears": 1,
+        "skippedLog": true
+      }
+    },
+    {
+      "name": "kapı açık: altyazıyla aynı bloğa düşen tabela satırı atılır, altyazı çevrilir",
+      "gate": true,
+      "pack": {},
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "VICE CITY PAWN\nI told you we should have taken the boat.",
+          "times": 4
+        }
+      ],
+      "expect": {
+        "engineCalls": [
+          "I told you we should have taken the boat."
+        ],
+        "shown": [
+          "I told you we should have taken the boat."
+        ],
+        "poolOffers": [
+          "I told you we should have taken the boat."
+        ],
+        "minClears": 0,
+        "skippedLog": false
+      }
+    },
+    {
+      "name": "kapı açık: pakette olup kümede olmayan satır da gösterilmez",
+      "gate": true,
+      "pack": {
+        "Your package will arrive tomorrow morning.": "Paketiniz yarın sabah gelecek."
+      },
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "Your package will arrive tomorrow morning.",
+          "times": 4
+        }
+      ],
+      "expect": {
+        "engineCalls": [],
+        "shown": [],
+        "poolOffers": [],
+        "minClears": 0,
+        "skippedLog": true
+      }
+    },
+    {
+      "name": "kapı açık: yapışık çöp kırpılır, motora kırpılmış yazı gider",
+      "gate": true,
+      "pack": {},
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "Thanks for the ride. SUNSHINE",
+          "times": 8
+        }
+      ],
+      "expect": {
+        "engineCalls": [
+          "Thanks for the ride."
+        ],
+        "shown": [
+          "Thanks for the ride."
+        ],
+        "poolOffers": [
+          "Thanks for the ride."
+        ],
+        "minClears": 0,
+        "skippedLog": false
+      }
+    },
+    {
+      "name": "kapı ve Yalnızca Oyun Paketi açık: oyun metnindeki satır pakette olmasa da motora gider",
+      "gate": true,
+      "packOnly": true,
+      "pack": {
+        "Okay.": "Tamam."
+      },
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "Okay.",
+          "times": 4
+        },
+        {
+          "text": "Stay close. Backup is on the way.",
+          "times": 4
+        },
+        {
+          "text": "Your package will arrive tomorrow morning.",
+          "times": 4
+        }
+      ],
+      "expect": {
+        "engineCalls": [
+          "Stay close. Backup is on the way."
+        ],
+        "shown": [
+          "Tamam.",
+          "Stay close. Backup is on the way."
+        ],
+        "poolOffers": [
+          "Stay close. Backup is on the way."
+        ],
+        "minClears": 1,
+        "skippedLog": true
+      }
+    },
+    {
+      "name": "kapı yok, Yalnızca Oyun Paketi açık: pakette olmayan satır bugünkü gibi atılır",
+      "gate": false,
+      "packOnly": true,
+      "pack": {
+        "Okay.": "Tamam."
+      },
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "Okay.",
+          "times": 4
+        },
+        {
+          "text": "Stay close. Backup is on the way.",
+          "times": 4
+        }
+      ],
+      "expect": {
+        "engineCalls": [],
+        "shown": [
+          "Tamam."
+        ],
+        "poolOffers": [
+          "Stay close. Backup is on the way."
+        ],
+        "minClears": 1,
+        "skippedLog": false
+      }
+    },
+    {
+      "name": "kapı açık: cümle cümle bulunan satırın yapışık çöpü motora gitmez",
+      "gate": true,
+      "pack": {},
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "INTWS VC8 Stay close. Backup is on the way.",
+          "times": 10
+        }
+      ],
+      "expect": {
+        "engineCalls": [
+          "Stay close. Backup is on the way."
+        ],
+        "shown": [
+          "Stay close. Backup is on the way."
+        ],
+        "poolOffers": [
+          "Stay close. Backup is on the way."
+        ],
+        "minClears": 0,
+        "skippedLog": false
+      }
+    },
+    {
+      "name": "kapı açık: ekrandaki satırın tanınmayan bozuk okunuşu ekrandaki çeviriyi silmez",
+      "gate": true,
+      "pack": {},
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "Stay close. Backup is on the way.",
+          "times": 4
+        },
+        {
+          "text": "Stay clse Bckup is on th wy KEMUKAW Stay close. Backup is on the way.",
+          "times": 4
+        }
+      ],
+      "expect": {
+        "engineCalls": [
+          "Stay close. Backup is on the way."
+        ],
+        "shown": [
+          "Stay close. Backup is on the way."
+        ],
+        "poolOffers": [
+          "Stay close. Backup is on the way."
+        ],
+        "minClears": 0,
+        "skippedLog": false,
+        "maxClears": 0,
+        "logContains": "ekrandaki çeviri kaldı"
+      }
+    },
+    {
+      "name": "kapı yok: bütün satırlar bugünkü gibi çevrilir",
+      "gate": false,
+      "pack": {
+        "Okay.": "Tamam."
+      },
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "Okay.",
+          "times": 4
+        },
+        {
+          "text": "Your package will arrive tomorrow morning.",
+          "times": 4
+        }
+      ],
+      "expect": {
+        "engineCalls": [
+          "Your package will arrive tomorrow morning."
+        ],
+        "shown": [
+          "Tamam.",
+          "Your package will arrive tomorrow morning."
+        ],
+        "poolOffers": [
+          "Your package will arrive tomorrow morning."
+        ],
+        "minClears": 0,
+        "skippedLog": false
+      }
+    }
+  ]
+}

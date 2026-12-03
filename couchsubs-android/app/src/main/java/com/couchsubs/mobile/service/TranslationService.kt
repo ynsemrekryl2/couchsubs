@@ -981,6 +981,10 @@ class TranslationService : Service() {
             holdReadings = true
             // "Yalnızca Oyun Paketi" (#1431): paketler bu oturumda açıksa ve ayar açıksa; deneme modunda kapalı (Mac ile aynı).
             packOnly = { packTitles != null && settings.usesPackOnlySubtitles }
+            // Bilinen satırlar kapısı: oynanan oyunun kümesi varsa (GTA 6) oyun metninde olmayan altyazı gösterilmez; ayar
+            // her okumada sorulur, deneme modunda kapalı (Mac/iPhone ve Windows ile aynı).
+            val knownGate = Services.knownLines.gate({ PlayedGame.sense.current?.name }) { Log.i(TAG, it) }
+            knownLookup = { text -> if (!demo && settings.usesKnownLines) knownGate(text) else com.couchsubs.mobile.core.KnownGate.Open }
             applyWaits(settings.misreadWaitMs, settings.partialWaitMs)
             echo = com.couchsubs.mobile.core.SubtitleEcho.shared
             packLookup = { text ->

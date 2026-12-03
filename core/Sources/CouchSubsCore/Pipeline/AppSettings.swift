@@ -179,6 +179,10 @@ public struct UserSettings: Codable, Equatable {
     /// "Yalnızca Oyun Paketi" (#1431): altyazıda yalnız oyun paketindeki hazır çeviriler gösterilir, pakette eşleşmeyen
     /// okuma çeviri motoruna gitmez. Varsayılan kapalı; paketler kullanılmıyorsa etkisizdir (`PackOnlyMode`).
     public var packOnlySubtitles = false
+    /// Bilinen satırlar kapısı (`KnownLines`): oynanan oyunun metin dökümünden yapılmış küme varsa (GTA 6) altyazı alanında
+    /// yalnız oyunun gerçek konuşmaları gösterilir; tabela, telefon mesajı ve HUD yazısı gösterilmez. Varsayılan açık;
+    /// kaynak dil İngilizce değilse etkisizdir (`usesKnownLines`). Windows ve Android aynı ad.
+    public var knownLinesOnly = true
     /// Pakette bulunmayan İngilizce satırlar ortak havuza gönderilir (anonim; bkz. `LinePool`).
     public var sharePool = LinePool.enabledByDefault
     /// Oynanan oyun paketle tanınmazsa çeviri başladıktan iki dakika sonra bir kez sorulur (bkz. `GameSense`).
@@ -312,6 +316,7 @@ public struct UserSettings: Codable, Equatable {
         gamePacks = (try? values.decodeIfPresent(Bool.self, forKey: .gamePacks)) ?? defaults.gamePacks
         packOnlySubtitles = (try? values.decodeIfPresent(Bool.self, forKey: .packOnlySubtitles)) ?? defaults.packOnlySubtitles
         sharePool = (try? values.decodeIfPresent(Bool.self, forKey: .sharePool)) ?? defaults.sharePool
+        knownLinesOnly = (try? values.decodeIfPresent(Bool.self, forKey: .knownLinesOnly)) ?? defaults.knownLinesOnly
         askGame = (try? values.decodeIfPresent(Bool.self, forKey: .askGame)) ?? defaults.askGame
         usageData = (try? values.decodeIfPresent(Bool.self, forKey: .usageData)) ?? defaults.usageData
         usageNoticeSeen = (try? values.decodeIfPresent(Bool.self, forKey: .usageNoticeSeen)) ?? defaults.usageNoticeSeen
@@ -535,6 +540,8 @@ public extension UserSettings {
     var usesPackOnlySubtitles: Bool {
         PackOnlyMode.active(gamePacks: gamePacks, source: sourceLanguage, target: targetLanguage, packOnly: packOnlySubtitles)
     }
+    /// Bilinen satırlar kapısı etkili mi: anahtar açık ve kaynak dil İngilizce (küme anahtarları İngilizcedir).
+    var usesKnownLines: Bool { knownLinesOnly && sourceLanguage == "en" }
 }
 
 /// "Yalnızca Oyun Paketi" anahtarı ne zaman etkili (#1431): oyun paketleri açık, dil İngilizce→Türkçe ve anahtar açık.

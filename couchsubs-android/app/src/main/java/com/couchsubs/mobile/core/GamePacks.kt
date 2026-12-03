@@ -274,7 +274,7 @@ class GamePack private constructor(
          * Açılmış boyut gzip'in son 4 baytında yazar (ISIZE); dizi bir kerede o boyutta ayrılır. readBytes() büyüyen
          * tamponla açılmış boyutun yaklaşık üç katı geçici bellek isterdi (GTA V: 18 MB JSON).
          */
-        private fun decompress(data: ByteArray): ByteArray = try {
+        internal fun decompress(data: ByteArray): ByteArray = try {
             val size = if (data.size >= 18) (data[data.size - 4].toInt() and 0xff) or ((data[data.size - 3].toInt() and 0xff) shl 8) or
                 ((data[data.size - 2].toInt() and 0xff) shl 16) or ((data[data.size - 1].toInt() and 0xff) shl 24) else -1
             GZIPInputStream(ByteArrayInputStream(data), 1 shl 16).use { input ->
@@ -600,7 +600,8 @@ class GamePackLibrary(
             }.toSet()
         }
 
-        fun isPackFile(name: String) = name.endsWith(".json.gz") || name.endsWith(".json")
+        /** Paket dosyası mı; bilinen satır kümeleri ("gta-6-known.json.gz", [KnownLines]) paket değildir (Mac ve Windows aynı). */
+        fun isPackFile(name: String) = (name.endsWith(".json.gz") || name.endsWith(".json")) && !KnownLines.isKnownFile(name)
 
         /** "mafia.json.gz" → "mafia" */
         fun baseName(fileName: String): String {

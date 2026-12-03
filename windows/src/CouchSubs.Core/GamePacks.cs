@@ -577,8 +577,11 @@ public sealed class GamePackLibrary(Func<IEnumerable<(string Name, byte[] Data)>
         infos = [.. packs.Select(p => new Info(p.Pack.Id, p.Pack.Title, p.Pack.Entries.Count, p.BuiltIn))];
     }
 
+    /// <summary>Paket dosyası mı; bilinen satır kümeleri ("gta-6-known.json.gz", CouchSubs.Translation.KnownLines) paket
+    /// değildir, her yüklemede boşuna açılmasınlar (Mac: packFiles(in:known:)).</summary>
     private static bool IsPackFile(string name) =>
-        name.EndsWith(".json.gz", StringComparison.Ordinal) || name.EndsWith(".json", StringComparison.Ordinal);
+        (name.EndsWith(".json.gz", StringComparison.Ordinal) || name.EndsWith(".json", StringComparison.Ordinal))
+        && !BaseName(name).EndsWith("-known", StringComparison.Ordinal);
 
     /// <summary>"mafia.json.gz" → "mafia"</summary>
     internal static string BaseName(string fileName)

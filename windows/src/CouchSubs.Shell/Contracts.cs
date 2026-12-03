@@ -316,6 +316,9 @@ public static class PackOnlySettings
 {
     public static bool UsesPackOnlySubtitles(this UserSettings settings) =>
         PackOnlyMode.Active(settings.GamePacks, settings.SourceLanguage, settings.TargetLanguage, settings.PackOnlySubtitles);
+
+    /// <summary>Bilinen satırlar kapısı etkili mi: anahtar açık ve kaynak dil İngilizce (küme anahtarları İngilizcedir).</summary>
+    public static bool UsesKnownLines(this UserSettings settings) => settings.KnownLinesOnly && settings.SourceLanguage == "en";
 }
 
 public static class SessionSummary
@@ -520,6 +523,12 @@ public sealed record UserSettings
     /// çeviri motoruna gitmez. Varsayılan kapalı; paketler kullanılmıyorsa etkisizdir (<see cref="PackOnlyMode"/>).
     /// </summary>
     public bool PackOnlySubtitles { get; init; }
+    /// <summary>
+    /// Bilinen satırlar kapısı (CouchSubs.Translation.KnownLines): oynanan oyunun metin dökümünden yapılmış küme varsa
+    /// (GTA 6) altyazı alanında yalnız oyunun gerçek konuşmaları gösterilir. Varsayılan açık; kaynak dil İngilizce değilse
+    /// etkisizdir (<see cref="PackOnlySettings.UsesKnownLines"/>). Mac/iPhone ve Android aynı ad.
+    /// </summary>
+    public bool KnownLinesOnly { get; init; } = true;
     /// <summary>Pakette bulunmayan İngilizce satırlar ortak havuza gönderilir (anonim; bkz. <see cref="LinePool"/>).</summary>
     public bool SharePool { get; init; } = LinePool.EnabledByDefault;
     /// <summary>Oynanan oyun paketle tanınmazsa çeviri başladıktan iki dakika sonra bir kez sorulur (bkz. <see cref="GameSense"/>).</summary>
@@ -1070,6 +1079,9 @@ public interface IAppServices
     GamePackLibrary? GamePacks => null;
     /// <summary>Satırın paketteki Türkçesi: konuşmacı etiketi, satır ve cümle parçalarıyla (CouchSubs.Translation.PackLookup).</summary>
     PackMatch? FindInPacks(string text) => null;
+    /// <summary>Bilinen satırlar kapısı (CouchSubs.Translation.KnownLinesLibrary.Gate): oynanan oyunun (<paramref name="game"/>)
+    /// kümesiyle karar verir; bu derlemede ve testlerde null (kapı yok).</summary>
+    Func<string, KnownGate>? KnownLinesGate(Func<string?> game, Action<string> log) => null;
     /// <summary>Ortak havuz; testlerde null (hiçbir şey gönderilmez).</summary>
     LinePool? Pool => null;
     /// <summary>Kullanım verisi (GA4 Measurement Protocol); derlemede kimlik yoksa ve testlerde null (hiçbir şey gönderilmez).</summary>

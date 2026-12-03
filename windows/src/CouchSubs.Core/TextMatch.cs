@@ -260,6 +260,38 @@ public static class TextMatch
         return IsSimilar(a[..b.Length], b, 0.85) || IsSimilar(a[^b.Length..], b, 0.85);
     }
 
+    /// <summary>Bir okumanın ekrandaki altyazıyla aynı sözleri taşıması için gereken en kısa ortak sözcük dizisi (<see cref="Echoes"/>).</summary>
+    internal const int EchoWords = 4;
+
+    /// <summary>
+    /// <paramref name="reading"/>, ekrandaki <paramref name="shown"/> altyazının çöple ya da ikinci, bozuk bir okumayla
+    /// karışmış hâli mi: ikisi art arda en az <see cref="EchoWords"/> sözcüğü (ya da <paramref name="shown"/> en az üç
+    /// sözcükse tamamını) paylaşıyor. Canlı GTA 6 günlüğünde bilinen satırlar kapısı "ca So, you deal or what?", "MTWS VCgl
+    /// had two brothers. They died." gibi okumaları tanımadı; atarken ekrandaki doğru çeviriyi de siliyordu. Böyle okuma
+    /// ekrandakine dokunmaz. Mac/iPhone (echoes) ve Android (echoes) aynı.
+    /// </summary>
+    public static bool Echoes(string reading, string shown)
+    {
+        var x = Normalize(reading).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var y = Normalize(shown).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (x.Length == 0 || y.Length < 3) return false;
+        var need = Math.Min(EchoWords, y.Length);
+        // En uzun ortak ardışık sözcük dizisi.
+        var previous = new int[y.Length + 1];
+        for (var i = 1; i <= x.Length; i++)
+        {
+            var row = new int[y.Length + 1];
+            for (var j = 1; j <= y.Length; j++)
+            {
+                if (x[i - 1] != y[j - 1]) continue;
+                row[j] = previous[j - 1] + 1;
+                if (row[j] >= need) return true;
+            }
+            previous = row;
+        }
+        return false;
+    }
+
     /// <summary>Uzun satır sayılan okumanın en az harf sayısı (<see cref="IsJitterOf"/>).</summary>
     internal const int JitterLetters = 30;
 

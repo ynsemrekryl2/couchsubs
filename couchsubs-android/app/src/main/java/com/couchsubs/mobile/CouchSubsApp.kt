@@ -34,6 +34,8 @@ object Services {
         private set
     lateinit var packStore: PackStore
         private set
+    /** Oyunların bilinen altyazı satırları ([com.couchsubs.mobile.core.KnownLines], GTA 6): paket güncellemesiyle iner. */
+    val knownLines by lazy { com.couchsubs.mobile.core.KnownLinesLibrary(listOf(packStore.directory)) }
     /** Paket sunucusu: workers.dev, ulaşılamazsa yedek adres (couchsubs-packs.enmeraapps.com); çalışan adres hatırlanır. */
     private val packServer by lazy {
         HttpPackServer(listOf(BuildConfig.PACKS_URL, BuildConfig.PACKS_FALLBACK_URL), secret = PackSigning.secretOrNull(BuildConfig.PACKS_APP_SECRET))

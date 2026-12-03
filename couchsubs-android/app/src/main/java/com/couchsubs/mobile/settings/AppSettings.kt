@@ -259,6 +259,18 @@ class AppSettings(context: Context) : AreaStore {
         get() = prefs.getBoolean("packOnlySubtitles", false)
         set(value) = prefs.edit().putBoolean("packOnlySubtitles", value).apply()
 
+    /**
+     * Bilinen satırlar kapısı ([com.couchsubs.mobile.core.KnownLines]): oynanan oyunun metin dökümünden yapılmış küme varsa
+     * (GTA 6) altyazı alanında yalnız oyunun gerçek konuşmaları gösterilir. Varsayılan açık. Mac/iPhone ve Windows aynı ad.
+     */
+    var knownLinesOnly: Boolean
+        get() = prefs.getBoolean("knownLinesOnly", true)
+        set(value) = prefs.edit().putBoolean("knownLinesOnly", value).apply()
+
+    /** Bilinen satırlar kapısı etkili mi: anahtar açık ve kaynak dil İngilizce (Mac/iPhone usesKnownLines). */
+    val usesKnownLines: Boolean
+        get() = knownLinesOnly && sourceLanguage == "en"
+
     /** "Yalnızca Oyun Paketi" etkili mi (Mac/iPhone usesPackOnlySubtitles). */
     val usesPackOnlySubtitles: Boolean
         get() = com.couchsubs.mobile.core.PackOnlyMode.active(packsEnabled, sourceLanguage, targetLanguage, packOnlySubtitles)

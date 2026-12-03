@@ -986,7 +986,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             server.SendStyle(value.Style);
             if (old.Output != value.Output) OutputChanged();
             if (old.Dubbing != value.Dubbing) DubbingSettingsChanged(old.Dubbing);
-            if (old.GamePacks != value.GamePacks && pipeline is not null) ConnectPacks(pipeline);
+            if ((old.GamePacks != value.GamePacks || old.KnownLinesOnly != value.KnownLinesOnly) && pipeline is not null) ConnectPacks(pipeline);
             if (pipeline is not null) pipeline.ShowSpeakerNames = value.ShowSpeakerNames;
             server.SpeakerColors = value.SpeakerColors;
             if ((old.MisreadWaitMs != value.MisreadWaitMs || old.PartialWaitMs != value.PartialWaitMs) && pipeline is not null) ApplyWaits(pipeline);
@@ -3836,6 +3836,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     private void ConnectPacks(SubtitlePipeline target)
     {
+        // Bilinen satırlar kapısı: oynanan oyunun kümesi varsa (GTA 6) oyun metninde olmayan altyazı gösterilmez.
+        target.KnownLookup = demoMode || !settings.UsesKnownLines() ? null
+            : services.KnownLinesGate(() => gameSense.Current?.Name, SubtitleLog.Write);
         // Deneme satırları paketlerde aranmaz (havuza da önerilmez, bkz. OfferToPool).
         if (demoMode)
         {
