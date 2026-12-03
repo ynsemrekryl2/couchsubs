@@ -32,4 +32,4 @@ gh run download "$RUN" -n couchsubs-mac -D "$CI/zip"
 ditto -x -k "$CI"/zip/*.zip "$CI/app"
 ./scripts/build-tv-helper.sh --from "$CI/app/CouchSubs.app/Contents/MacOS/couchsubs-tv-helper"
 
-~/Projeler/Web/enmera/ekip/heavy-job.sh ./scripts/package-mac.sh
+CS_BUILD_CHANNEL=release ~/Projeler/Web/enmera/ekip/heavy-job.sh ./scripts/package-mac.sh

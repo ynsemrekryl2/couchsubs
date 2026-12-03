@@ -9,6 +9,9 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
+    # Dağıtım kanalı: yalnız resmi sürüm (release.yml, release-mac.sh) "release" verir. Başka her derleme (Xcode, CI deneme
+    # paketi mac-test.yml, elle xcodebuild) deneme sürümüdür; pencerede ve Dock'ta "DENEME" işareti görünür (BuildChannel).
+    CS_BUILD_CHANNEL: test
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_IDENTITY: "-"
@@ -109,6 +112,8 @@ targets:
         CSPacksAppSecret: $(PACKS_APP_SECRET)
         # Kullanım verisi (UsageMeasurement); boşsa kapalı.
         CSGAMeasurementID: $(GA_MEASUREMENT_ID)
+        # Dağıtım kanalı (BuildChannel): "release" değilse deneme sürümü işareti görünür.
+        CSBuildChannel: $(CS_BUILD_CHANNEL)
         CSGAApiSecret: $(GA_API_SECRET)
     entitlements:
       path: CouchSubs/CouchSubs.entitlements

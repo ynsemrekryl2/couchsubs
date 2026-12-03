@@ -200,7 +200,7 @@ jobs:
           PACKS_R2_ENDPOINT: ${{ secrets.PACKS_R2_ENDPOINT }}
         run: |
           APKS=(android-apk/*.apk)
-          ANDROID_APK="${APKS[0]}" ./scripts/package-mac.sh
+          CS_BUILD_CHANNEL=release ANDROID_APK="${APKS[0]}" ./scripts/package-mac.sh
 
       - name: İmzalı paketi denetle
         if: steps.secrets.outputs.signed == 'true'

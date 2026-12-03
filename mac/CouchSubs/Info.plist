@@ -20,16 +20,18 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CSBuildChannel</key>
+	<string>$(CS_BUILD_CHANNEL)</string>
 	<key>CSGAApiSecret</key>
 	<string>$(GA_API_SECRET)</string>
 	<key>CSGAMeasurementID</key>
 	<string>$(GA_MEASUREMENT_ID)</string>
+	<key>CSPacksAppSecret</key>
+	<string>$(PACKS_APP_SECRET)</string>
 	<key>CSPacksBaseURL</key>
 	<string>$(PACKS_API_BASE_URL)</string>
 	<key>CSPacksFallbackURL</key>
 	<string>$(PACKS_API_FALLBACK_URL)</string>
-	<key>CSPacksAppSecret</key>
-	<string>$(PACKS_APP_SECRET)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>NSCameraUsageDescription</key>

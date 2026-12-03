@@ -59,6 +59,7 @@ struct CouchSubsApp: App {
                 // Sparkle kendi takviminde günde bir bakar; yeni sürüm her açılışta fark edilsin diye açılışta da sessizce bakılır.
                 .environment(\.checkForUpdates, checkForUpdates)
                 .task {
+                    BuildChannel.markDockTile()
                     overlay.attach(model)
                     stream.attach(model)
                     gameWindowLayer.attach(model)
@@ -110,6 +111,8 @@ struct RootView: View {
             // Deneme modu kurulumdan bağımsızdır: sihirbazın hangi adımından açılırsa açılsın ana pencere görünür.
             if model.step == .done || model.demoMode { AppShell() } else { WizardView() }
         }
+        // Deneme sürümü işareti başlık çubuğunda (BuildChannel); sayfanın içeriğini kaydırmaz.
+        .overlay(alignment: .top) { TestBuildBanner().ignoresSafeArea(edges: .top) }
         .onAppear { model.adoptNewDesign() }
         .sheet(isPresented: $model.showAbout) { NewAboutView() }
         .sheet(isPresented: $model.showReleaseNotes) { ReleaseNotesView() }
