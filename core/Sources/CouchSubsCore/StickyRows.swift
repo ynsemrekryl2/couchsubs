@@ -79,6 +79,11 @@ public struct StickyRows {
         Self.isLabel(line) && rememberedHud.contains { TextMatch.isSimilar(text, $0, threshold: Self.hudSimilarity) }
     }
 
+    /// Büyük harfli HUD satırının (görev başlığı) her karede başka okunuşu aynı satır sayılır (`isHudVariant`).
+    static let hudVariantSimilarity = 0.6
+    /// HUD okunuşu sayılacak satırın en az bu kadar harfi olmalı (kısa satırda bir harf bile anlamı değiştirir).
+    static let hudMinLetters = 8
+
     private var rows: [Row] = []
     /// Önceki `filter` çağrısında okunan satırlar (`rows` dizinleri; silinen satırlar zamanla birlikte düşer).
     private var previous: [Int] = []
@@ -97,10 +102,16 @@ public struct StickyRows {
         var matched: [Int?] = []
         var used = Set<Int>()
         var created: [Int] = []
+        // Okumanın bir satırının tam eşleştiği satırlar başka satırın gevşek (HUD) eşi olamaz.
+        let exact = Set(reading.lines.compactMap { line -> Int? in
+            let text = TextMatch.normalize(line.text)
+            return text.count >= 3 ? rows.indices.first { TextMatch.isSimilar(text, rows[$0].text) } : nil
+        })
         for line in reading.lines {
             let text = TextMatch.normalize(line.text)
             guard text.count >= 3 else { matched.append(nil); continue }
-            if let index = rows.indices.first(where: { !used.contains($0) && TextMatch.isSimilar(text, rows[$0].text) }) {
+            if let index = rows.indices.first(where: { !used.contains($0) && TextMatch.isSimilar(text, rows[$0].text) })
+                ?? rows.indices.first(where: { !used.contains($0) && !exact.contains($0) && Self.isHudVariant(line.text, of: rows[$0]) }) {
                 rows[index].lastSeen = time
                 rows[index].raw = line.text
                 if text.count >= rows[index].text.count + 3 {
@@ -167,6 +178,22 @@ public struct StickyRows {
         rows.removeAll { time - $0.lastSeen > Self.forgetAfterMs }
         previous = seen.compactMap { row in rows.firstIndex { $0.since == row.since && $0.text == row.text } }
         return kept.count == reading.lines.count ? reading : Reading(lines: kept)
+    }
+
+    /// Büyük harfli HUD satırının (görev başlığı, yer adı) başka okunuşu mu. Süslü yazı tipindeki "• GOODTIME STATE «"
+    /// her karede başka okunuyor ("GOGUTINE STATE", "SOSTIME STATE", "BOUTIME STATTO"); her okunuşu yeni satır sayılınca
+    /// eski satır kuralı (`lingerMs`) onu tanımıyor, satır altyazının başına yapışıp çevriliyordu (GTA 6 Mac günlüğü:
+    /// "GOGUTINE STATE / Guess what? …"). Yalnız küçük harfsiz, en az `hudMinLetters` harfli satırlar gevşek eşlenir
+    /// (konuşma altyazısı büyük/küçük harflidir). Windows ve Android aynı.
+    private static func isHudVariant(_ raw: String, of row: Row) -> Bool {
+        guard isHud(raw), isHud(row.raw) else { return false }
+        let text = TextMatch.normalize(raw)
+        return TextMatch.isSimilar(text, row.text, threshold: hudVariantSimilarity)
+            || TextMatch.isSimilar(text, TextMatch.normalize(row.raw), threshold: hudVariantSimilarity)
+    }
+
+    private static func isHud(_ raw: String) -> Bool {
+        raw.filter(\.isLetter).count >= hudMinLetters && !raw.contains(where: \.isLowercase)
     }
 
     /// Yeni satır (`position`) ekrandaki konuşmanın altına eklenen görev yazısı mı (bkz. `Row.joined`). Yazı yazılır gibi

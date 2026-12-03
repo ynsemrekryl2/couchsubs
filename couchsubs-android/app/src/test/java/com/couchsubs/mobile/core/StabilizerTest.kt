@@ -8,6 +8,19 @@ import org.junit.Test
 
 /** Windows'taki SubtitleStabilizerTests ve OcrNoiseTests'in aynı durumları. */
 class StabilizerTest {
+    /**
+     * Gönderilenin baştan bir kısmı düşüp sona yeni satır eklendiyse okuma yenidir. GTA 6 Mac günlüğü (günlükteki
+     * gerçek satırlar): "Oh my God." çevrilmiyordu (Mac: TextMatchTests.testScrolledSubtitleIsNew).
+     */
+    @Test fun scrolledSubtitleIsNew() {
+        val guess = "Guess what? They're never gonna tell you that, you gotta take it."
+        assertFalse(TextMatch.isSameSubtitle(TextMatch.normalize("$guess\nOh my God."), TextMatch.normalizeRows("GOGUTINE STATE\n$guess")))
+        assertFalse(TextMatch.isSameSubtitle(TextMatch.normalize("I told you to stay in the car.\nWhy don't you ever listen?"),
+            TextMatch.normalizeRows("Where are you going?\nI told you to stay in the car.")))
+        assertTrue(TextMatch.isSameSubtitle(TextMatch.normalize(guess), TextMatch.normalizeRows(guess)))
+        assertTrue(TextMatch.isSameSubtitle(TextMatch.normalize("$guess ll"), TextMatch.normalizeRows("Hey. $guess")))
+    }
+
     private class TestClock {
         var now = 1_000_000L
         val read: () -> Long = { now }

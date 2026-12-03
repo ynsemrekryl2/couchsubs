@@ -54,6 +54,26 @@ public class StickyRowsTests
         Assert.Equal(Objective, mission.Filter(Reading.FromText(Objective), 20_000).Text);
     }
 
+    /// <summary>
+    /// Büyük harfli görev başlığı her karede başka okunsa da aynı satırdır: altyazının başına yapışmaz. GTA 6 Mac günlüğü
+    /// (GTA 6, günlükteki gerçek okunuşlar): "GOGUTINE STATE / Guess what? …" çevriliyordu. Mac ve Android aynı.
+    /// </summary>
+    [Fact]
+    public void HudVariantsStayOneRow()
+    {
+        var rows = new StickyRows();
+        const string guess = "Guess what? They're never gonna tell you that, you gotta take it.";
+        string[] hud = ["• GOODTIME STATE «", "• SOSTIME STATE", "GOOSTIME STATE", "• BOUTIME STATTO", "• DOSTIME STATE"];
+        for (var k = 0; k < hud.Length; k++) rows.Filter(Reading.FromText(hud[k]), k * 400);
+        Assert.Equal(guess, rows.Filter(Reading.FromText("• ECODTIME STATE\n" + guess), 2000).Text);
+        Assert.Equal(guess, rows.Filter(Reading.FromText("GOGUTINE STATE\n" + guess), 2200).Text);
+        Assert.Equal(guess + "\nOh my God.", rows.Filter(Reading.FromText(guess + "\nOh my God."), 2400).Text);
+        // Büyük/küçük harfli konuşma satırları gevşek eşlenmez.
+        var talk = new StickyRows();
+        talk.Filter(Reading.FromText("Get in the car now."), 0);
+        Assert.Equal("Get in the boat now.\nOkay.", talk.Filter(Reading.FromText("Get in the boat now.\nOkay."), 2000).Text);
+    }
+
     /// <summary>Konuşan adıyla başlayan satır uzun süre ekranda kalsa da görev/HUD sayılmaz (Mac, Android ile aynı).</summary>
     [Fact]
     public void SpeakerLineIsNeverSticky()

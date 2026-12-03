@@ -72,6 +72,7 @@ public static class TextMatch
         var y = CleanWords(flat);
         // Uzayan metin (daktilo efekti ya da aynı sözlerle başlayan yeni satır) karakterce benzese de yenidir.
         if (y.Count > 0 && x.Count > y.Count && (StartsWith(x, y) || EndsWith(x, y))) return false;
+        if (Scrolls(x, y)) return false;
         if (IsSimilar(reread, flat)) return true;
         // Baştan ya da sondan kesilmiş okuma: altyazının yalnız tam satırları okunduysa aynıdır, yoksa başka bir cümledir.
         if (x.Count > 0 && x.Count < y.Count && (StartsWith(y, x) || EndsWith(y, x)))
@@ -307,6 +308,25 @@ public static class TextMatch
             total += CleanWords(row).Count;
             if (total == count) return true;
             if (total > count) return false;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Okuma, gönderilenin kaymış hali mi: gönderilenin baştan bir kısmı düşmüş, kalan sonu okumanın başı, okumanın
+    /// sonunda gönderilende olmayan sözcükler var (iki satırlık altyazıda üst satır kalkıp alta yeni satır geldi; ya da
+    /// gönderilene başta yapışan çöp düşüp yeni satır eklendi). GTA 6 Mac günlüğü: "GOGUTINE STATE / Guess what? …"
+    /// gönderilmişken gelen "Guess what? … / Oh my God." aynı sayılıyor, "Oh my God." çevrilmiyordu. Örtüşme gönderilenin
+    /// en az yarısı ve en az 3 sözcük, eklenen sözcükler en az 4 harf olmalı. Mac ve Android aynı.
+    /// </summary>
+    private static bool Scrolls(List<string> x, List<string> y)
+    {
+        var longest = Math.Min(x.Count, y.Count) - 1;
+        for (var k = longest; k >= 3; k--)
+        {
+            if (k * 2 < y.Count) break;
+            if (!x.Take(k).SequenceEqual(y.Skip(y.Count - k))) continue;
+            return x.Skip(k).Sum(w => w.Length) >= 4;
         }
         return false;
     }

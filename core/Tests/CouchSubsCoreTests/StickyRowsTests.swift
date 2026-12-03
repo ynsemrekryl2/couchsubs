@@ -48,6 +48,22 @@ final class StickyRowsTests: XCTestCase {
         XCTAssertEqual(mission.filter(Reading(text: objective), at: 20_000).text, objective)
     }
 
+    /// Büyük harfli görev başlığı her karede başka okunsa da (süslü yazı tipi) aynı satırdır: altyazının başına yapışmaz.
+    /// GTA 6 Mac günlüğü (günlükteki gerçek okunuşlar): "GOGUTINE STATE / Guess what? …" çevriliyordu.
+    func testHudVariantsStayOneRow() {
+        var rows = StickyRows()
+        let guess = "Guess what? They're never gonna tell you that, you gotta take it."
+        let hud = ["• GOODTIME STATE «", "• SOSTIME STATE", "GOOSTIME STATE", "• BOUTIME STATTO", "• DOSTIME STATE"]
+        for (k, line) in hud.enumerated() { _ = rows.filter(Reading(text: line), at: k * 400) }
+        XCTAssertEqual(rows.filter(Reading(text: "• ECODTIME STATE\n" + guess), at: 2000).text, guess)
+        XCTAssertEqual(rows.filter(Reading(text: "GOGUTINE STATE\n" + guess), at: 2200).text, guess)
+        XCTAssertEqual(rows.filter(Reading(text: guess + "\nOh my God."), at: 2400).text, guess + "\nOh my God.")
+        // Büyük/küçük harfli konuşma satırları gevşek eşlenmez.
+        var talk = StickyRows()
+        _ = talk.filter(Reading(text: "Get in the car now."), at: 0)
+        XCTAssertEqual(talk.filter(Reading(text: "Get in the boat now.\nOkay."), at: 2000).text, "Get in the boat now.\nOkay.")
+    }
+
     /// Konuşan adıyla başlayan satır uzun süre ekranda kalsa da görev/HUD sayılmaz (Windows, Android ile aynı).
     func testSpeakerLineIsNeverSticky() {
         var rows = StickyRows()

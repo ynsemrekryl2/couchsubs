@@ -94,6 +94,11 @@ public sealed class StickyRows
     /// </summary>
     public const double JoinedShare = 0.8;
 
+    /// <summary>Büyük harfli HUD satırının (görev başlığı) her karede başka okunuşu aynı satır sayılır (<see cref="IsHudVariant"/>).</summary>
+    public const double HudVariantSimilarity = 0.6;
+    /// <summary>HUD okunuşu sayılacak satırın en az bu kadar harfi olmalı.</summary>
+    public const int HudMinLetters = 8;
+
     private readonly List<Row> rows = [];
     /// <summary>Önceki <see cref="Filter"/> çağrısında okunan satırlar.</summary>
     private List<Row> previous = [];
@@ -113,11 +118,21 @@ public sealed class StickyRows
         var matched = new List<Row?>();
         var used = new HashSet<Row>();
         var created = new List<int>();
+        // Okumanın bir satırının tam eşleştiği satırlar başka satırın gevşek (HUD) eşi olamaz.
+        var exact = new HashSet<Row>();
+        foreach (var line in reading.Lines)
+        {
+            var text = TextMatch.Normalize(line.Text);
+            if (text.Length < 3) continue;
+            var hit = rows.FirstOrDefault(r => TextMatch.IsSimilar(text, r.Text));
+            if (hit is not null) exact.Add(hit);
+        }
         foreach (var line in reading.Lines)
         {
             var text = TextMatch.Normalize(line.Text);
             if (text.Length < 3) { matched.Add(null); continue; }
-            var row = rows.FirstOrDefault(r => !used.Contains(r) && TextMatch.IsSimilar(text, r.Text));
+            var row = rows.FirstOrDefault(r => !used.Contains(r) && TextMatch.IsSimilar(text, r.Text))
+                ?? rows.FirstOrDefault(r => !used.Contains(r) && !exact.Contains(r) && IsHudVariant(line.Text, r));
             if (row is null) { row = new Row(text, line.Text, time); rows.Add(row); created.Add(matched.Count); }
             else if (text.Length >= row.Text.Length + 3)
             {
@@ -172,6 +187,22 @@ public sealed class StickyRows
         rows.RemoveAll(r => time - r.LastSeen > ForgetAfterMs);
         return kept.Count == reading.Lines.Count ? reading : new Reading(kept);
     }
+
+    /// <summary>
+    /// Büyük harfli HUD satırının (görev başlığı, yer adı) başka okunuşu mu. Süslü yazı tipindeki "• GOODTIME STATE «"
+    /// her karede başka okunuyor ("GOGUTINE STATE", "SOSTIME STATE"); her okunuşu yeni satır sayılınca eski satır kuralı
+    /// (<see cref="LingerMs"/>) onu tanımıyor, satır altyazının başına yapışıp çevriliyordu (GTA 6 Mac günlüğü). Yalnız
+    /// küçük harfsiz, en az <see cref="HudMinLetters"/> harfli satırlar gevşek eşlenir. Mac ve Android aynı.
+    /// </summary>
+    private static bool IsHudVariant(string raw, Row row)
+    {
+        if (!IsHud(raw) || !IsHud(row.Raw)) return false;
+        var text = TextMatch.Normalize(raw);
+        return TextMatch.IsSimilar(text, row.Text, HudVariantSimilarity)
+            || TextMatch.IsSimilar(text, TextMatch.Normalize(row.Raw), HudVariantSimilarity);
+    }
+
+    private static bool IsHud(string raw) => raw.Count(char.IsLetter) >= HudMinLetters && !raw.Any(char.IsLower);
 
     /// <summary>
     /// Yeni satır (<paramref name="index"/>) ekrandaki konuşmanın altına eklenen görev yazısı mı (bkz.

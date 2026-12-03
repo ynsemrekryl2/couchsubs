@@ -6,6 +6,22 @@ namespace CouchSubs.Core.Tests;
 
 public class TextMatchTests
 {
+    /// <summary>
+    /// Gönderilenin baştan bir kısmı düşüp sona yeni satır eklendiyse okuma yenidir. GTA 6 Mac günlüğü (günlükteki
+    /// gerçek satırlar): "Oh my God." çevrilmiyordu. Mac ve Android aynı.
+    /// </summary>
+    [Fact]
+    public void ScrolledSubtitleIsNew()
+    {
+        const string guess = "Guess what? They're never gonna tell you that, you gotta take it.";
+        Assert.False(TextMatch.IsSameSubtitle(TextMatch.Normalize(guess + "\nOh my God."),
+            TextMatch.NormalizeRows("GOGUTINE STATE\n" + guess)));
+        Assert.False(TextMatch.IsSameSubtitle(TextMatch.Normalize("I told you to stay in the car.\nWhy don't you ever listen?"),
+            TextMatch.NormalizeRows("Where are you going?\nI told you to stay in the car.")));
+        Assert.True(TextMatch.IsSameSubtitle(TextMatch.Normalize(guess), TextMatch.NormalizeRows(guess)));
+        Assert.True(TextMatch.IsSameSubtitle(TextMatch.Normalize(guess + " ll"), TextMatch.NormalizeRows("Hey. " + guess)));
+    }
+
     [Fact]
     public void NormalizeStripsPunctuationAndCase() =>
         Assert.Equal("kratos we do not have time boy", TextMatch.Normalize("Kratos: We do NOT have time, boy."));

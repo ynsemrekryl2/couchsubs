@@ -18,6 +18,20 @@ final class TextMatchTests: XCTestCase {
         }
     }
 
+    /// Gönderilenin baştan bir kısmı düşüp sona yeni satır eklendiyse (kayan altyazı ya da başa yapışan çöp düştü) okuma
+    /// yenidir; sözcüklerin çoğu ortak kalsa da. GTA 6 Mac günlüğü (günlükteki gerçek satırlar): "Oh my God." çevrilmiyordu.
+    func testScrolledSubtitleIsNew() {
+        let guess = "Guess what? They're never gonna tell you that, you gotta take it."
+        XCTAssertFalse(TextMatch.isSameSubtitle(TextMatch.normalize(guess + "\nOh my God."),
+                                                TextMatch.normalizeRows("GOGUTINE STATE\n" + guess)))
+        XCTAssertFalse(TextMatch.isSameSubtitle(TextMatch.normalize("I told you to stay in the car.\nWhy don't you ever listen?"),
+                                                TextMatch.normalizeRows("Where are you going?\nI told you to stay in the car.")))
+        // Sona tek kırıntı eklenmesi yeni satır değildir; satırın kendi yeniden okuması da aynı kalır.
+        XCTAssertTrue(TextMatch.isSameSubtitle(TextMatch.normalize(guess), TextMatch.normalizeRows(guess)))
+        XCTAssertTrue(TextMatch.isSameSubtitle(TextMatch.normalize("Guess what? They're never gonna tell you that, you gotta take it. ll"),
+                                               TextMatch.normalizeRows("Hey. " + guess)))
+    }
+
     /// Olumsuzluk korunurken yalnız yazımı farklı okunan satır yine aynı altyazıdır.
     func testSpellingNoiseKeepsNegatedLineSame() {
         let pairs = [

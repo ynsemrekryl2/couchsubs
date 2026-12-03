@@ -62,6 +62,7 @@ object TextMatch {
         val y = cleanWords(flat)
         // Uzayan metin (daktilo efekti ya da aynı sözlerle başlayan yeni satır) karakterce benzese de yenidir.
         if (y.isNotEmpty() && x.size > y.size && (startsWith(x, y) || endsWith(x, y))) return false
+        if (scrolls(x, y)) return false
         if (isSimilar(reread, flat)) return true
         // Baştan ya da sondan kesilmiş okuma: yalnız tam satırları okunduysa aynıdır, yoksa başka bir cümledir.
         if (x.isNotEmpty() && x.size < y.size && (startsWith(y, x) || endsWith(y, x)))
@@ -282,6 +283,23 @@ object TextMatch {
     }
 
     // Tek harfler ("a", "I" ya da OCR'ın uydurduğu "O") karşılaştırmaya bir şey katmaz.
+    /**
+     * Okuma, gönderilenin kaymış hali mi: gönderilenin baştan bir kısmı düşmüş, kalan sonu okumanın başı, okumanın
+     * sonunda gönderilende olmayan sözcükler var (iki satırlık altyazıda üst satır kalkıp alta yeni satır geldi; ya da
+     * gönderilene başta yapışan çöp düşüp yeni satır eklendi). GTA 6 Mac günlüğü: "GOGUTINE STATE / Guess what? …"
+     * gönderilmişken gelen "Guess what? … / Oh my God." aynı sayılıyor, "Oh my God." çevrilmiyordu. Örtüşme gönderilenin
+     * en az yarısı ve en az 3 sözcük, eklenen sözcükler en az 4 harf olmalı. Mac ve Windows aynı.
+     */
+    private fun scrolls(x: List<String>, y: List<String>): Boolean {
+        val longest = minOf(x.size, y.size) - 1
+        for (k in longest downTo 3) {
+            if (k * 2 < y.size) break
+            if (x.take(k) != y.takeLast(k)) continue
+            return x.drop(k).sumOf { it.length } >= 4
+        }
+        return false
+    }
+
     private fun cleanWords(normalized: String): List<String> =
         normalized.split(' ').filter { it.length > 1 && it.none(::isNumber) }
 
