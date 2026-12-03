@@ -73,6 +73,12 @@ public final class MenuHeldSender: SubtitleSending, @unchecked Sendable {
     /// Görev satırının yeri menüde de bekletilmez.
     public func sendObjective(_ box: TextBox?) { inner.sendObjective(box) }
 
+    /// Yeni satırın kutusu menüde gönderilmez: satırın kendisi bekletiliyor.
+    public func sendSubtitleBox(_ box: TextBox) {
+        if lock.withLock({ paused }) { return }
+        inner.sendSubtitleBox(box)
+    }
+
     /// Altyazı alanında menünün geçmiş listesi okundu (`SubtitlePipeline.onList`): menü sırasında bekletilen satırlar
     /// listenin satırlarıdır (kaydırırken tek satır okunabiliyor), menü kapanınca altyazı olarak gönderilmez.
     public func forget() {
