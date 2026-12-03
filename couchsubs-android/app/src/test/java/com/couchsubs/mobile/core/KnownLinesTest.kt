@@ -152,6 +152,8 @@ class KnownLinesTest {
             assertEquals(trace, list("shown"), shown)
             assertEquals(trace, list("poolOffers"), offers.toList())
             assertTrue(trace, clears >= expect.getInt("minClears"))
+            if (expect.has("maxClears")) assertTrue(trace, clears <= expect.getInt("maxClears"))
+            if (expect.has("logContains")) assertTrue(trace, log.any { it.contains(expect.getString("logContains")) })
             assertEquals(trace, expect.getBoolean("skippedLog"), log.any { it.contains("oyun metninde yok, atlandı") })
         }
     }

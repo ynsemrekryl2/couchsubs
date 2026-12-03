@@ -1,5 +1,5 @@
 {
-  "about": "Bilinen satırlar kapısı (KnownLines): GTA 6'da altyazı alanında okunan yazı oyun dökümünün diyalog satırlarında yoksa gösterilmez. set: tools/packs/knownfixture.py ile ROWS'tan üretilen küme (knownlines.py biçimi, gzip'siz). cases: KnownLines.check(read) → text (null: atılır), dropped (atılan satırlar, yoksa boş), how (exact/sentences/corrected/fuzzy). pipeline: PackOnly testindeki gibi okumalar; gate doğruysa hat küme kapısıyla kurulur; poolOffers: ortak havuza önerilen satırlar; skippedLog: günlükte 'oyun metninde yok, atlandı'. Mac/iPhone KnownLinesTests.swift, Windows KnownLinesTests.cs ve Android KnownLinesTest.kt bu dosyayı okur.",
+  "about": "Bilinen satırlar kapısı (KnownLines): GTA 6'da altyazı alanında okunan yazı oyun dökümünün diyalog satırlarında yoksa gösterilmez. set: tools/packs/knownfixture.py ile ROWS'tan üretilen küme (knownlines.py biçimi, gzip'siz). cases: KnownLines.check(read) → text (null: atılır), dropped (atılan satırlar, yoksa boş), how (exact/sentences/corrected/fuzzy). pipeline: PackOnly testindeki gibi okumalar; gate doğruysa hat küme kapısıyla kurulur; poolOffers: ortak havuza önerilen satırlar; skippedLog: günlükte 'oyun metninde yok, atlandı'; maxClears (varsa): en çok ekran temizleme; logContains (varsa): günlükte geçen yazı. Mac/iPhone KnownLinesTests.swift, Windows KnownLinesTests.cs ve Android KnownLinesTest.kt bu dosyayı okur.",
   "set": {
     "format": 1,
     "kind": "known",
@@ -322,6 +322,11 @@
       "read": "AND THAT'S HOW WE DO BUSINESS IN THIS TOWN",
       "text": null,
       "why": "büyük harfli noktalamasız"
+    },
+    {
+      "read": "INTWS VC8 Stay close. Backup is on the way.",
+      "text": "Stay close. Backup is on the way.",
+      "how": "sentences"
     }
   ],
   "pipeline": [
@@ -497,6 +502,62 @@
         ],
         "minClears": 1,
         "skippedLog": false
+      }
+    },
+    {
+      "name": "kapı açık: cümle cümle bulunan satırın yapışık çöpü motora gitmez",
+      "gate": true,
+      "pack": {},
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "INTWS VC8 Stay close. Backup is on the way.",
+          "times": 10
+        }
+      ],
+      "expect": {
+        "engineCalls": [
+          "Stay close. Backup is on the way."
+        ],
+        "shown": [
+          "Stay close. Backup is on the way."
+        ],
+        "poolOffers": [
+          "Stay close. Backup is on the way."
+        ],
+        "minClears": 0,
+        "skippedLog": false
+      }
+    },
+    {
+      "name": "kapı açık: ekrandaki satırın tanınmayan bozuk okunuşu ekrandaki çeviriyi silmez",
+      "gate": true,
+      "pack": {},
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "Stay close. Backup is on the way.",
+          "times": 4
+        },
+        {
+          "text": "Stay clse Bckup is on th wy KEMUKAW Stay close. Backup is on the way.",
+          "times": 4
+        }
+      ],
+      "expect": {
+        "engineCalls": [
+          "Stay close. Backup is on the way."
+        ],
+        "shown": [
+          "Stay close. Backup is on the way."
+        ],
+        "poolOffers": [
+          "Stay close. Backup is on the way."
+        ],
+        "minClears": 0,
+        "skippedLog": false,
+        "maxClears": 0,
+        "logContains": "ekrandaki çeviri kaldı"
       }
     },
     {
