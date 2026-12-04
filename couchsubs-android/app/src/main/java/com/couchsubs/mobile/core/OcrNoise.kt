@@ -195,6 +195,12 @@ object OcrNoise {
         // Konuşan adının önündeki tek büyük simge harfi ("J Lucia: All that,"; #1576 beta.121).
         if (token.length == 1 && token[0].isUpperCase() && token[0].lowercaseChar() in GLYPH_LETTERS &&
             index + 1 < tokens.size && isBareLabel(tokens[index + 1])) return false
+        // Renkli adın "It:" okunuşu ("It: Oh, fuck."; #1677 beta.122, GTA 6): ardından büyük harfle başlayan sözcük
+        // gelirse işarettir. Ad sanılınca TV'de cümlenin başında "It:" görünüyordu.
+        if (token == "It:" || token == "lt:") {
+            val first = tokens.getOrNull(index + 1)?.trimStart('"', '\'', '“', '‘')?.firstOrNull() ?: return null
+            return if (first.isLetter() && first.isUpperCase()) false else null
+        }
         if (token[0] != 'I' || !token.drop(1).all { it in ".,;:-–—" }) return null
         var next = index + 1
         while (next < tokens.size && (leadingMark(tokens[next]) != null || isLooseMark(tokens[next], true))) next++

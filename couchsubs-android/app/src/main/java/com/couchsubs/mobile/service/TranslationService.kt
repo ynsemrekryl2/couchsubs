@@ -400,7 +400,10 @@ class TranslationService : Service() {
             val tv = settings.installedTv
             val shown = if (tv == null || connected() || !active()) null else com.couchsubs.mobile.tv.TvOpenProblem.shown(problem, tv.brand,
                 hasKey = settings.secrets.get("tv.control.${tv.brand}.${tv.host}") != null)
-            if (LiveState.status.value.tvOpenProblem != shown) LiveState.update { it.copy(tvOpenProblem = shown) }
+            val before = LiveState.status.value.tvOpenProblem
+            if (before != shown) LiveState.update { it.copy(tvOpenProblem = shown, hostPcDrift = if (shown == null) null else it.hostPcDrift) }
+            // Samsung'da açma ilk kez olmayınca (ya da "Otomatik açmayı dene"den sonra) TV'deki Host PC IP'ye bakılır.
+            if (before == null && shown != null && tv?.brand == com.couchsubs.mobile.tv.TvBrand.SAMSUNG) checkHostPcDrift(tv.host, active)
         }
         // Samsung: önce geliştirici bağlantısı (sdb `was_execute`); sdb portu kapalıysa beklemeden uzaktan kumandaya geçilir.
         // "resumed" (uygulama çalışıyor ama bağlı değil) 8002'ye düşmez; bağlanmazsa sdb ile kapatılıp açılır (#1248).
@@ -436,6 +439,22 @@ class TranslationService : Service() {
                 lastResult = { LiveState.status.value.tvOpenProblem }, installLog = tvInstallLog::write, relocate = relocate,
                 active = { active() && settings.target.showsOnTv })
         } }, "CouchSubs TV launch").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * Samsung'da TV uygulaması açılmadı: TV'deki Host PC IP bu telefonun şimdiki adresi mi (bkz. SamsungHostPcDrift; Mac,
+     * iPhone ve Windows ile aynı). Farklıysa ana ekran genel neden yerine iki adresi ve sabit IP önerisini gösterir.
+     */
+    private fun checkHostPcDrift(host: String, active: () -> Boolean) {
+        Thread({
+            runCatching {
+                val drift = com.couchsubs.mobile.tv.SamsungHostPcDrift.detect(
+                    com.couchsubs.mobile.tv.samsung.SamsungTvInfo.fetch(host), com.couchsubs.mobile.ui.phoneAddress(this))
+                if (!active() || LiveState.status.value.tvOpenProblem == null) return@runCatching
+                drift?.let { com.couchsubs.mobile.translation.TranslationLog.write(it.logLine) }
+                LiveState.update { it.copy(hostPcDrift = drift) }
+            }
+        }, "CouchSubs Host PC IP").apply { isDaemon = true }.start()
     }
     private lateinit var settings: AppSettings
     @Volatile private var tvReconnectTimer: java.util.concurrent.ScheduledFuture<*>? = null
@@ -1154,6 +1173,9 @@ class TranslationService : Service() {
             // #1240). Eskiden menüde altyazı hiç okunmuyordu; menü sanılan anlarda konuşma satırları kayboluyordu.
             // Menüdeki kareler sessizlik özetinde sayılır (bkz. SubtitlePipeline.skipForMenu).
             if (menuSender?.poll() == true) pipeline?.skipForMenu()
+            // Telefon izleyicisi altyazı okumasından önce bakar: telefon açık değilken onun bu aralıktaki araması altyazı
+            // hattının da sonucudur, telefon kare iş parçacığında ikinci kez aranmaz ([GamePhoneTracker.unaided], CS-5KWE5M).
+            offerGamePhone(frame)
             // Okuma saniyede en çok 5 kez, telefon ısınınca daha seyrek (ReadPace; iPhone ile aynı).
             if (!reading.get() && com.couchsubs.mobile.core.ReadPace.waitMs(now, lastRead.takeIf { it > 0 }, thermal) == 0L) {
                 val area = region
@@ -1175,13 +1197,20 @@ class TranslationService : Service() {
                     subtitlePhoneAt = now
                     // Doğrulanmamış adayın yerinde de gevşek doğrulama denenir (#1251).
                     val near = subtitlePhone ?: subtitlePhoneCandidate
-                    val started = System.nanoTime()
-                    val looked = try {
-                        com.couchsubs.mobile.core.ScreenPhoneCard.search(com.couchsubs.mobile.ocr.LivePhoneImage(frame), near)
-                    } catch (error: Exception) {
-                        null
+                    // Telefon ve aday yokken izleyicinin bu aralıktaki near'sız araması kullanılır (aynı kare, aynı arama).
+                    val unaided = if (near == null) phoneTracker.unaided(com.couchsubs.mobile.core.monotonicClock(),
+                        com.couchsubs.mobile.core.GamePhoneTracker.INTERVAL_MS * memoryGuard.phoneFactor(now))
+                        ?.takeIf { it.width == frame.width && it.height == frame.height } else null
+                    val looked = if (unaided != null) {
+                        com.couchsubs.mobile.core.ScreenPhoneCard.search(unaided.search, unaided.width, unaided.height)
+                    } else {
+                        val started = System.nanoTime()
+                        try {
+                            com.couchsubs.mobile.core.ScreenPhoneCard.search(com.couchsubs.mobile.ocr.LivePhoneImage(frame), near)
+                        } catch (error: Exception) {
+                            null
+                        }.also { regionWatcher?.timing?.add(com.couchsubs.mobile.core.RegionWatcher.STAGE_TRACK, System.nanoTime() - started) }
                     }
-                    regionWatcher?.timing?.add(com.couchsubs.mobile.core.RegionWatcher.STAGE_TRACK, System.nanoTime() - started)
                     // Karanlıkta arama ıskalarsa son yerinde ekranın ışığına bakılır (izleyiciyle aynı eşikler ve süre, #1443).
                     val image = com.couchsubs.mobile.ocr.LivePhoneImage(frame)
                     val glowing = subtitlePhoneGlow.observe(looked?.phone?.pose, subtitlePhone?.pose, now) {
@@ -1226,7 +1255,6 @@ class TranslationService : Service() {
                     ocr.execute { read(pixels, area, capturedAt, phone, unconfirmed, cards) }
                 }
             }
-            offerGamePhone(frame)
             offerScreenText(frame)
             // Ek alanlar saniyede bir, kendi iş parçacığında okunur; altyazı okumasını beklemez, onu bekletmez.
             // Oyun telefonu açıkken telefonun yazıları telefon okuyucusundadır; kenar bildirimi sayılmaz (telefon çevirisi
@@ -1822,7 +1850,9 @@ class TranslationService : Service() {
                 AiTranslator(provider, key, model, free, cache = cache(AiTranslator.engineId(provider, model)),
                     // Kararlı oyun (GameSense.current), son eşleşen paket değil: tek satır adı başka oyuna geçirmez (#27).
                     playedGame = { PlayedGame.sense.current?.name }, instruction = { settings.aiInstruction },
-                    paidTier = provider == AiProvider.GEMINI && settings.geminiPaidTier)
+                    paidTier = provider == AiProvider.GEMINI && settings.geminiPaidTier,
+                    // Altyazı, ek alan ve ekran çevirmenleri kota beklemesini paylaşır (CS-5KWE5M).
+                    quotaHold = com.couchsubs.mobile.translation.QuotaHold.shared(provider, key))
             }
         }
     }

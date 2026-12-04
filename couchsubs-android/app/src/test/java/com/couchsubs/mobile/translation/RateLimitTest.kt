@@ -215,18 +215,19 @@ class RateLimitTest {
         }
     }
 
+    /** Günlük sınır uyarıyla gösterilir ve hizmet Pasifik gece yarısına kadar denenmez (CS-5KWE5M; eskiden bir dakika). */
     @Test
-    fun dailyLimitIsShownAndPausesAMinute() {
+    fun dailyLimitIsShownAndPausesUntilPacificMidnight() {
         val clock = Clock()
         val http = ScriptedHttp(perDay, ok)
         val translator = AiTranslator(AiProvider.GEMINI, "key", model, { "yerel: $it" }, http, clock = clock::read,
             budget = RequestBudget(15, clock::read))
         assertEquals("yerel: Run!", translator.translate("Run!"))
         assertEquals(OnlineKeyState.QUOTA_EXCEEDED, translator.lastError)
-        clock.now += SentenceTranslator.RATE_LIMIT_PAUSE_MS
+        clock.now += SentenceTranslator.RETRY_AFTER_MS
         translator.translate("Go!")
         assertEquals(1, http.count)
-        clock.now += SentenceTranslator.RETRY_AFTER_MS
+        clock.now = QuotaHold.nextPacificMidnight(clock.now) + QuotaHold.RESET_MARGIN_MS
         translator.translate("Run!")
         assertEquals(2, http.count)
     }
@@ -350,7 +351,10 @@ class RateLimitTest {
             val translator = AiTranslator(AiProvider.GEMINI, key, model, { "yerel: $it" }, ScriptedHttp(perDay), budget = RequestBudget(1000))
             assertEquals("yerel: Run!", translator.translate("Run!"))
             assertEquals(OnlineKeyState.QUOTA_EXCEEDED, translator.lastError)
-            assertEquals(listOf("çeviri: gemini hizmet yanıtı: HTTP 429 quota=GenerateRequestsPerDayPerProjectPerModel-FreeTier"), lines)
+            assertEquals("çeviri: gemini hizmet yanıtı: HTTP 429 quota=GenerateRequestsPerDayPerProjectPerModel-FreeTier", lines.first())
+            // Günlük kota: Pasifik gece yarısına kadar yedek motor (CS-5KWE5M).
+            assertEquals(2, lines.size)
+            assertTrue(lines[1], lines[1].startsWith("çeviri: gemini günlük kota doldu, yedek motor kullanılıyor (yeniden deneme "))
             assertFalse(lines.any { key in it })
         } finally {
             SentenceTranslator.responseLog = null

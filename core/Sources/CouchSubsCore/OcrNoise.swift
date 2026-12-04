@@ -194,6 +194,14 @@ public enum OcrNoise {
         // Konuşan adının önündeki tek büyük simge harfi ("J Lucia: All that,"; #1576 beta.121).
         if token.count == 1, let c = token.first, c.isUppercase, let lower = c.lowercased().first, glyphLetters.contains(lower),
            index + 1 < tokens.count, isBareLabel(tokens[index + 1]) { return false }
+        // Renkli adın "It:" okunuşu ("It: Oh, fuck."; #1677 beta.122, GTA 6): ardından büyük harfle başlayan sözcük
+        // gelirse işarettir. Ad sanılınca TV'de cümlenin başında "It:" görünüyordu.
+        if token == "It:" || token == "lt:" {
+            guard index + 1 < tokens.count,
+                  let first = tokens[index + 1].drop(while: { "\"'“‘".contains($0) }).first,
+                  first.isLetter, first.isUppercase else { return nil }
+            return false
+        }
         guard token.first == "I", token.dropFirst().allSatisfy({ ".,;:-–—".contains($0) }) else { return nil }
         var next = index + 1
         while next < tokens.count, leadingMark(tokens[next]) != nil || isLooseMark(tokens[next], afterMark: true) { next += 1 }

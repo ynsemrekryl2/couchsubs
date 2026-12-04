@@ -64,6 +64,49 @@ public enum TVOpenText {
 
     /// Kurulum sihirbazının son adımı (TV seçildiyse).
     public static let wizardNote = "Every time you start translating, CouchSubs tries to open the TV app by itself. If it doesn't open, open CouchSubs on the TV."
+
+    /// Samsung: TV uygulaması kendiliğinden açılmadı ve TV'deki Host PC IP bu cihazın şimdiki adresi değil (bkz.
+    /// `SamsungHostPcDrift`). %1$@ bu cihazın adresi, %2$@ TV'deki Host PC IP.
+    public static let hostPcChangedReason = "Couldn't open it automatically: this device's address is now %1$@, but the TV's Host PC IP is still %2$@, so the TV refuses it. Set Host PC IP on the TV to %1$@ and restart the TV, or give this device a fixed IP in the modem so the address doesn't change. Until then, open CouchSubs on the TV with the remote."
+
+    /// Host PC IP her seferinde değiştirilmek zorunda kalınmasın diye (Samsung kurulum hatalarında): adres modemin DHCP'sinden
+    /// geliyor; telefonun rastgele (özel) Wi-Fi adresi de modemin her seferinde başka IP vermesine yol açıyor.
+    public static let fixedAddressHint = "If this device's address keeps changing, give it a fixed IP in the modem (DHCP reservation); on a phone, also turn off the private (random) Wi-Fi address for this network. Then Host PC IP doesn't need changing again."
+}
+
+/// Samsung'da TV uygulaması kendiliğinden açılmadığında TV'deki Host PC IP ile bu cihazın TV'ye giden adresi farklı mı.
+///
+/// Tizen 9.0'da (2025 TV'ler) uygulamayı açmanın çalışan yolu geliştirici bağlantısı (sdb `was_execute`): uzaktan kumanda
+/// bağlantısındaki (8002) açma komutunu TV sessizce yok sayıyor (#412). sdb'yi TV yalnız geliştirici modundaki Host PC
+/// IP'den kabul ediyor (#343). Telefonun ya da bilgisayarın adresi modemde değişince (DHCP, telefonun rastgele Wi-Fi adresi)
+/// her açılışta sdb reddediliyor, ana ekranda yalnız "TV açma komutunu aldı ama açmadı" görünüyordu; kullanıcılar her
+/// seferinde TV'de Host PC IP'yi elle değiştiriyordu (X, Samsung QN70F ve beta.122; 3 kişi). Artık ana ekran nedeni iki
+/// adresle söyler ve kalıcı çözümü (modemde sabit IP) önerir. Windows ve Android telefondaki SamsungHostPcDrift ile aynı.
+public struct SamsungHostPcDrift: Equatable, Sendable {
+    /// Bu cihazın TV'ye giden yoldaki şimdiki adresi.
+    public let device: String
+    /// TV'nin geliştirici modundaki Host PC IP.
+    public let hostPcIp: String
+
+    public init(device: String, hostPcIp: String) {
+        self.device = device
+        self.hostPcIp = hostPcIp
+    }
+
+    /// TV'nin 8001 yanıtına göre: geliştirici modu kapalı değilse ve Host PC IP bu cihazınkinden farklıysa sonuç döner.
+    /// Adreslerden biri bilinmiyorsa nil (yanlış uyarı yerine eski satır kalır).
+    public static func detect(info: SamsungDeveloperInfo?, device: String?) -> SamsungHostPcDrift? {
+        guard let info, info.developerMode != false,
+              SamsungDeveloperInfo.hostPcIpMismatch(developerIp: info.developerIp, computer: device),
+              let ip = info.developerIp?.trimmingCharacters(in: .whitespaces),
+              let mine = device?.trimmingCharacters(in: .whitespaces) else { return nil }
+        return SamsungHostPcDrift(device: mine, hostPcIp: ip)
+    }
+
+    /// subtitles.log satırı.
+    public var logLine: String {
+        "Samsung: TV uygulaması kendiliğinden açılmadı; TV'deki Host PC IP \(hostPcIp), bu cihazın TV'ye giden adresi \(device) (sdb reddediliyor, adres değişmiş)"
+    }
 }
 
 /// Android TV bekçisinin "şimdi açmayı dene" kararı (Mac ve iPhone; Windows'taki AndroidTvOpenRule ve Android telefondaki

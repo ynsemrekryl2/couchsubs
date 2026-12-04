@@ -69,6 +69,11 @@ class TranslationCache(private val file: File? = null, limit: Int = DEFAULT_LIMI
     fun get(key: String): String? = synchronized(this) {
         loadIfNeeded()
         val entry = entries[key] ?: return null
+        // beta.122'nin zamiri ad sanıp çevirmeden bıraktığı kayıt yeniden çevrilir (#1677).
+        if (SpeakerNameGuard.leaksKeptWord(key, entry.first)) {
+            entries.remove(key)
+            return null
+        }
         entries[key] = entry.first to ++tick
         entry.first
     }

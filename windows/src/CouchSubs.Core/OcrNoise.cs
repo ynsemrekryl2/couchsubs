@@ -212,6 +212,11 @@ public static partial class OcrNoise
         // Konuşan adının önündeki tek büyük simge harfi ("J Lucia: All that,"; #1576 beta.121).
         if (token.Length == 1 && char.IsUpper(token[0]) && GlyphLetters.Contains(char.ToLowerInvariant(token[0]))
             && index + 1 < tokens.Length && IsBareLabel(tokens[index + 1])) return false;
+        // Renkli adın "It:" okunuşu ("It: Oh, fuck."; #1677 beta.122, GTA 6): ardından büyük harfle başlayan sözcük
+        // gelirse işarettir. Ad sanılınca TV'de cümlenin başında "It:" görünüyordu.
+        if (token is "It:" or "lt:")
+            return index + 1 < tokens.Length && tokens[index + 1].TrimStart('"', '\'', '“', '‘').FirstOrDefault() is var first
+                   && char.IsLetter(first) && char.IsUpper(first) ? false : null;
         if (token[0] != 'I' || !token.Skip(1).All(c => ".,;:-–—".Contains(c))) return null;
         var next = index + 1;
         while (next < tokens.Length && (LeadingMark(tokens[next]) is not null || IsLooseMark(tokens[next], true))) next++;

@@ -9,7 +9,7 @@ namespace CouchSubs.Core;
 /// "Fiyat, yere yat!" olmasın). Mac/iPhone: SpeakerNames (SubtitleSegmenter.swift), Android: SpeakerNameGuard.kt;
 /// kurallar ve hariç tutulan sözcükler aynı. Ad, cümlede büyük harfle başlayıp tam sözcük olarak geçince korunur.
 /// </summary>
-public sealed class SpeakerNameGuard
+public sealed partial class SpeakerNameGuard
 {
     private readonly ConcurrentDictionary<string, byte> _kept = new(StringComparer.Ordinal);
 
@@ -25,6 +25,12 @@ public sealed class SpeakerNameGuard
         "squad", "leader", "hq", "command", "control", "player", "you", "the", "a", "an", "of", "and", "friendly",
         "hostile", "female", "male", "tv", "news", "reporter", "crowd", "villager", "worker", "scientist", "nurse",
         "cop", "police",
+        // Bozuk okunan renkli ad ("It: Oh, fuck."; #1677 beta.122) zamir ya da sık sözcük olur: ad değildir, korunsaydı
+        // cümle içindeki her "It" DeepL'e çevrilmeden gidiyordu ("It's fine." → "It iyi.").
+        "it", "it's", "its", "he", "she", "we", "they", "him", "her", "his", "us", "them", "me", "my", "our", "your",
+        "this", "that", "these", "those", "there", "here", "what", "who", "why", "how", "when", "where", "yes", "yeah",
+        "no", "not", "oh", "hey", "ok", "okay", "so", "go", "do", "is", "are", "was", "be", "in", "on", "at", "to",
+        "up", "or", "if", "but", "now", "then", "well", "just", "with", "for", "from", "get", "got", "let's",
     };
 
     /// <summary>Çeviriden korunacak adlar, cümlede beklenen yazılışla ("PRICE" etiketi → "Price").</summary>
@@ -73,4 +79,39 @@ public sealed class SpeakerNameGuard
             return false;
         }).Order(StringComparer.Ordinal).ToList();
     }
+
+    /// <summary>
+    /// beta.122'de bozuk okunan etiketten ("It:") öğrenilip çeviride korunan zamirler; önbellekte o çeviriler kaldı
+    /// (<see cref="LeaksKeptWord"/>). "Her" yok: Türkçede "her" sözcüktür.
+    /// </summary>
+    private static readonly string[] Leakable =
+        ["It", "Its", "He", "She", "We", "They", "Him", "His", "Us", "Them", "Me", "My", "Our", "Your", "This", "That", "What", "Who"];
+
+    /// <summary>
+    /// Önbellekteki çeviri, beta.122'nin ad sanıp çevirmeden bıraktığı zamiri taşıyor mu: kaynakta ve çeviride aynı
+    /// yazılışla tam sözcük olarak geçiyor ("It's fine, flesh wound." → "It iyi, sıyrık."; #1677). Önbellek bu kaydı
+    /// yok sayar, satır yeniden çevrilir. Satır başındaki konuşan etiketi ("It: …") sayılmaz; kaynağın öteki sözcüklerinin
+    /// yarısı ya da fazlası da çeviride duruyorsa satır çevrilmemiştir (aslıyla kalan ya da yarım çeviri), zamir sızıntısı
+    /// değildir. Önbellek anahtarı sözlük izini taşıyabilir; cümle son ayraçtan sonrasıdır. Mac/iPhone
+    /// (SpeakerNames.leaksKeptWord) ve Android (SpeakerNameGuard.leaksKeptWord) aynı kuralı uygular.
+    /// </summary>
+    public static bool LeaksKeptWord(string key, string translation)
+    {
+        var source = key[(key.LastIndexOf('\u001F') + 1)..];
+        static string Unlabeled(string text) => LeadingLabel().Replace(text, "", 1);
+        var body = Unlabeled(source);
+        var output = Unlabeled(translation);
+        if (!Leakable.Any(word => Occurring([word], body, exact: true).Count > 0 && Occurring([word], output, exact: true).Count > 0))
+            return false;
+        var others = Words().Matches(body).Select(m => m.Value).Where(w => w.Length >= 3)
+            .Where(w => !Leakable.Contains(w, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var kept = others.Count(w => Occurring([w], output, exact: false).Count > 0);
+        return kept * 2 < others.Count || others.Count == 0 && body.Trim() != output.Trim();
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*\p{L}+[:：]")]
+    private static partial System.Text.RegularExpressions.Regex LeadingLabel();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\p{L}+")]
+    private static partial System.Text.RegularExpressions.Regex Words();
 }

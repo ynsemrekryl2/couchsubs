@@ -122,6 +122,22 @@ final class SamsungTVTests: XCTestCase {
         XCTAssertFalse(SamsungDeveloperInfo.hostPcIpMismatch(developerIp: "192.168.1.50", computer: nil))
     }
 
+    /// Telefonun/bilgisayarın adresi modemde değişince sdb reddedilir; ana ekran iki adresi söyler (X, 3 kişi).
+    func testHostPcDriftNeedsDeveloperModeAndTwoDifferentAddresses() {
+        let on = SamsungDeveloperInfo(developerMode: true, developerIp: " 192.168.1.50 ")
+        XCTAssertEqual(SamsungHostPcDrift.detect(info: on, device: "192.168.1.34"),
+                       SamsungHostPcDrift(device: "192.168.1.34", hostPcIp: "192.168.1.50"))
+        // TV geliştirici modunu bildirmiyorsa da Host PC IP'ye bakılır.
+        XCTAssertNotNil(SamsungHostPcDrift.detect(info: SamsungDeveloperInfo(developerMode: nil, developerIp: "192.168.1.50"), device: "192.168.1.34"))
+        XCTAssertNil(SamsungHostPcDrift.detect(info: on, device: "192.168.1.50"))
+        XCTAssertNil(SamsungHostPcDrift.detect(info: on, device: nil))
+        XCTAssertNil(SamsungHostPcDrift.detect(info: nil, device: "192.168.1.34"))
+        XCTAssertNil(SamsungHostPcDrift.detect(info: SamsungDeveloperInfo(developerMode: false, developerIp: "192.168.1.50"), device: "192.168.1.34"))
+        XCTAssertNil(SamsungHostPcDrift.detect(info: SamsungDeveloperInfo(developerMode: true, developerIp: nil), device: "192.168.1.34"))
+        let text = TVOpenText.hostPcChangedReason
+        XCTAssertTrue(text.contains("%1$@") && text.contains("%2$@") && text.contains("Host PC IP"))
+    }
+
     /// #524: TV "geliştirici modu açık, Host PC IP bu telefon" diyor ama 26101 reddediliyor: TV tam yeniden başlamamış.
     func testRefusalCauseComesFromTheTVsOwnDeveloperState() {
         XCTAssertEqual(SamsungDeveloperInfo.refusal(developerMode: true, developerIp: "192.168.1.6", device: "192.168.1.6"), .notRestarted)

@@ -1,6 +1,7 @@
 {
   "about": "Konuşmanın başında kesmeyle okunan \"'II\" (\"I'll\"ın baştaki I'sı kaçmış; #1443 beta.113: \"Stranger: 'II bet you did.\") I'll yazılır. Satır başındaki konuşma işaretinin okunuşu ve aynı repliğin iki okunuşunun birbirinin yerine geçmesi (GitHub #1443; #1576 beta.120 GTA 6: renkli konuşan adı \"I\", \"I.\", \"I:\", \"I -\", \"I, Ili.\", \"I h:\", \"f.\" okunuyor, satır TV'ye başında bu işaretle gidiyordu; beta.121: \"Y\", \"(Y.\", \"yr\", \"h' y\" okunuşu da; GTA 6, Windows beta.112 günlüğünden sentetik örnekler). Mac/iPhone SpeakerMarkTests.swift, Windows SpeakerMarkTests.cs ve Android SpeakerMarkTest.kt bu dosyayı okur. clean: OcrNoise.clean (tek parça okunan satır); joined: OcrNoise.withoutLeadingMark (ayrı okunan işaret parçasının satır birleşince yapıştığı hali); pool: LinePool.accepts; stabilizer: okumalar 100 ms arayla verilir, boş olmayan tepkiler (tür: metin) sırayla. #1443 beta.113 (GTA 6, Windows): işarete yapışan tire, alt çizgi, tırnak ve madde imi (\".1-\", \"1_•\", \"lil.--\", \"Ill..\\\"\", \"•I\") de işarettir. speaker: SpeakerPrefix.parse (renkli adın iki noktası \"):\" okunuyor; \"Karin):\" adı \"Karin\"). prefixedReread: SubtitlePipeline.isPrefixedReread (az önce çevrilen cümlenin başına çöp ya da bozuk okunmuş konuşan adı eklenmiş hali yeni satır değildir, yeniden çevrilmez).",
   "clean": [
+    { "in": "It: Oh, fuck.", "out": "Oh, fuck." },
     { "in": "II Let's go.", "out": "Let's go." },
     { "in": "II Next thing, all our money's gonna be blown on meditation", "out": "Next thing, all our money's gonna be blown on meditation" },
     { "in": "ill .1 Nah, it's for those crazy fucking guanacos.", "out": "Nah, it's for those crazy fucking guanacos." },
@@ -96,6 +97,9 @@
     { "in": "'III get you some money for the ride.", "out": "I'll get you some money for the ride." }
   ],
   "joined": [
+    { "in": "It: Oh, fuck.", "out": "Oh, fuck." },
+    { "in": "It: I don't know.", "out": "I don't know." },
+    { "in": "It: what now?", "out": "It: what now?" },
     { "in": "II Let's go.", "out": "Let's go." },
     { "in": "| Let's go.", "out": "Let's go." },
     { "in": "l Let's go.", "out": "Let's go." },

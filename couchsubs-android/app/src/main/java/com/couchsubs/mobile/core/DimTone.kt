@@ -16,6 +16,12 @@ import kotlin.math.min
  * (siyah da beyaz da yok) görüntü soluk sayılır ve bulucunun gördüğü parlaklık o örneklerde görülen en koyu → [black],
  * en açık → [white] olacak şekilde açılır. Bir örnekte gerçek siyah ya da beyaz görülünce hemen bırakılır. Normal (SDR)
  * yayında siyah gölgeler ve beyaz arayüz yazısı birkaç saniye içinde mutlaka görüldüğü için kural devreye girmez.
+ *
+ * Bırakma eşiği gecikmeli (#1385, CS-YX3SRZ, beta.122, aynı model telefon): bu yayında siyah 22–27'de, beyaz 120–155'te
+ * kalıyordu; karanlık sahnede en koyu yüzde bir 27'ye inince (görüntü hâlâ soluk, beyaz hiç görülmemişken) kural 97 kez
+ * bırakılıyor, her seferinde bulucu yeniden "0 alan" bulup en az 3 sn yeni [RUN] örnek bekliyordu (haritada kart
+ * açıklaması, görev adları ve tuş ipuçları çevrilmiyor, ara ara bulunuyordu). Artık soluk durumda yalnız gerçek beyaz
+ * ([high]) ya da gerçek siyah ([deep]) görülünce bırakılır; [low] yalnız soluk sayılmaya başlamanın eşiğidir.
  * Mac/iPhone (DimTone.swift) ve Windows (DimTone.cs) aynı kural; eşikler her platformun parlaklık ölçeğinde (Android
  * sınırlı aralık 16–235, Mac/iPhone ve Windows tam aralık 0–255).
  */
@@ -25,6 +31,7 @@ class DimTone(
     private val high: Int = 180,
     private val low: Int = 28,
     private val minWhite: Int = 120,
+    private val deep: Int = 20,
 ) {
     companion object {
         /** Soluk sayılmak için art arda bu kadar örnek (bulucu en çok 10 Hz örnekler: en az 3 sn). */
@@ -36,7 +43,7 @@ class DimTone(
         fun limited() = DimTone()
 
         /** Tam aralıklı parlaklık (RGB'den; Mac/iPhone ve Windows'un ölçeği, testler için). */
-        fun full() = DimTone(black = 0, white = 255, high = 191, low = 14, minWhite = 121)
+        fun full() = DimTone(black = 0, white = 255, high = 191, low = 14, minWhite = 121, deep = 5)
     }
 
     private var run = 0
@@ -59,7 +66,8 @@ class DimTone(
         val darkest = percentile(histogram, total, 0.01)
         val brightest = percentile(histogram, total, 0.995)
         val was = table != null
-        if (brightest < high && darkest >= low) {
+        // Soluk durumda bırakmak için gerçek siyah gerekir ([deep]); başlamak için siyahın hiç olmaması ([low]).
+        if (brightest < high && darkest >= (if (was) deep else low)) {
             run++
             lo = min(lo, darkest)
             hi = max(hi, brightest)

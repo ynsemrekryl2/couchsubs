@@ -23,9 +23,10 @@ public final class AITranslator: TextTranslator, OnlineTranslating {
     /// `instruction`: Ayarlardaki "Ek talimat"; sistem talimatının sonuna eklenir, boşsa hiçbir şey değişmez.
     public init(provider: AIProvider, key: String, model: String?, server: LocalAIServer? = nil, fallback: TextTranslator,
                 session: URLSession? = nil, cache: TranslationCache = TranslationCache(), budget: RequestBudget? = nil,
-                game: (@Sendable () -> String?)? = nil, instruction: String? = nil, paidTier: Bool = false) {
+                game: (@Sendable () -> String?)? = nil, instruction: String? = nil, paidTier: Bool = false,
+                quotaHold: QuotaHold? = nil) {
         core = AITranslationCore(provider: provider, key: key, model: model, server: server, session: session, cache: cache,
-                                 budget: budget, game: game, instruction: instruction, paidTier: paidTier)
+                                 budget: budget, game: game, instruction: instruction, paidTier: paidTier, quotaHold: quotaHold)
         self.fallback = fallback
     }
 

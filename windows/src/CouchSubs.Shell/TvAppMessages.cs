@@ -78,7 +78,9 @@ public static class TvAppMessages
         if (error == DevModeError.ForeignApp) return text[ForeignAppMessage];
         var samsung = brand == TvBrand.Samsung;
         if (error == DevModeError.HostPcMismatch)
-            return text.Format(HostPcMismatchMessage, state.HostPcIp ?? "?", state.ComputerAddress ?? computerAddress ?? "?");
+            // Adres modemde her seferinde değişiyorsa (X, 3 kişi) kalıcı çözüm: sabit IP (Mac kartıyla aynı).
+            return text.Format(HostPcMismatchMessage, state.HostPcIp ?? "?", state.ComputerAddress ?? computerAddress ?? "?")
+                + "\n\n" + text[TvOpenText.FixedAddressHint];
         var result = text[Key(error, brand)];
         // LG "ipk verified failed" (-5): saat yerindeyse de ne yapılacağı söylenir (Mac, iPhone, Android aynı).
         if (brand == TvBrand.Lg && error == DevModeError.InstallFailed && state.Reason is { } verify && DevModeInstaller.IsPackageVerifyFailure(verify))

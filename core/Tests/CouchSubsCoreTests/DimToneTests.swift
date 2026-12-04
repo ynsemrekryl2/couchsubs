@@ -98,6 +98,32 @@ final class DimToneTests: XCTestCase {
         XCTAssertNotNil(tone.table)
     }
 
+    /// CS-YX3SRZ (#1385, beta.122): siyahı 22–27, beyazı ≤155 olan yayında karanlık sahne en koyuyu 27'ye indirince kural
+    /// 97 kez bırakılıyordu (beyaz hiç görülmemişken). Soluk durumda yalnız gerçek siyah ya da beyaz bırakır.
+    func testDarkSceneOfADimStreamKeepsItOpenUntilRealBlackOrWhite() throws {
+        var tone = DimTone.limited()
+        let dim = histogram([(30, 300), (60, 600), (142, 100)])
+        for _ in 0..<DimTone.run { _ = tone.observe(dim, total: 1000) }
+        XCTAssertNotNil(tone.table)
+        XCTAssertNil(tone.observe(histogram([(27, 500), (50, 400), (120, 100)]), total: 1000))
+        XCTAssertNotNil(tone.table)
+        XCTAssertNil(tone.observe(histogram([(22, 900), (23, 100)]), total: 1000))
+        XCTAssertNotNil(tone.table)
+        XCTAssertTrue(tone.observe(histogram([(17, 300), (60, 600), (142, 100)]), total: 1000)?.contains("artık soluk değil") == true)
+        XCTAssertNil(tone.table)
+        for _ in 0..<(DimTone.run + 5) { _ = tone.observe(histogram([(27, 300), (60, 600), (142, 100)]), total: 1000) }
+        XCTAssertNil(tone.table)
+        for _ in 0..<DimTone.run { _ = tone.observe(dim, total: 1000) }
+        XCTAssertTrue(tone.observe(histogram([(27, 300), (60, 600), (200, 100)]), total: 1000)?.contains("artık soluk değil") == true)
+        // Tam aralıkta (Mac/iPhone RGB) gerçek siyah eşiği 5.
+        var full = DimTone.full()
+        for _ in 0..<DimTone.run { _ = full.observe(histogram([(16, 300), (60, 600), (140, 100)]), total: 1000) }
+        XCTAssertNotNil(full.table)
+        XCTAssertNil(full.observe(histogram([(8, 300), (60, 600), (140, 100)]), total: 1000))
+        XCTAssertNotNil(full.observe(histogram([(2, 300), (60, 600), (140, 100)]), total: 1000))
+        XCTAssertNil(full.table)
+    }
+
     func testDarkSceneIsNotStretchedBeyondTheMinimumWhite() throws {
         var tone = DimTone.limited()
         for _ in 0..<DimTone.run { _ = tone.observe(histogram([(40, 500), (60, 400), (80, 100)]), total: 1000) }

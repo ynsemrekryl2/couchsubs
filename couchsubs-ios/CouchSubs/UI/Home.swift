@@ -449,7 +449,10 @@ struct RunningScreen: View {
                 Tile {
                     Text(LocalizedStringKey(TVOpenText.openOnTV(tv.brand))).font(Mobile.TypeScale.body)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let reason = TVOpenText.reason(model.tvOpenProblem) {
+                    // Samsung'da Host PC IP bu telefonun şimdiki adresi değilse genel neden yerine iki adres ve sabit IP önerisi.
+                    if model.tvOpenProblem != nil, let drift = model.hostPcDrift {
+                        MobileNote(text: String(format: String(localized: String.LocalizationValue(TVOpenText.hostPcChangedReason)), drift.device, drift.hostPcIp))
+                    } else if let reason = TVOpenText.reason(model.tvOpenProblem) {
                         MobileNote(text: String(localized: String.LocalizationValue(reason)))
                     }
                     Button { model.retryTVOpen() } label: { Label(LocalizedStringKey(TVOpenText.tryButton), systemImage: "arrow.clockwise") }

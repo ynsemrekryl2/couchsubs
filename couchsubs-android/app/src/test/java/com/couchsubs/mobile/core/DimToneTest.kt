@@ -100,6 +100,45 @@ class DimToneTest {
     }
 
     @Test
+    fun darkSceneOfADimStreamKeepsItOpenUntilRealBlackOrWhite() {
+        // CS-YX3SRZ (#1385, beta.122): siyahı 22–27, beyazı ≤155 olan yayında karanlık sahne en koyuyu 27'ye indirince kural
+        // 97 kez bırakılıyordu (beyaz hiç görülmemişken). Soluk durumda yalnız gerçek siyah (<20) ya da beyaz (≥180) bırakır.
+        val tone = DimTone.limited()
+        val dim = histogram(30 to 300, 60 to 600, 142 to 100)
+        repeat(DimTone.RUN) { tone.observe(dim, 1000) }
+        assertNotNull(tone.table)
+        assertNull(tone.observe(histogram(27 to 500, 50 to 400, 120 to 100), 1000))
+        assertNotNull(tone.table)
+        assertNull(tone.observe(histogram(22 to 900, 23 to 100), 1000))
+        assertNotNull(tone.table)
+        assertTrue(tone.observe(histogram(17 to 300, 60 to 600, 142 to 100), 1000)!!.contains("artık soluk değil"))
+        assertNull(tone.table)
+        // Başlamak için yine siyahın hiç olmaması gerekir: en koyu 27 olan örnekler soluk sayılmaz.
+        repeat(DimTone.RUN + 5) { tone.observe(histogram(27 to 300, 60 to 600, 142 to 100), 1000) }
+        assertNull(tone.table)
+        repeat(DimTone.RUN) { tone.observe(dim, 1000) }
+        assertTrue(tone.observe(histogram(27 to 300, 60 to 600, 200 to 100), 1000)!!.contains("artık soluk değil"))
+    }
+
+    @Test
+    fun squeezedGta6MapKeepsItsAreasWhenTheSceneDarkensSlightly() {
+        // Gerçek kare: soluk sayıldıktan sonra yayın biraz koyulaşınca (siyah 32 → 24) bulucu alanları bırakmıyor.
+        val source = load(File(directory, "gta6-harita-kart.jpg"))
+        fun squeeze(black: Int) = Luma(IntArray(source.values.size) { black + (source.values[it] - 16) * (142 - black) / 219 },
+            source.width, source.height)
+        val detector = ScreenTextDetector { 0L }
+        var areas = emptyList<ExtraArea>()
+        val bright = squeeze(32)
+        for (i in 0 until DimTone.RUN + 15) areas = detector.step(bright, i * 100L)
+        assertTrue(detector.dim)
+        assertTrue(areas.isNotEmpty())
+        val darker = squeeze(24)
+        for (i in DimTone.RUN + 15 until DimTone.RUN + 30) areas = detector.step(darker, i * 100L)
+        assertTrue(detector.dim)
+        assertTrue("${areas.size} alan", areas.isNotEmpty())
+    }
+
+    @Test
     fun darkSceneIsNotStretchedBeyondTheMinimumWhite() {
         // Soluk yayında karanlık sahne: açık uç [DimTone] minWhite'tan (120) küçük sayılmaz, gürültü aşırı büyümez.
         val tone = DimTone.limited()

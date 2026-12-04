@@ -1288,6 +1288,118 @@ public class AiTranslatorTests
         Assert.Equal([OnlineKeyState.QuotaExceeded], reported);
     }
 
+    /// <summary>CS-5KWE5M'deki Gemini yanıtı: kota türünü söylemiyor.</summary>
+    private const string UnknownQuota = """{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota).","status":"RESOURCE_EXHAUSTED"}}""";
+
+    /// <summary>Kota türü hata gövdesinden okunur (Android QuotaHoldTest, Mac/iPhone QuotaHoldTests ile aynı).</summary>
+    [Fact]
+    public void QuotaKindIsReadFromErrorBody()
+    {
+        Assert.True(AiRequest.IsDailyQuota(HttpStatusCode.TooManyRequests, RateLimitBody("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "250", "17s")));
+        Assert.True(AiRequest.IsDailyQuota(HttpStatusCode.TooManyRequests, """{"error":{"details":[{"violations":[{"quotaId":"requests_per_day"}]}]}}"""));
+        Assert.False(AiRequest.IsDailyQuota(HttpStatusCode.TooManyRequests, UnknownQuota));
+        Assert.False(AiRequest.IsDailyQuota(HttpStatusCode.TooManyRequests, RateLimitBody(PerMinute)));
+        Assert.False(AiRequest.IsDailyQuota(HttpStatusCode.ServiceUnavailable, RateLimitBody("GenerateRequestsPerDayPerProjectPerModel-FreeTier")));
+    }
+
+    /// <summary>Google günlük kotayı Pasifik gece yarısı sıfırlar: Türkiye'de kışın 11:00, yazın 10:00.</summary>
+    [Fact]
+    public void DailyHoldLastsUntilPacificMidnight()
+    {
+        static DateTimeOffset At(string text) => DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(At("2026-12-04T08:00:00Z"), QuotaHold.NextPacificMidnight(At("2026-12-03T22:43:00Z")));
+        Assert.Equal(At("2026-12-05T08:00:00Z"), QuotaHold.NextPacificMidnight(At("2026-12-04T08:00:00Z")));
+        Assert.Equal(At("2026-07-02T07:00:00Z"), QuotaHold.NextPacificMidnight(At("2026-07-01T20:00:00Z")));
+        Assert.Equal(At("2026-03-09T07:00:00Z"), QuotaHold.NextPacificMidnight(At("2026-03-08T12:00:00Z")));
+        Assert.Equal(At("2026-11-02T08:00:00Z"), QuotaHold.NextPacificMidnight(At("2026-11-01T12:00:00Z")));
+        var hold = new QuotaHold();
+        var until = hold.NoteQuota(true, At("2026-12-03T22:43:00Z"));
+        Assert.Equal(At("2026-12-04T08:02:00Z"), until);
+        Assert.Equal("çeviri: gemini günlük kota doldu, yedek motor kullanılıyor (yeniden deneme 08:02)",
+                     QuotaHold.LogLine("gemini", true, hold.Streak, until, TimeZoneInfo.Utc));
+    }
+
+    [Fact]
+    public void UnknownQuotaPauseGrowsAndResetsOnSuccess()
+    {
+        Assert.Equal([1, 2, 4, 8, 15, 15, 15, 15, 15, 15], Enumerable.Range(1, 10).Select(n => (int)QuotaHold.PauseFor(n).TotalMinutes));
+        var hold = new QuotaHold();
+        var start = DateTimeOffset.UnixEpoch;
+        Assert.Equal(start.AddMinutes(1), hold.NoteQuota(false, start));
+        Assert.Equal(start.AddMinutes(2), hold.NoteQuota(false, start));
+        Assert.Equal("çeviri: gemini kota doldu (2. kez üst üste), yedek motor kullanılıyor (yeniden deneme 00:02)",
+                     QuotaHold.LogLine("gemini", false, hold.Streak, start.AddMinutes(2), TimeZoneInfo.Utc));
+        hold.NoteSuccess();
+        Assert.Equal(0, hold.Streak);
+        Assert.Equal(start.AddMinutes(1), hold.NoteQuota(false, start));
+    }
+
+    /// <summary>CS-5KWE5M: günlük kota dolunca Gemini her dakika yeniden denenmez; satırlar beklemeden yedek motorla çevrilir.</summary>
+    [Fact]
+    public async Task DailyQuotaIsNotRetriedEveryMinute()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"altyazi-{Guid.NewGuid():N}.log");
+        SubtitleLog.Enable(path);
+        try
+        {
+            var daily = true;
+            var fake = new FakeAi((request, body) => daily
+                ? Json(RateLimitBody("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "250", "17s"), HttpStatusCode.TooManyRequests)
+                : Echo(request, body));
+            var time = DateTimeOffset.Parse("2026-12-03T22:43:00Z", System.Globalization.CultureInfo.InvariantCulture);
+            var local = new FakeLocal();
+            var translator = new AiTranslator(AiProvider.Gemini, Secret, null, local, new HttpClient(fake), budget: new RequestBudget(1000))
+            { Now = () => time };
+            Assert.Equal("yerel: Run!", await translator.TranslateAsync("Run!"));
+            Assert.Equal(OnlineKeyState.QuotaExceeded, translator.LastError);
+            for (var i = 0; i < 150; i++)
+            {
+                time = time.AddMinutes(1);
+                Assert.Equal("yerel: Go!", await translator.TranslateAsync("Go!"));
+            }
+            Assert.Single(fake.Requests);
+            daily = false;
+            time = QuotaHold.NextPacificMidnight(time) + QuotaHold.ResetMargin;
+            Assert.Equal("[tr] Run!", await translator.TranslateAsync("Run!"));
+            Assert.Equal(2, fake.Requests.Count);
+            Assert.Null(translator.LastError);
+            SubtitleLog.Flush();
+            Assert.Contains("çeviri: gemini günlük kota doldu, yedek motor kullanılıyor (yeniden deneme ", File.ReadAllText(path));
+        }
+        finally
+        {
+            SubtitleLog.Disable();
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>Türü bilinmeyen kota hatasında bekleme artar; ortak bekleme öteki çevirmeni de durdurur.</summary>
+    [Fact]
+    public async Task UnknownQuotaBacksOffAndIsShared()
+    {
+        var fake = new FakeAi((_, _) => Json(UnknownQuota, HttpStatusCode.TooManyRequests));
+        var time = DateTimeOffset.UnixEpoch;
+        var hold = new QuotaHold();
+        var subtitles = new AiTranslator(AiProvider.Gemini, Secret, null, new FakeLocal(), new HttpClient(fake),
+                                         budget: new RequestBudget(1000), quotaHold: hold) { Now = () => time };
+        var area = new AiTranslator(AiProvider.Gemini, Secret, null, new FakeLocal(), new HttpClient(fake),
+                                    budget: new RequestBudget(1000), quotaHold: hold) { Now = () => time };
+        await subtitles.TranslateAsync("One.");
+        Assert.Single(fake.Requests);
+        Assert.Equal("yerel: Two.", await area.TranslateAsync("Two."));
+        Assert.Single(fake.Requests);
+        time = time.AddMinutes(1);
+        await subtitles.TranslateAsync("Three.");
+        Assert.Equal(2, fake.Requests.Count);
+        time = time.AddMinutes(1);
+        await subtitles.TranslateAsync("Four.");
+        Assert.Equal(2, fake.Requests.Count);
+        time = time.AddMinutes(1);
+        await subtitles.TranslateAsync("Five.");
+        Assert.Equal(3, fake.Requests.Count);
+        Assert.Equal(3, hold.Streak);
+    }
+
     /// <summary>
     /// #1461: sınır, kota ya da red yanıtında HTTP kodu ve hata gövdesinin özeti (status, reason, quotaId, ileti) en çok
     /// 200 karakter; anahtar hiçbir biçimde yazılmaz (Mac/iPhone AITranslationTests, Android RateLimitTest ile aynı).

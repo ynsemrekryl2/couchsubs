@@ -202,7 +202,9 @@ public sealed class StickyRows
             || TextMatch.IsSimilar(text, TextMatch.Normalize(row.Raw), HudVariantSimilarity);
     }
 
-    private static bool IsHud(string raw) => raw.Count(char.IsLetter) >= HudMinLetters && !raw.Any(char.IsLower);
+    /// <summary>Etiket biçimi de gerekir (<see cref="IsLabel"/>): tümü büyük harfli altyazıda benzer konuşma cümleleri tek satır sayılmasın.</summary>
+    private static bool IsHud(string raw) =>
+        raw.Count(char.IsLetter) >= HudMinLetters && !raw.Any(char.IsLower) && IsLabel(raw);
 
     /// <summary>
     /// Yeni satır (<paramref name="index"/>) ekrandaki konuşmanın altına eklenen görev yazısı mı (bkz.

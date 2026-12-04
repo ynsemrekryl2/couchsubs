@@ -318,15 +318,21 @@ object ScreenPhoneCard {
      * ([GamePhoneGeometry.Probe.weak]), yoksa null. Aday telefon sayılmaz; altyazı hattı ekranındaki satırları kısa süre
      * bekletir (Mac/iPhone: ScreenPhoneCard.search, Windows: ScreenPhoneCard.Phone(frame, near, out candidate)).
      */
-    fun search(image: PhoneImage, near: Handset? = null): Search {
-        val aspect = image.width.toDouble() / maxOf(1, image.height)
-        val found = GamePhoneGeometry.search(image, near?.pose)
+    fun search(image: PhoneImage, near: Handset? = null): Search =
+        search(GamePhoneGeometry.search(image, near?.pose), image.width, image.height)
+
+    /**
+     * [search]'ün yapılmış bir aramadan sonucu ([width]×[height] kare): Android'de telefon açık değilken altyazı hattı
+     * izleyicinin aynı karelerdeki near'sız aramasını kullanır ([GamePhoneTracker.unaided]), ikinci kez aramaz.
+     */
+    fun search(found: GamePhoneGeometry.Search, width: Int, height: Int): Search {
+        val aspect = width.toDouble() / maxOf(1, height)
         found.pose?.let { pose ->
-            if (!GamePhoneTracker.plausible(pose.bounds, image.width, image.height)) return Search(null, null)
+            if (!GamePhoneTracker.plausible(pose.bounds, width, height)) return Search(null, null)
             return Search(Handset(pose, aspect), null)
         }
         val weak = found.probe.weak ?: return Search(null, null)
-        if (!GamePhoneTracker.plausible(weak.bounds, image.width, image.height)) return Search(null, null)
+        if (!GamePhoneTracker.plausible(weak.bounds, width, height)) return Search(null, null)
         return Search(null, Handset(weak, aspect))
     }
 

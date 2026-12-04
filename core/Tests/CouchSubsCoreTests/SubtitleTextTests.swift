@@ -152,4 +152,30 @@ final class SubtitleSegmenterTests: XCTestCase {
         XCTAssertEqual(SpeakerNames.occurring(names.protected, in: "Ghost, ghostly ghost. Price!", exact: true), ["Ghost", "Price"])
         XCTAssertEqual(SpeakerNames.occurring(["Ghost"], in: "a ghostly ghost", exact: true), [])
     }
+
+    /// #1677 (beta.122, GTA 6): renkli ad "It:" okununca "It" ad sanılıp her cümlede DeepL'e çevrilmeden gidiyordu
+    /// ("It's fine." → "It iyi."). Zamir ve sık sözcük ad olmaz; önbellekte kalan o çeviriler yeniden çevrilir.
+    /// Windows: GlossaryTests, Android: SpeakerNameGuardTest.
+    func testPronounLabelIsNotKeptAndItsCachedTranslationIsRetranslated() {
+        let names = SpeakerNames()
+        names.learn(name: "It")
+        names.learn(name: "This")
+        names.learn(name: "Raul")
+        XCTAssertEqual(names.protected, ["Raul"])
+
+        XCTAssertTrue(SpeakerNames.leaksKeptWord(key: "It's fine, flesh wound.", translation: "It iyi, sadece sıyrık."))
+        XCTAssertTrue(SpeakerNames.leaksKeptWord(key: "abc\u{1F}It takes a little getting used to, I know.",
+                                                 translation: "It biraz alışmak gerektiriyor, biliyorum."))
+        XCTAssertFalse(SpeakerNames.leaksKeptWord(key: "It's fine, flesh wound.", translation: "İyiyim, sadece sıyrık."))
+        // Etiket ve aslıyla aynı kalan çeviri sayılmaz; "Her" Türkçede sözcüktür.
+        XCTAssertFalse(SpeakerNames.leaksKeptWord(key: "It: Oh, fuck.", translation: "It: Siktir."))
+        XCTAssertFalse(SpeakerNames.leaksKeptWord(key: "It", translation: "It"))
+        XCTAssertFalse(SpeakerNames.leaksKeptWord(key: "Her car is here.", translation: "Her şey yolunda."))
+
+        let cache = TranslationCache()
+        cache.store("It iyi, sadece sıyrık.", for: "It's fine, flesh wound.")
+        cache.store("Raul: Git!", for: "Raul: Go!")
+        XCTAssertNil(cache.value(for: "It's fine, flesh wound."))
+        XCTAssertEqual(cache.value(for: "Raul: Go!"), "Raul: Git!")
+    }
 }

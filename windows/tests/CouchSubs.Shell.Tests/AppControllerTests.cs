@@ -1666,6 +1666,44 @@ public class AppControllerRunTests
         controller.Dispose();
     }
 
+    /// X (Samsung QN70F, beta.122; 3 kişi): bilgisayarın adresi modemde değişince TV sdb'yi reddediyor, Tizen 9.0 8002'deki
+    /// açmayı yok sayıyor; ana ekran genel neden yerine iki adresi ve sabit IP önerisini söyler.
+    [Fact]
+    public async Task SamsungOpenFailureNamesTheChangedAddressWhenHostPcIpIsAnotherDevice()
+    {
+        var (controller, services) = SamsungReady();
+        services.SamsungCheck = new SamsungPreflight(new SamsungDeveloperInfo(true, "192.168.1.50"), "192.168.1.34");
+        await controller.StartAsync();
+        services.OnOpenResult!(TvOpenProblem.NotOpened);
+        Assert.True(controller.HasTvOpenReason);
+        Assert.Contains("192.168.1.34", controller.TvOpenReasonText);
+        Assert.Contains("192.168.1.50", controller.TvOpenReasonText);
+        Assert.Contains("fixed IP", controller.TvOpenReasonText);
+        Assert.Contains("sabit IP", Localizer.ForLanguage("tr").Format(TvOpenText.HostPcChangedReason, "1", "2"));
+        Assert.Contains("sabit IP", Localizer.ForLanguage("tr")[TvOpenText.FixedAddressHint]);
+
+        // Host PC IP bu bilgisayarsa genel neden kalır.
+        controller.RetryTvOpen();
+        services.SamsungCheck = new SamsungPreflight(new SamsungDeveloperInfo(true, "192.168.1.34"), "192.168.1.34");
+        services.OnOpenResult!(TvOpenProblem.NotOpened);
+        Assert.Contains("didn't open CouchSubs", controller.TvOpenReasonText);
+        controller.Stop();
+        controller.Dispose();
+    }
+
+    [Fact]
+    public void SamsungHostPcDriftNeedsTwoDifferentAddresses()
+    {
+        Assert.Equal(new SamsungHostPcDrift("192.168.1.34", "192.168.1.50"),
+            SamsungHostPcDrift.Detect(new SamsungDeveloperInfo(true, " 192.168.1.50 "), "192.168.1.34"));
+        Assert.NotNull(SamsungHostPcDrift.Detect(new SamsungDeveloperInfo(null, "192.168.1.50"), "192.168.1.34"));
+        Assert.Null(SamsungHostPcDrift.Detect(new SamsungDeveloperInfo(true, "192.168.1.34"), "192.168.1.34"));
+        Assert.Null(SamsungHostPcDrift.Detect(new SamsungDeveloperInfo(false, "192.168.1.50"), "192.168.1.34"));
+        Assert.Null(SamsungHostPcDrift.Detect(new SamsungDeveloperInfo(true, null), "192.168.1.34"));
+        Assert.Null(SamsungHostPcDrift.Detect(new SamsungDeveloperInfo(true, "192.168.1.50"), null));
+        Assert.Null(SamsungHostPcDrift.Detect(null, "192.168.1.34"));
+    }
+
     [Fact]
     public void OpenProblemDependsOnTheSavedKey()
     {

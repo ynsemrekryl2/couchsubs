@@ -192,8 +192,11 @@ public struct StickyRows {
             || TextMatch.isSimilar(text, TextMatch.normalize(row.raw), threshold: hudVariantSimilarity)
     }
 
+    /// Etiket biçimi de gerekir (`isLabel`: en çok dört sözcük, cümle sonu ve konuşan adı yok): tümü büyük harfli
+    /// altyazılı oyunlarda (Mortal Shell II) art arda gelen benzer konuşma cümleleri tek satır sayılıp eski satır
+    /// diye atılmasın.
     private static func isHud(_ raw: String) -> Bool {
-        raw.filter(\.isLetter).count >= hudMinLetters && !raw.contains(where: \.isLowercase)
+        raw.filter(\.isLetter).count >= hudMinLetters && !raw.contains(where: \.isLowercase) && isLabel(raw)
     }
 
     /// Yeni satır (`position`) ekrandaki konuşmanın altına eklenen görev yazısı mı (bkz. `Row.joined`). Yazı yazılır gibi

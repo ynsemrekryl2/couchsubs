@@ -73,6 +73,11 @@ public final class TranslationCache: @unchecked Sendable {
         lock.withLock {
             loadIfNeeded()
             guard let entry = entries[key] else { return nil }
+            // beta.122'nin zamiri ad sanıp çevirmeden bıraktığı kayıt yeniden çevrilir (#1677).
+            if SpeakerNames.leaksKeptWord(key: key, translation: entry.value) {
+                entries[key] = nil
+                return nil
+            }
             tick += 1
             entries[key] = (entry.value, tick)
             TranslationProbe.current?.noteHit()

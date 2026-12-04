@@ -63,6 +63,39 @@ public static class TvOpenText
 
     /// <summary>Kurulum sihirbazının son adımı (TV seçildiyse).</summary>
     public const string WizardNote = "Every time you start translating, CouchSubs tries to open the TV app by itself. If it doesn't open, open CouchSubs on the TV.";
+
+    /// <summary>
+    /// Samsung: TV uygulaması kendiliğinden açılmadı ve TV'deki Host PC IP bu cihazın şimdiki adresi değil (bkz.
+    /// <see cref="SamsungHostPcDrift"/>). %1$@ bu cihazın adresi, %2$@ TV'deki Host PC IP.
+    /// </summary>
+    public const string HostPcChangedReason = "Couldn't open it automatically: this device's address is now %1$@, but the TV's Host PC IP is still %2$@, so the TV refuses it. Set Host PC IP on the TV to %1$@ and restart the TV, or give this device a fixed IP in the modem so the address doesn't change. Until then, open CouchSubs on the TV with the remote.";
+
+    /// <summary>Host PC IP her seferinde değiştirilmek zorunda kalınmasın diye (Samsung kurulum hatalarında): modemde sabit IP.</summary>
+    public const string FixedAddressHint = "If this device's address keeps changing, give it a fixed IP in the modem (DHCP reservation); on a phone, also turn off the private (random) Wi-Fi address for this network. Then Host PC IP doesn't need changing again.";
+}
+
+/// <summary>
+/// Samsung'da TV uygulaması kendiliğinden açılmadığında TV'deki Host PC IP ile bu cihazın TV'ye giden adresi farklı mı.
+/// </summary>
+/// <remarks>
+/// Tizen 9.0'da uygulamayı açmanın çalışan yolu geliştirici bağlantısı (sdb <c>was_execute</c>): 8002'deki açma komutunu TV
+/// sessizce yok sayıyor (#412). sdb'yi TV yalnız geliştirici modundaki Host PC IP'den kabul ediyor (#343). Bilgisayarın ya da
+/// telefonun adresi modemde değişince her açılışta sdb reddediliyor, ana ekranda yalnız "TV açma komutunu aldı ama açmadı"
+/// görünüyordu; kullanıcılar her seferinde TV'de Host PC IP'yi elle değiştiriyordu (X, Samsung QN70F ve beta.122; 3 kişi).
+/// Artık ana ekran nedeni iki adresle söyler ve kalıcı çözümü (modemde sabit IP) önerir. Mac/iPhone ve Android ile aynı.
+/// </remarks>
+/// <param name="Device">Bu cihazın TV'ye giden yoldaki şimdiki adresi.</param>
+/// <param name="HostPcIp">TV'nin geliştirici modundaki Host PC IP.</param>
+public sealed record SamsungHostPcDrift(string Device, string HostPcIp)
+{
+    /// <summary>Geliştirici modu kapalı değilse ve Host PC IP bu cihazınkinden farklıysa sonuç döner; biri bilinmiyorsa null.</summary>
+    public static SamsungHostPcDrift? Detect(SamsungDeveloperInfo? info, string? device) =>
+        info is not null && info.DeveloperMode != false && SamsungMessages.HostPcIpMismatch(info.DeveloperIp, device)
+            ? new SamsungHostPcDrift(device!.Trim(), info.DeveloperIp!.Trim()) : null;
+
+    /// <summary>subtitles.log satırı.</summary>
+    public string LogLine =>
+        $"Samsung: TV uygulaması kendiliğinden açılmadı; TV'deki Host PC IP {HostPcIp}, bu cihazın TV'ye giden adresi {Device} (sdb reddediliyor, adres değişmiş)";
 }
 
 /// <summary>

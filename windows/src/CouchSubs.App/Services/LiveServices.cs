@@ -30,7 +30,9 @@ public sealed class LiveServices : IAppServices
     public ITextTranslator? MakeAiTranslator(AiProvider provider, string key, string model, ITextTranslator? fallback, Func<string?>? game,
                                              string? instruction = null, bool paidTier = false) =>
         new AiTranslator(provider, key, model, fallback, cache: TranslationCache.Shared(AppPaths.Translations, provider.EngineId(model), "en", "tr"),
-                         game: game, instruction: instruction, paidTier: paidTier);
+                         game: game, instruction: instruction, paidTier: paidTier,
+                         // Altyazı ve ek alan çevirmenleri kota beklemesini paylaşır (CS-5KWE5M).
+                         quotaHold: QuotaHold.Shared(provider, key));
 
     public Task<AiTestResult> TestAiKeyAsync(AiProvider provider, string key, string model) => AiTranslator.TestAsync(provider, key, model);
 

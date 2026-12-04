@@ -741,6 +741,8 @@
     <string name="tv_open_debug_off">Couldn\'t open it automatically: the TV can\'t be reached for debugging. Is the TV on, with network debugging on in Developer options?</string>
     <string name="tv_open_debug_not_approved">Couldn\'t open it automatically: the TV hasn\'t allowed debugging from this device. Reinstall the TV app and allow it on the TV.</string>
     <string name="tv_open_not_opened">Couldn\'t open it automatically: the TV got the open command but didn\'t open CouchSubs. Open it on the TV with the remote.</string>
+    <string name="tv_open_host_pc_changed">Couldn\'t open it automatically: this phone\'s address is now %1$s, but the TV\'s Host PC IP is still %2$s, so the TV refuses the phone. Set Host PC IP on the TV to %1$s and restart the TV, or give this phone a fixed IP in the modem so the address doesn\'t change (also turn off the random MAC address for this Wi-Fi on the phone). Until then, open CouchSubs on the TV with the remote.</string>
+    <string name="tvinstall_host_pc_fixed">If this phone\'s address keeps changing, give it a fixed IP in the modem (DHCP reservation); on the phone, also turn off the random (private) MAC address for this Wi-Fi network. Then Host PC IP doesn\'t need changing again.</string>
     <string name="tv_open_not_installed">Couldn\'t open it automatically: the TV didn\'t confirm that the CouchSubs TV app is installed, so no open command was sent. Install the TV app, then try again. If the TV shows “Unable to connect to Samsung server” (AS400), the TV can\'t reach Samsung\'s servers: check its internet connection and unplug it for 30 seconds.</string>
     <string name="tv_open_try">Try opening automatically</string>
     <string name="tv_reconnecting">Lost the TV connection, reconnecting…</string>

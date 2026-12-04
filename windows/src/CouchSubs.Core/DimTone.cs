@@ -17,7 +17,7 @@ namespace CouchSubs.Core;
 /// burada tam aralık 0–255).
 /// </para>
 /// </summary>
-public sealed class DimTone(int black, int white, int high, int low, int minWhite)
+public sealed class DimTone(int black, int white, int high, int low, int minWhite, int deep = 20)
 {
     /// <summary>Soluk sayılmak için art arda bu kadar örnek (bulucu en çok 10 Hz örnekler: en az 3 sn).</summary>
     public const int Run = 30;
@@ -25,9 +25,9 @@ public sealed class DimTone(int black, int white, int high, int low, int minWhit
     public const int MinSpan = 40;
 
     /// <summary>Tam aralıklı parlaklık (RGB'den; Windows ve Mac/iPhone).</summary>
-    public static DimTone Full() => new(0, 255, 191, 14, 121);
+    public static DimTone Full() => new(0, 255, 191, 14, 121, 5);
     /// <summary>Sınırlı aralıklı parlaklık (Android'in ölçeği; testler için).</summary>
-    public static DimTone Limited() => new(16, 235, 180, 28, 120);
+    public static DimTone Limited() => new(16, 235, 180, 28, 120, 20);
 
     private int count;
     private int lo = 255;
@@ -46,7 +46,9 @@ public sealed class DimTone(int black, int white, int high, int low, int minWhit
         var darkest = Percentile(histogram, total, 0.01);
         var brightest = Percentile(histogram, total, 0.995);
         var was = Table is not null;
-        if (brightest >= high || darkest < low)
+        // Soluk durumda karanlık sahnenin en koyusu low'un biraz altına inince bırakılmaz (#1385, CS-YX3SRZ: 97 bırakmanın
+        // hepsi en koyu 22–27, beyaz hiç görülmemişken); yalnız gerçek beyaz ya da gerçek siyah (deep) bırakır.
+        if (brightest >= high || darkest < (was ? deep : low))
         {
             Reset();
             return was ? $"ekran yazısı: görüntü artık soluk değil (en koyu %1 {darkest}, en açık binde 5 {brightest}), parlaklık açılmıyor" : null;

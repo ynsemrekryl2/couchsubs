@@ -770,7 +770,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public bool ShowTvOpenHint => isRunning && !demoMode && ShowsOnTv && HasTv && tvClients == 0;
     public string TvOpenHintText => tv is { } target ? text[TvOpenText.OpenOnTv(target.Brand)] : "";
     /// <summary>Bekçinin son açma denemesi neden olmadı; bilinmiyorsa ya da açıldıysa boş.</summary>
-    public string TvOpenReasonText => TvOpenText.Reason(tvOpenProblem) is { } key ? text[key] : "";
+    /// Samsung'da Host PC IP bu bilgisayarın şimdiki adresi değilse genel neden yerine iki adres ve sabit IP önerisi.
+    public string TvOpenReasonText => tvOpenProblem is not null && hostPcDrift is { } drift
+        ? text.Format(TvOpenText.HostPcChangedReason, drift.Device, drift.HostPcIp)
+        : TvOpenText.Reason(tvOpenProblem) is { } key ? text[key] : "";
     public bool HasTvOpenReason => tvOpenProblem is not null;
     private TvOpenProblem? tvOpenProblem;
     private TvOpenProblem? OpenProblem
@@ -779,14 +782,44 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         set => Set(ref tvOpenProblem, value, [nameof(TvOpenReasonText), nameof(HasTvOpenReason)]);
     }
 
-    private void OpenResult(TvOpenProblem? problem, TvBrand brand) =>
+    /// <summary>Samsung'da açma olmayınca TV'deki Host PC IP ile bu bilgisayarın adresi (bkz. <see cref="SamsungHostPcDrift"/>).</summary>
+    private SamsungHostPcDrift? hostPcDrift;
+    /// <summary>Host PC IP'nin hangi bekçi için sorulduğu (bekçi başına bir kez).</summary>
+    private IKeeper? hostPcDriftKeeper;
+
+    private void OpenResult(TvOpenProblem? problem, TvBrand brand)
+    {
         OpenProblem = isRunning && tvClients == 0
             ? TvOpenText.Shown(problem, brand, !string.IsNullOrEmpty(store.Load<string>(StoreKeys.TvKey))) : null;
+        if (OpenProblem is not null && brand == TvBrand.Samsung) _ = CheckHostPcDriftAsync();
+    }
+
+    /// <summary>
+    /// Samsung'da TV uygulaması açılmadıysa TV'deki Host PC IP bu bilgisayarın şimdiki adresi mi; bekçi başına bir kez
+    /// sorulur (Mac, iPhone ve Android ile aynı).
+    /// </summary>
+    private async Task CheckHostPcDriftAsync()
+    {
+        if (tv is not { Brand: TvBrand.Samsung } target || keeper is null || ReferenceEquals(hostPcDriftKeeper, keeper)) return;
+        var asked = keeper;
+        hostPcDriftKeeper = asked;
+        hostPcDrift = null;
+        var check = await services.CheckSamsungAsync(target.Host);
+        post(() =>
+        {
+            if (!ReferenceEquals(keeper, asked)) return;
+            hostPcDrift = SamsungHostPcDrift.Detect(check.Info, check.ComputerAddress);
+            if (hostPcDrift is { } drift) SubtitleLog.Write(drift.LogLine);
+            Changed(nameof(TvOpenReasonText));
+        });
+    }
 
     /// <summary>Ana ekrandaki "Otomatik açmayı dene": bekçi TV uygulamasını beklemeden yeniden açmaya çalışır.</summary>
     public void RetryTvOpen()
     {
         OpenProblem = null;
+        hostPcDrift = null;
+        hostPcDriftKeeper = null;
         if (!isRunning) return;
         if (keeper is null) StartKeeper();
         else keeper.Reconnect();

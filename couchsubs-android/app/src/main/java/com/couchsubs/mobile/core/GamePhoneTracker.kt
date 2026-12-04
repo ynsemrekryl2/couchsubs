@@ -84,6 +84,23 @@ class GamePhoneTracker internal constructor(
 
     class Sample(val sampled: Boolean, val pose: GamePhoneGeometry.Pose?)
 
+    /** Açık telefon ve bekleyen gözlem yokken yapılan son aramanın sonucu ([GamePhoneGeometry.search], near'sız), anı ve kare boyu. */
+    class Unaided(val at: Long, val width: Int, val height: Int, val search: GamePhoneGeometry.Search)
+
+    @Volatile private var unaided: Unaided? = null
+
+    /**
+     * Son örnekte telefon açık değilken yapılan near'sız aramanın sonucu, [now]'dan en çok [maxAgeMs] önceyse; yoksa null.
+     * Android'de altyazı hattı telefonu kare iş parçacığında, izleyiciyle aynı aralıkta ([INTERVAL_MS]) ve telefon kapalıyken
+     * aynı near'sız aramayla arıyordu: yavaş telefonda (HUAWEI P8 Lite 2017, beta.122) bir arama ~104 ms, 30 sn'de 145
+     * arama, kare iş parçacığının yarısı; altyazı okuması saniyede 5 yerine ~2 kez yapılıyor, çeviri ~1 sn geç geliyordu
+     * (CS-5KWE5M). Altyazı hattı telefon kapalıyken bu sonucu kullanır ([ScreenPhoneCard.search]); sonuç aynıdır.
+     */
+    fun unaided(now: Long, maxAgeMs: Long = INTERVAL_MS): Unaided? {
+        val last = unaided ?: return null
+        return if (now >= last.at && now - last.at <= maxAgeMs) last else null
+    }
+
     private var lastTime: Long? = null
     private var shown: GamePhoneGeometry.Pose? = null
     private var clock = 0L
@@ -119,7 +136,11 @@ class GamePhoneTracker internal constructor(
         // near): beyaz ya da mavi ekranlı uygulamada (haber, ayarlar, hava) telefonun yanları zemine karışıyor, sıkı arama
         // ıskalıyordu. Yeni telefonda sıkı arama ıskalarsa yanları zayıf aday ([GamePhoneGeometry.Probe.weak]) zayıf gözlem
         // sayılır.
-        val seen = sight(image, shown ?: if (pendingFresh(now)) pending else null)
+        val near = shown ?: if (pendingFresh(now)) pending else null
+        val seen = sight(image, near)
+        // Telefon açık değilken yapılan aramanın sonucu altyazı hattının da sonucudur ([unaided]): ikinci kez aranmaz.
+        val probed = seen.probe
+        unaided = if (near == null && probed != null) Unaided(now, image.width, image.height, GamePhoneGeometry.Search(seen.pose, probed)) else null
         var found = seen.pose
         var strict = seen.strict
         var probe = seen.probe
@@ -297,6 +318,7 @@ class GamePhoneTracker internal constructor(
     @Synchronized
     fun reset() {
         lastTime = null
+        unaided = null
         shown = null
         misses = 0
         lastSeen = 0L

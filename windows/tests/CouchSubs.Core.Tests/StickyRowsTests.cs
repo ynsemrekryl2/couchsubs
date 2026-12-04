@@ -72,6 +72,10 @@ public class StickyRowsTests
         var talk = new StickyRows();
         talk.Filter(Reading.FromText("Get in the car now."), 0);
         Assert.Equal("Get in the boat now.\nOkay.", talk.Filter(Reading.FromText("Get in the boat now.\nOkay."), 2000).Text);
+        // Tümü büyük harfli altyazının benzer cümlesi (Mortal Shell II) HUD okunuşu sayılıp eski satır diye atılmaz.
+        var caps = new StickyRows();
+        caps.Filter(Reading.FromText("WHERE IS THE KEY TO THE GATE?"), 0);
+        Assert.Equal("WHERE IS THE KING OF THE DEAD?\nFIND HIM.", caps.Filter(Reading.FromText("WHERE IS THE KING OF THE DEAD?\nFIND HIM."), 2000).Text);
     }
 
     /// <summary>Konuşan adıyla başlayan satır uzun süre ekranda kalsa da görev/HUD sayılmaz (Mac, Android ile aynı).</summary>

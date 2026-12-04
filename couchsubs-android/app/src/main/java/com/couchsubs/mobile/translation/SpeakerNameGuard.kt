@@ -32,6 +32,12 @@ class SpeakerNameGuard {
             "squad", "leader", "hq", "command", "control", "player", "you", "the", "a", "an", "of", "and", "friendly",
             "hostile", "female", "male", "tv", "news", "reporter", "crowd", "villager", "worker", "scientist", "nurse",
             "cop", "police",
+            // Bozuk okunan renkli ad ("It: Oh, fuck."; #1677 beta.122) zamir ya da sık sözcük olur: ad değildir, korunsaydı
+            // cümle içindeki her "It" DeepL'e çevrilmeden gidiyordu ("It's fine." → "It iyi.").
+            "it", "it's", "its", "he", "she", "we", "they", "him", "her", "his", "us", "them", "me", "my", "our", "your",
+            "this", "that", "these", "those", "there", "here", "what", "who", "why", "how", "when", "where", "yes", "yeah",
+            "no", "not", "oh", "hey", "ok", "okay", "so", "go", "do", "is", "are", "was", "be", "in", "on", "at", "to",
+            "up", "or", "if", "but", "now", "then", "well", "just", "with", "for", "from", "get", "got", "let's",
         )
 
         /**
@@ -60,5 +66,40 @@ class SpeakerNameGuard {
                 found
             }.sorted()
         }
+
+        /**
+         * beta.122'de bozuk okunan etiketten ("It:") öğrenilip çeviride korunan zamirler; önbellekte o çeviriler kaldı.
+         * "Her" yok: Türkçede "her" sözcüktür.
+         */
+        private val LEAKABLE = listOf(
+            "It", "Its", "He", "She", "We", "They", "Him", "His", "Us", "Them", "Me", "My", "Our", "Your", "This", "That",
+            "What", "Who",
+        )
+        private val LEADING_LABEL = Regex("^\\s*\\p{L}+[:：]")
+
+        /**
+         * Önbellekteki çeviri, beta.122'nin ad sanıp çevirmeden bıraktığı zamiri taşıyor mu: kaynakta ve çeviride aynı
+         * yazılışla tam sözcük olarak geçiyor ("It's fine, flesh wound." → "It iyi, sıyrık."; #1677). Önbellek bu kaydı
+         * yok sayar, satır yeniden çevrilir. Satır başındaki konuşan etiketi ("It: …") sayılmaz; kaynağın öteki
+         * sözcüklerinin yarısı ya da fazlası da çeviride duruyorsa satır çevrilmemiştir (aslıyla kalan ya da yarım
+         * çeviri), zamir sızıntısı değildir. Önbellek anahtarı sözlük izini taşıyabilir; cümle son ayraçtan sonrasıdır.
+         * Windows (SpeakerNameGuard.LeaksKeptWord) ve Mac/iPhone (SpeakerNames.leaksKeptWord) aynı kuralı uygular.
+         */
+        fun leaksKeptWord(key: String, translation: String): Boolean {
+            val source = key.substringAfterLast('\u001F')
+            val body = LEADING_LABEL.replaceFirst(source, "")
+            val output = LEADING_LABEL.replaceFirst(translation, "")
+            val leaks = LEAKABLE.any { word ->
+                occurring(listOf(word), body, exact = true).isNotEmpty() && occurring(listOf(word), output, exact = true).isNotEmpty()
+            }
+            if (!leaks) return false
+            val lowerLeakable = LEAKABLE.map { it.lowercase(Locale.ROOT) }.toSet()
+            val others = WORDS.findAll(body).map { it.value }
+                .filter { it.length >= 3 && it.lowercase(Locale.ROOT) !in lowerLeakable }
+                .distinctBy { it.lowercase(Locale.ROOT) }.toList()
+            val kept = others.count { occurring(listOf(it), output, exact = false).isNotEmpty() }
+            return kept * 2 < others.size || (others.isEmpty() && body.trim() != output.trim())
+        }
+        private val WORDS = Regex("\\p{L}+")
     }
 }

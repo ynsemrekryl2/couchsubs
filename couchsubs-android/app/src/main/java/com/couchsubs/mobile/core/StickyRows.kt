@@ -187,7 +187,9 @@ class StickyRows {
             TextMatch.isSimilar(text, TextMatch.normalize(row.raw), HUD_VARIANT_SIMILARITY)
     }
 
-    private fun isHud(raw: String): Boolean = raw.count { it.isLetter() } >= HUD_MIN_LETTERS && raw.none { it.isLowerCase() }
+    /** Etiket biçimi de gerekir ([isLabel]): tümü büyük harfli altyazıda benzer konuşma cümleleri tek satır sayılmasın. */
+    private fun isHud(raw: String): Boolean =
+        raw.count { it.isLetter() } >= HUD_MIN_LETTERS && raw.none { it.isLowerCase() } && isLabel(raw)
 
     /**
      * Yeni satır ([index]) ekrandaki konuşmanın altına eklenen görev yazısı mı (bkz. [Row.joined]). Yazı yazılır gibi

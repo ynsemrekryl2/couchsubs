@@ -111,7 +111,10 @@ struct ProblemCard: View {
                 + " " + String(localized: "CouchSubs reads the English subtitles on screen, not the audio. Turn on the game's own subtitles.")
         case .tvNotConnected:
             let open = model.tv.map { String(localized: String.LocalizationValue(TVOpenText.openOnTV($0.brand))) } ?? ""
-            let reason = TVOpenText.reason(model.tvOpenProblem).map { String(localized: String.LocalizationValue($0)) }
+            // Samsung'da Host PC IP bu Mac'in şimdiki adresi değilse genel neden yerine iki adres ve sabit IP önerisi.
+            let drift = model.tvOpenProblem == nil ? nil : model.hostPcDrift
+            let reason = drift.map { String(format: String(localized: String.LocalizationValue(TVOpenText.hostPcChangedReason)), $0.device, $0.hostPcIp) }
+                ?? TVOpenText.reason(model.tvOpenProblem).map { String(localized: String.LocalizationValue($0)) }
             return [open, reason].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n").replacingOccurrences(of: "**", with: "")
         }
     }

@@ -88,6 +88,31 @@ object TvOpenRetry {
 }
 
 /**
+ * Samsung'da TV uygulaması kendiliğinden açılmadığında TV'deki Host PC IP ile bu telefonun şimdiki adresi farklı mı
+ * (Mac/iPhone ve Windows'taki SamsungHostPcDrift ile aynı).
+ *
+ * Tizen 9.0'da uygulamayı açmanın çalışan yolu geliştirici bağlantısı (sdb `was_execute`): 8002'deki açma komutunu TV sessizce
+ * yok sayıyor (#412). sdb'yi TV yalnız geliştirici modundaki Host PC IP'den kabul ediyor (#343). Telefonun adresi modemde
+ * değişince (DHCP, rastgele Wi-Fi adresi) her açılışta sdb reddediliyor, ana ekranda yalnız "TV açma komutunu aldı ama
+ * açmadı" görünüyordu; kullanıcılar her seferinde TV'de Host PC IP'yi elle değiştiriyordu (X, Samsung QN70F ve beta.122;
+ * 3 kişi). Artık ana ekran nedeni iki adresle söyler ve kalıcı çözümü (modemde sabit IP) önerir.
+ */
+data class SamsungHostPcDrift(val device: String, val hostPcIp: String) {
+    val logLine: String
+        get() = "Samsung: TV uygulaması kendiliğinden açılmadı; TV'deki Host PC IP $hostPcIp, bu cihazın TV'ye giden adresi $device (sdb reddediliyor, adres değişmiş)"
+
+    companion object {
+        /** Geliştirici modu kapalı değilse ve Host PC IP bu telefonunkinden farklıysa sonuç döner; biri bilinmiyorsa null. */
+        fun detect(info: com.couchsubs.mobile.tv.samsung.SamsungTvInfo?, device: String?): SamsungHostPcDrift? {
+            if (info == null || info.developerMode == false) return null
+            val ip = info.developerIp?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val mine = device?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return if (ip != mine) SamsungHostPcDrift(mine, ip) else null
+        }
+    }
+}
+
+/**
  * Android TV bekçisinin "şimdi açmayı dene" kararı (Mac/iPhone'daki AndroidTVOpenRule ve Windows'taki AndroidTvOpenRule ile
  * aynı kural).
  *

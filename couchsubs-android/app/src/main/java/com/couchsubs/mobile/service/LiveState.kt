@@ -34,6 +34,8 @@ data class LiveStatus(
     val tvLostWhileAway: Boolean = false,
     /** TV uygulamasını kendiliğinden açmanın son denemesi neden olmadı (ana ekranda tek satır); açıldıysa null. */
     val tvOpenProblem: com.couchsubs.mobile.tv.TvOpenProblem? = null,
+    /** Samsung: açma olmadı ve TV'deki Host PC IP bu telefonun şimdiki adresi değil (ana ekran iki adresi söyler). */
+    val hostPcDrift: com.couchsubs.mobile.tv.SamsungHostPcDrift? = null,
     /** Son gösterilen çeviriler, yeniden eskiye. */
     val recent: List<ShownPair> = emptyList(),
     /** Telefon ekranında şu an gösterilen altyazı (yoksa boş). */

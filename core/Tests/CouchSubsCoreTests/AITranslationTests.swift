@@ -1190,6 +1190,115 @@ final class AITranslationTests: XCTestCase {
         XCTAssertEqual(reported, [.quotaExceeded])
     }
 
+    /// CS-5KWE5M'deki Gemini yanıtı: kota türünü söylemiyor.
+    private let unknownQuota = #"{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota).","status":"RESOURCE_EXHAUSTED"}}"#
+
+    private final class Clock: @unchecked Sendable {
+        var time: Date
+        init(_ time: Date) { self.time = time }
+    }
+
+    private func date(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
+
+    /// Kota türü hata gövdesinden okunur (Android QuotaHoldTest, Windows AiTranslatorTests ile aynı).
+    func testQuotaKindIsReadFromErrorBody() {
+        XCTAssertTrue(AIRequest.isDailyQuota(status: 429, body: Data(rateLimitBody(quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+                                                                                   value: "250", delay: "17s").utf8)))
+        XCTAssertTrue(AIRequest.isDailyQuota(status: 429, body: Data(#"{"error":{"details":[{"violations":[{"quotaId":"requests_per_day"}]}]}}"#.utf8)))
+        XCTAssertFalse(AIRequest.isDailyQuota(status: 429, body: Data(unknownQuota.utf8)))
+        XCTAssertFalse(AIRequest.isDailyQuota(status: 429, body: Data(rateLimitBody(quotaId: "GenerateRequestsPerMinutePerProjectPerModel-FreeTier").utf8)))
+        XCTAssertFalse(AIRequest.isDailyQuota(status: 503, body: Data(rateLimitBody(quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier").utf8)))
+    }
+
+    /// Google günlük kotayı Pasifik gece yarısı sıfırlar: Türkiye'de kışın 11:00, yazın 10:00.
+    func testDailyHoldLastsUntilPacificMidnight() {
+        XCTAssertEqual(QuotaHold.nextPacificMidnight(after: date("2026-12-03T22:43:00Z")), date("2026-12-04T08:00:00Z"))
+        XCTAssertEqual(QuotaHold.nextPacificMidnight(after: date("2026-12-04T08:00:00Z")), date("2026-12-05T08:00:00Z"))
+        XCTAssertEqual(QuotaHold.nextPacificMidnight(after: date("2026-07-01T20:00:00Z")), date("2026-07-02T07:00:00Z"))
+        XCTAssertEqual(QuotaHold.nextPacificMidnight(after: date("2026-03-08T12:00:00Z")), date("2026-03-09T07:00:00Z"))
+        XCTAssertEqual(QuotaHold.nextPacificMidnight(after: date("2026-11-01T12:00:00Z")), date("2026-11-02T08:00:00Z"))
+        let hold = QuotaHold()
+        let until = hold.noteQuota(daily: true, now: date("2026-12-03T22:43:00Z"))
+        XCTAssertEqual(until, date("2026-12-04T08:02:00Z"))
+        XCTAssertEqual(QuotaHold.logLine(name: "gemini", daily: true, streak: hold.streak, until: until,
+                                         timeZone: TimeZone(identifier: "Europe/Istanbul")!),
+                       "çeviri: gemini günlük kota doldu, yedek motor kullanılıyor (yeniden deneme 11:02)")
+    }
+
+    func testUnknownQuotaPauseGrowsAndResetsOnSuccess() {
+        XCTAssertEqual((1...10).map { Int(QuotaHold.pause(forStreak: $0) / 60) }, [1, 2, 4, 8, 15, 15, 15, 15, 15, 15])
+        let hold = QuotaHold()
+        let start = Date(timeIntervalSince1970: 0)
+        XCTAssertEqual(hold.noteQuota(daily: false, now: start), start.addingTimeInterval(60))
+        XCTAssertEqual(hold.noteQuota(daily: false, now: start), start.addingTimeInterval(120))
+        XCTAssertEqual(QuotaHold.logLine(name: "gemini", daily: false, streak: hold.streak, until: start.addingTimeInterval(120),
+                                         timeZone: TimeZone(identifier: "UTC")!),
+                       "çeviri: gemini kota doldu (2. kez üst üste), yedek motor kullanılıyor (yeniden deneme 00:02)")
+        hold.noteSuccess()
+        XCTAssertEqual(hold.streak, 0)
+        XCTAssertEqual(hold.noteQuota(daily: false, now: start), start.addingTimeInterval(60))
+    }
+
+    /// CS-5KWE5M: günlük kota dolunca Gemini her dakika yeniden denenmez; satırlar beklemeden yedek motorla çevrilir.
+    func testDailyQuotaIsNotRetriedEveryMinute() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("altyazi-\(UUID().uuidString).log")
+        SubtitleLog.enable(file: file)
+        defer {
+            SubtitleLog.disable()
+            try? FileManager.default.removeItem(at: file)
+        }
+        FakeAI.failure = (429, rateLimitBody(quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier", value: "250", delay: "17s"))
+        let clock = Clock(date("2026-12-03T22:43:00Z"))
+        let translator = make(.gemini)
+        translator.now = { clock.time }
+        let first = try await translator.translate("Run!", fallback: local)
+        XCTAssertEqual(first, "yerel: Run!")
+        XCTAssertEqual(translator.lastFailure, .quotaExceeded)
+        for _ in 0..<150 {
+            clock.time = clock.time.addingTimeInterval(60)
+            let line = try await translator.translate("Go!", fallback: local)
+            XCTAssertEqual(line, "yerel: Go!")
+        }
+        XCTAssertEqual(FakeAI.requests.count, 1)
+        FakeAI.failure = nil
+        clock.time = QuotaHold.nextPacificMidnight(after: clock.time).addingTimeInterval(QuotaHold.resetMargin)
+        let recovered = try await translator.translate("Run!", fallback: local)
+        XCTAssertEqual(recovered, "[tr] Run!")
+        XCTAssertEqual(FakeAI.requests.count, 2)
+        XCTAssertNil(translator.lastFailure)
+        SubtitleLog.flush()
+        let text = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(text.contains("çeviri: gemini günlük kota doldu, yedek motor kullanılıyor (yeniden deneme "), text)
+    }
+
+    /// Türü bilinmeyen kota hatasında bekleme artar; ortak bekleme öteki çevirmeni de durdurur.
+    func testUnknownQuotaBacksOffAndIsShared() async throws {
+        FakeAI.failure = (429, unknownQuota)
+        let clock = Clock(Date(timeIntervalSince1970: 0))
+        let hold = QuotaHold()
+        let subtitles = AITranslationCore(provider: .gemini, key: secret, session: FakeAI.session(),
+                                          budget: RequestBudget(perMinute: 1000), quotaHold: hold)
+        let area = AITranslationCore(provider: .gemini, key: secret, session: FakeAI.session(),
+                                     budget: RequestBudget(perMinute: 1000), quotaHold: hold)
+        subtitles.now = { clock.time }
+        area.now = { clock.time }
+        _ = try await subtitles.translate("One.", fallback: local)
+        XCTAssertEqual(FakeAI.requests.count, 1)
+        let two = try await area.translate("Two.", fallback: local)
+        XCTAssertEqual(two, "yerel: Two.")
+        XCTAssertEqual(FakeAI.requests.count, 1)
+        clock.time = clock.time.addingTimeInterval(60)
+        _ = try await subtitles.translate("Three.", fallback: local)
+        XCTAssertEqual(FakeAI.requests.count, 2)
+        clock.time = clock.time.addingTimeInterval(60)
+        _ = try await subtitles.translate("Four.", fallback: local)
+        XCTAssertEqual(FakeAI.requests.count, 2)
+        clock.time = clock.time.addingTimeInterval(60)
+        _ = try await subtitles.translate("Five.", fallback: local)
+        XCTAssertEqual(FakeAI.requests.count, 3)
+        XCTAssertEqual(hold.streak, 3)
+    }
+
     /// #1461: sınır, kota ya da red yanıtında HTTP kodu ve hata gövdesinin özeti (status, reason, quotaId, ileti) en çok
     /// 200 karakter; anahtar hiçbir biçimde yazılmaz (Android RateLimitTest, Windows AiTranslatorTests ile aynı).
     func testErrorSummaryShowsStatusAndQuotaWithoutKey() {

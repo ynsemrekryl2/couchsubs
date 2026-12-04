@@ -297,7 +297,9 @@ struct SamsungInstallSection: View {
             switch refusal {
             case .differentNetworks(let tv, let device): TVText.errOtherNetwork(tv, device)
             case .notRestarted: TVText.errNotRestarted(phone ?? "?")
-            case .otherHostIp(let ip): TVText.errOtherIp(ip, phone ?? "?")
+            // Adres modemde her seferinde değişiyorsa (X, 3 kişi) kalıcı çözüm: sabit IP, rastgele Wi-Fi adresi kapalı.
+            case .otherHostIp(let ip): TVText.errOtherIp(ip, phone ?? "?") + "\n\n"
+                + String(localized: String.LocalizationValue(TVOpenText.fixedAddressHint))
             case .developerModeOff: TVText.errDevOff(phone ?? "?")
             case .unknown: TVText.errUnreachable(phone ?? "?")
             }

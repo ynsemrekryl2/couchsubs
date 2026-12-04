@@ -41,8 +41,12 @@ enum class OnlineKeyState {
     }
 }
 
-/** [rateLimited]: hizmet 429 döndü (DeepL: çok sık istek); bekleme süresince istek gönderilmez. */
-class OnlineException(val state: OnlineKeyState, val rateLimited: Boolean = false) : IOException("online translation failed: $state")
+/**
+ * [rateLimited]: hizmet 429 döndü (DeepL: çok sık istek); bekleme süresince istek gönderilmez. [dailyQuota]: hata gövdesi
+ * günlük kotanın dolduğunu söylüyor ([AiRequest.isDailyQuota]); hizmet Pasifik gece yarısına kadar denenmez ([QuotaHold]).
+ */
+class OnlineException(val state: OnlineKeyState, val rateLimited: Boolean = false, val dailyQuota: Boolean = false) :
+    IOException("online translation failed: $state")
 
 /**
  * Hizmetin bildirdiği dakikalık istek sınırı aşımı (429; Windows: AiRateLimit). [retryAfterMs]: hizmetin önerdiği
@@ -302,6 +306,9 @@ abstract class SentenceTranslator<C>(
     protected val cache: TranslationCache = TranslationCache(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val budget: RequestBudget? = null,
+    // Kota doldu beklemesi (yalnız bulut yapay zekâ; hizmet ve anahtar başına ortak, [QuotaHold]); null ise kota hatası
+    // da öteki hatalar gibi bir dakika bekler.
+    private val quotaHold: QuotaHold? = null,
 ) : TextTranslator {
     companion object {
         /** Hata sonrası bu süre hizmet denenmez (DeepL daha kısa bekler: [DeepLTranslator.RETRY_AFTER_MS]). */
@@ -320,6 +327,15 @@ abstract class SentenceTranslator<C>(
          * ([AiRequest.errorSummary]) buraya yazılır (#1461; Mac/iPhone ve Windows'ta altyazi.log). Anahtar yazılmaz.
          */
         @Volatile var responseLog: ((String) -> Unit)? = null
+
+        /** Motor yanıt süreleri; uygulama genelinde ortak, 30 sn'lik özet satırı [responseLog]'a gider (CS-5KWE5M). */
+        private val times = EngineTimes()
+    }
+
+    /** Motor ya da yedeğin yanıt süresini sayar; pencere dolunca özet satırı kalıcı günlüğe yazılır. */
+    private fun time(name: String, startedNs: Long) {
+        val ms = (System.nanoTime() - startedNs) / 1_000_000
+        times.record(name, ms, clock())?.let { responseLog?.invoke(it) }
     }
 
     /** Günlükteki motor adı (Mac ile aynı: "deepl", "gemini", "openai", "claude"). */
@@ -363,9 +379,26 @@ abstract class SentenceTranslator<C>(
 
     /** Hata sonrası bekleme; 429'da (çok sık istek) en az [rateLimitPauseMs] ve yerel çeviri olmasa da istek gitmez. */
     private fun pauseAfter(error: Exception?) {
-        val rateLimited = (error as? OnlineException)?.rateLimited == true
+        val online = error as? OnlineException
+        val rateLimited = online?.rateLimited == true
         pausedUntil = clock() + if (rateLimited) maxOf(retryAfterMs, rateLimitPauseMs) else retryAfterMs
         pauseRateLimited = rateLimited
+        // Kota doldu: günlük kotada Pasifik gece yarısına kadar, türü bilinmiyorsa artan sürelerle denenmez (CS-5KWE5M).
+        val hold = quotaHold
+        if (hold != null && online?.state == OnlineKeyState.QUOTA_EXCEEDED) {
+            val until = hold.noteQuota(online.dailyQuota, clock())
+            pausedUntil = maxOf(pausedUntil, until)
+            responseLog?.invoke(QuotaHold.logLine(logName, online.dailyQuota, hold.streak(), until))
+        }
+    }
+
+    /** Kota beklemesi dahil hizmetin dinlendiği son an. */
+    private fun restingUntil(): Long = maxOf(pausedUntil, quotaHold?.until() ?: 0L)
+
+    /** Hizmet çevirdi: hata uyarısı ve ortak kota beklemesi kalkar. */
+    private fun recovered() {
+        report(null)
+        quotaHold?.noteSuccess()
     }
 
     /** Büyük harfle kalacak ek sözcükler (sözlükteki adlar). */
@@ -391,13 +424,15 @@ abstract class SentenceTranslator<C>(
         val sources = missing.map { SubtitleSegmenter.normalizeCase(pieces[it].text, known) }
         // Hizmetin beklemesi yalnız eksik çeviriler içindir; önbellekteki parçalar yerel motor istemez. Hata sonrası
         // beklemede yerel çeviri yoksa (indirilmemiş, açılamadı) satır düşmesin: hizmet yine denenir. 429 beklemesi kalır.
-        if (sources.isNotEmpty() && clock() < pausedUntil) {
-            if (pauseRateLimited) {
+        if (sources.isNotEmpty() && clock() < restingUntil()) {
+            if (pauseRateLimited && clock() < pausedUntil) {
                 noteFallback("dakikalık hizmet sınırı")
                 return fallback(text, game)
             }
             tryLocal(text)?.let {
-                noteFallback("yeniden deneme beklemesi (${lastError ?: "bekleme"})")
+                // Ortak kota beklemesi başka çevirmenden gelmiş olabilir (bu çevirmen hatayı görmedi).
+                val reason = lastError ?: if (clock() < (quotaHold?.until() ?: 0L)) OnlineKeyState.QUOTA_EXCEEDED else null
+                noteFallback("yeniden deneme beklemesi (${reason ?: "bekleme"})")
                 remember(text, it, game)
                 return it
             }
@@ -410,20 +445,27 @@ abstract class SentenceTranslator<C>(
             return it
         }
         val present = SpeakerNameGuard.occurring(speakers.protected, sources.joinToString("\n"), exact = true)
+        val requested = System.nanoTime()
         val translated = try {
             if (sources.isEmpty()) emptyList()
-            else repairedEncoding(request(sources, context, game, present).also { report(null) }, sources, game, present)
+            else repairedEncoding(request(sources, context, game, present).also {
+                time(logName, requested)
+                recovered()
+            }, sources, game, present)
         } catch (error: AiRateLimitedException) {
+            time("$logName hata", requested)
             rateLimited(error.limit)
             noteFallback("dakikalık hizmet sınırı")
             return fallback(text, game)
         } catch (error: IOException) {
+            time("$logName hata", requested)
             val state = OnlineKeyState.of(error)
             report(state)
             pauseAfter(error)
             noteFallback("hizmet durumu: $state")
             return fallback(text, game)
         } catch (error: JSONException) {
+            time("$logName hata", requested)
             report(OnlineKeyState.UNREACHABLE)
             pauseAfter(null)
             noteFallback("hizmet durumu: ${OnlineKeyState.UNREACHABLE}")
@@ -511,20 +553,29 @@ abstract class SentenceTranslator<C>(
      * kalırsa (ad, konsolun Türkçe menüsü) çevrilecek bir şey yoktur ve modelin yanıtı önbelleğe yazılır; hizmet
      * beklerken null dönerse istek yine gönderilir.
      */
-    private fun tryLocal(text: String): String? =
-        try {
-            local?.translate(text)
+    private fun tryLocal(text: String): String? {
+        val engine = local ?: return null
+        val started = System.nanoTime()
+        return try {
+            engine.translate(text).also { time("ücretsiz yedek", started) }
         } catch (error: InterruptedException) {
             throw error
         } catch (error: Exception) {
             null
         }
+    }
 
-    private fun fallback(text: String, game: String?): String =
-        (local ?: throw IOException("no local translator")).translate(text).also { remember(text, it, game) }
+    private fun fallback(text: String, game: String?): String {
+        val engine = local ?: throw IOException("no local translator")
+        val started = System.nanoTime()
+        return engine.translate(text).also {
+            time("ücretsiz yedek", started)
+            remember(text, it, game)
+        }
+    }
 
-    /** Toplu çeviride ("ekranı çevir") hizmet şu an dinleniyor mu (son hatadan sonra bir dakika denenmez). */
-    protected fun paused(): Boolean = clock() < pausedUntil
+    /** Toplu çeviride ("ekranı çevir") hizmet şu an dinleniyor mu (son hatadan sonra bir dakika, kota dolunca daha uzun). */
+    protected fun paused(): Boolean = clock() < restingUntil()
 
     /** Toplu çevirinin tek isteği kullanıcının tuşa basmasıyla gider: hak bitmiş olsa da gönderilir, ama sayılır. */
     protected fun countRequest() {
@@ -532,7 +583,7 @@ abstract class SentenceTranslator<C>(
     }
 
     /** Toplu çeviri hizmetten döndü: hata durumu temizlenir. */
-    protected fun succeeded() = report(null)
+    protected fun succeeded() = recovered()
 
     /** Toplu çeviri hata verdi: hata bildirilir ve bir dakika hizmet denenmez (dakikalık sınırda uyarısız, kısa). */
     protected fun failed(error: Exception) {
@@ -1070,7 +1121,22 @@ object AiRequest {
 
     /** Başarısız yanıtın hatası: dakikalık sınırsa [AiRateLimitedException], değilse [OnlineException]. */
     fun error(status: Int, body: String, provider: AiProvider? = null): IOException =
-        rateLimit(status, body, provider)?.let(::AiRateLimitedException) ?: OnlineException(failure(status, body, provider))
+        rateLimit(status, body, provider)?.let(::AiRateLimitedException) ?: failure(status, body, provider).let { state ->
+            OnlineException(state, dailyQuota = state == OnlineKeyState.QUOTA_EXCEEDED && isDailyQuota(status, body))
+        }
+
+    /**
+     * 429'un günlük kotadan geldiği hata gövdesinden belli mi (CS-5KWE5M). Gemini error.details[] içindeki
+     * google.rpc.QuotaFailure violations[].quotaId günlükte "…PerDay…" (ör. "GenerateRequestsPerDayPerProjectPerModel-FreeTier"),
+     * dakikalıkta "…PerMinute…" olur; bazı yanıtlarda "per_day"/"per day" diye yazılır. Gövde türü söylemiyorsa
+     * (yalnız "Resource has been exhausted (e.g. check quota)") false: kota türü bilinmez ([QuotaHold] artan bekleme).
+     * Mac/iPhone AIRequest.isDailyQuota, Windows AiRequest.IsDailyQuota ile aynı.
+     */
+    fun isDailyQuota(status: Int, body: String): Boolean {
+        if (status != 429) return false
+        val text = body.lowercase(Locale.ROOT)
+        return "perday" in text || "per_day" in text || "per day" in text
+    }
 
     /**
      * DeepSeek'te 429 her zaman geçici hız sınırıdır, bakiye bitmesi 402'dir (api-docs.deepseek.com/quick_start/error_codes);
@@ -1152,8 +1218,12 @@ class AiTranslator(
     private val server: LocalAiServer? = null,
     // "Ücretli Gemini API anahtarı kullanıyorum" (Mac/iPhone geminiPaidTier): ücretsiz katmanın dakikalık sınırı uygulanmaz.
     paidTier: Boolean = false,
+    // Kota doldu beklemesi (CS-5KWE5M); uygulama hizmet ve anahtar başına ortak olanı verir ([QuotaHold.shared]).
+    // Verilmezse bu çevirmene özel; yerel modelde kota yoktur.
+    quotaHold: QuotaHold? = null,
 ) : SentenceTranslator<List<AiRequest.ContextLine>>(
-    fallback, cache, clock, budget ?: RequestBudget.shared(provider, model, key, paidTier)
+    fallback, cache, clock, budget ?: RequestBudget.shared(provider, model, key, paidTier),
+    if (provider == AiProvider.LOCAL) null else quotaHold ?: QuotaHold()
 ) {
     companion object {
         /** Kalıcı önbellek dosyasındaki motor adı (iPhone ile aynı: "gemini:<model>"). */

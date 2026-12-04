@@ -234,6 +234,12 @@ public final class SpeakerNames: @unchecked Sendable {
         "squad", "leader", "hq", "command", "control", "player", "you", "the", "a", "an", "of", "and", "friendly",
         "hostile", "female", "male", "tv", "news", "reporter", "crowd", "villager", "worker", "scientist", "nurse",
         "cop", "police",
+        // Bozuk okunan renkli ad ("It: Oh, fuck."; #1677 beta.122) zamir ya da sık sözcük olur: ad değildir, korunsaydı
+        // cümle içindeki her "It" DeepL'e çevrilmeden gidiyordu ("It's fine." → "It iyi.").
+        "it", "it's", "its", "he", "she", "we", "they", "him", "her", "his", "us", "them", "me", "my", "our", "your",
+        "this", "that", "these", "those", "there", "here", "what", "who", "why", "how", "when", "where", "yes", "yeah",
+        "no", "not", "oh", "hey", "ok", "okay", "so", "go", "do", "is", "are", "was", "be", "in", "on", "at", "to",
+        "up", "or", "if", "but", "now", "then", "well", "just", "with", "for", "from", "get", "got", "let's",
     ]
 
     /// Etiketteki addan korunacak sözcükler: en az iki harf, yalnız harf/kesme/tire, görev sözcüğü değil. Tümü büyük
@@ -288,5 +294,38 @@ public final class SpeakerNames: @unchecked Sendable {
             for word in name.split(separator: " ") where word.count >= 2 { names.insert(String(word)) }
             kept.formUnion(protectable)
         }
+    }
+
+    /// beta.122'de bozuk okunan etiketten ("It:") öğrenilip çeviride korunan zamirler; önbellekte o çeviriler kaldı.
+    /// "Her" yok: Türkçede "her" sözcüktür.
+    private static let leakable = ["It", "Its", "He", "She", "We", "They", "Him", "His", "Us", "Them", "Me", "My", "Our",
+                                   "Your", "This", "That", "What", "Who"]
+
+    /// Önbellekteki çeviri, beta.122'nin ad sanıp çevirmeden bıraktığı zamiri taşıyor mu: kaynakta ve çeviride aynı
+    /// yazılışla tam sözcük olarak geçiyor ("It's fine, flesh wound." → "It iyi, sıyrık."; #1677). Önbellek bu kaydı
+    /// yok sayar, satır yeniden çevrilir. Satır başındaki konuşan etiketi ("It: …") sayılmaz; kaynağın öteki sözcüklerinin
+    /// yarısı ya da fazlası da çeviride duruyorsa satır çevrilmemiştir (aslıyla kalan ya da yarım çeviri), zamir sızıntısı
+    /// değildir. Önbellek anahtarı sözlük izini taşıyabilir; cümle son ayraçtan sonrasıdır. Windows
+    /// (SpeakerNameGuard.LeaksKeptWord) ve Android (SpeakerNameGuard.leaksKeptWord) aynı kuralı uygular.
+    public static func leaksKeptWord(key: String, translation: String) -> Bool {
+        let source = key.split(separator: "\u{1F}", omittingEmptySubsequences: false).last.map(String.init) ?? key
+        func unlabeled(_ text: String) -> String {
+            guard let range = text.range(of: #"^\s*\p{L}+[:：]"#, options: .regularExpression) else { return text }
+            return text.replacingCharacters(in: range, with: "")
+        }
+        let body = unlabeled(source)
+        let output = unlabeled(translation)
+        let leaks = leakable.contains { word in
+            !occurring([word], in: body, exact: true).isEmpty && !occurring([word], in: output, exact: true).isEmpty
+        }
+        guard leaks else { return false }
+        let lowerLeakable = Set(leakable.map { $0.lowercased() })
+        var seen = Set<String>()
+        let others = body.split(whereSeparator: { !$0.isLetter }).map(String.init).filter { word in
+            word.count >= 3 && !lowerLeakable.contains(word.lowercased()) && seen.insert(word.lowercased()).inserted
+        }
+        let kept = others.filter { !occurring([$0], in: output, exact: false).isEmpty }.count
+        let same = body.trimmingCharacters(in: .whitespacesAndNewlines) == output.trimmingCharacters(in: .whitespacesAndNewlines)
+        return kept * 2 < others.count || (others.isEmpty && !same)
     }
 }

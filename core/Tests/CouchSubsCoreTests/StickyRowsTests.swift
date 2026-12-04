@@ -62,6 +62,11 @@ final class StickyRowsTests: XCTestCase {
         var talk = StickyRows()
         _ = talk.filter(Reading(text: "Get in the car now."), at: 0)
         XCTAssertEqual(talk.filter(Reading(text: "Get in the boat now.\nOkay."), at: 2000).text, "Get in the boat now.\nOkay.")
+        // Tümü büyük harfli altyazının benzer cümlesi (Mortal Shell II) HUD okunuşu sayılıp eski satır diye atılmaz.
+        var caps = StickyRows()
+        _ = caps.filter(Reading(text: "WHERE IS THE KEY TO THE GATE?"), at: 0)
+        XCTAssertEqual(caps.filter(Reading(text: "WHERE IS THE KING OF THE DEAD?\nFIND HIM."), at: 2000).text,
+                       "WHERE IS THE KING OF THE DEAD?\nFIND HIM.")
     }
 
     /// Konuşan adıyla başlayan satır uzun süre ekranda kalsa da görev/HUD sayılmaz (Windows, Android ile aynı).

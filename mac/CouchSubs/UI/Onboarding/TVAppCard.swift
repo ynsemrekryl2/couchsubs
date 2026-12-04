@@ -123,6 +123,8 @@ struct TVAppCard: View {
                     HintText(text: "3. Turn Developer mode On, type this computer's address as Host PC IP: \(computer) and press OK.")
                     otherAddresses
                     HintText(text: "4. Restart the TV: hold the power button on the remote and keep holding until the TV turns off and comes back on with the Samsung logo (about 5 seconds); letting go when it turns off only puts it on standby. If no logo appears, unplug the TV for 30 seconds. This screen continues by itself.")
+                    // Adres modemde her seferinde değişiyorsa (X, 3 kişi) kalıcı çözüm: sabit IP.
+                    HintText(text: LocalizedStringKey(TVOpenText.fixedAddressHint))
                     Button("Try again") { Task { await model.refreshTVApp() } }.buttonStyle(.secondary)
                 }
                 // Host PC IP düzeltilip TV yeniden başlayınca kendiliğinden devam eder.

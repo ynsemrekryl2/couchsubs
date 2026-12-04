@@ -48,4 +48,31 @@ class TranslationCacheTest {
         assertEquals("Yeni", reloaded.get("Run!"))
         assertEquals("Zıpla!", reloaded.get("Jump!"))
     }
+
+    /**
+     * #1677 (beta.122, GTA 6): "It" ad sanılıp çevirmeden bırakılan kayıtlar önbellekte kaldı; yeniden çevrilir
+     * (Windows: GlossaryTests, Mac/iPhone: SubtitleTextTests).
+     */
+    @Test
+    fun pronounKeptByOldNameGuardIsRetranslated() {
+        val names = SpeakerNameGuard()
+        names.learn("It")
+        names.learn("This")
+        names.learn("Raul")
+        assertEquals(setOf("Raul"), names.protected)
+
+        assertEquals(true, SpeakerNameGuard.leaksKeptWord("It's fine, flesh wound.", "It iyi, sadece sıyrık."))
+        assertEquals(true, SpeakerNameGuard.leaksKeptWord("abc\u001FIt takes a little getting used to, I know.", "It biraz alışmak gerektiriyor, biliyorum."))
+        assertEquals(false, SpeakerNameGuard.leaksKeptWord("It's fine, flesh wound.", "İyiyim, sadece sıyrık."))
+        // Etiket ve aslıyla aynı kalan çeviri sayılmaz; "Her" Türkçede sözcüktür.
+        assertEquals(false, SpeakerNameGuard.leaksKeptWord("It: Oh, fuck.", "It: Siktir."))
+        assertEquals(false, SpeakerNameGuard.leaksKeptWord("It", "It"))
+        assertEquals(false, SpeakerNameGuard.leaksKeptWord("Her car is here.", "Her şey yolunda."))
+
+        val cache = TranslationCache(cacheFile())
+        cache.store("It's fine, flesh wound.", "It iyi, sadece sıyrık.")
+        cache.store("Raul: Go!", "Raul: Git!")
+        assertNull(cache.get("It's fine, flesh wound."))
+        assertEquals("Raul: Git!", cache.get("Raul: Go!"))
+    }
 }

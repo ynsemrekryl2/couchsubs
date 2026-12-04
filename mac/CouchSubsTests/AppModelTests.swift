@@ -932,11 +932,11 @@ final class AppModelRunTests: XCTestCase {
         super.tearDown()
     }
 
-    private func readyModel(_ services: FakeServices) -> AppModel {
+    private func readyModel(_ services: FakeServices, tv: LGTV = LGTV(name: "LG TV", host: "127.0.0.1")) -> AppModel {
         let store = MemoryStore()
         store.save(Data(repeating: 1, count: 8), for: StoreKey.accountId)
         store.save(RegisteredConsole(host: "192.168.1.253", name: "PS5", registKey: Data(repeating: 0x31, count: 16), morning: Data(repeating: 2, count: 16)), for: StoreKey.console)
-        store.save(LGTV(name: "LG TV", host: "127.0.0.1"), for: StoreKey.tv)
+        store.save(tv, for: StoreKey.tv)
         store.save("tv-key", for: StoreKey.tvKey)
         return AppModel(services: services, store: store, defaults: .isolated())
     }
@@ -957,6 +957,24 @@ final class AppModelRunTests: XCTestCase {
         XCTAssertEqual(keeper.reconnects, 1)
         model.stop()
         XCTAssertNil(model.tvOpenProblem)
+    }
+
+    /// X (Samsung QN70F, beta.122; 3 kişi): bu Mac'in adresi modemde değişince TV sdb'yi reddediyor, Tizen 9.0 8002'deki
+    /// açmayı yok sayıyor; ana ekran genel neden yerine iki adresi söyler.
+    func testSamsungOpenFailureFindsTheChangedHostPcIp() async throws {
+        let services = FakeServices()
+        services.samsungCheck = SamsungPreflight(info: SamsungDeveloperInfo(developerMode: true, developerIp: "192.168.1.50"),
+                                                 computerAddress: "192.168.1.34")
+        let model = readyModel(services, tv: LGTV(name: "Samsung", host: "127.0.0.1", brand: .samsung))
+        model.settings.output = .tv
+        await model.start()
+        services.onOpenResult?(.notOpened)
+        for _ in 0..<100 where model.hostPcDrift == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.tvOpenProblem, .notOpened)
+        XCTAssertEqual(model.hostPcDrift, SamsungHostPcDrift(device: "192.168.1.34", hostPcIp: "192.168.1.50"))
+        model.retryTVOpen()
+        XCTAssertNil(model.hostPcDrift)
+        model.stop()
     }
 
     /// Bekçi TV'yi yeni adreste bulunca (onMoved) açma sonucu yine ana ekrana gelir; yalnız yerine yenisi kurulan

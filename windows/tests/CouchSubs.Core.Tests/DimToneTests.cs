@@ -95,6 +95,34 @@ public class DimToneTests
         Assert.NotNull(tone.Table);
     }
 
+    // CS-YX3SRZ (#1385, beta.122): siyahı 22–27, beyazı ≤155 olan yayında karanlık sahne en koyuyu 27'ye indirince kural
+    // 97 kez bırakılıyordu (beyaz hiç görülmemişken). Soluk durumda yalnız gerçek siyah ya da beyaz bırakır.
+    [Fact]
+    public void DarkSceneOfADimStreamKeepsItOpenUntilRealBlackOrWhite()
+    {
+        var tone = DimTone.Limited();
+        var dim = Histogram((30, 300), (60, 600), (142, 100));
+        for (var i = 0; i < DimTone.Run; i++) tone.Observe(dim, 1000);
+        Assert.NotNull(tone.Table);
+        Assert.Null(tone.Observe(Histogram((27, 500), (50, 400), (120, 100)), 1000));
+        Assert.NotNull(tone.Table);
+        Assert.Null(tone.Observe(Histogram((22, 900), (23, 100)), 1000));
+        Assert.NotNull(tone.Table);
+        Assert.Contains("artık soluk değil", tone.Observe(Histogram((17, 300), (60, 600), (142, 100)), 1000));
+        Assert.Null(tone.Table);
+        for (var i = 0; i < DimTone.Run + 5; i++) tone.Observe(Histogram((27, 300), (60, 600), (142, 100)), 1000);
+        Assert.Null(tone.Table);
+        for (var i = 0; i < DimTone.Run; i++) tone.Observe(dim, 1000);
+        Assert.Contains("artık soluk değil", tone.Observe(Histogram((27, 300), (60, 600), (200, 100)), 1000));
+        // Tam aralıkta (Windows RGB) gerçek siyah eşiği 5.
+        var full = DimTone.Full();
+        for (var i = 0; i < DimTone.Run; i++) full.Observe(Histogram((16, 300), (60, 600), (140, 100)), 1000);
+        Assert.NotNull(full.Table);
+        Assert.Null(full.Observe(Histogram((8, 300), (60, 600), (140, 100)), 1000));
+        Assert.NotNull(full.Observe(Histogram((2, 300), (60, 600), (140, 100)), 1000));
+        Assert.Null(full.Table);
+    }
+
     [Fact]
     public void DarkSceneIsNotStretchedBeyondTheMinimumWhite()
     {

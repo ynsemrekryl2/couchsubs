@@ -38,6 +38,38 @@ public class GlossaryTests
         Assert.Same(gow, gow.KeepingNames(names.Protected, "Nothing here."));
     }
 
+    /// <summary>
+    /// #1677 (beta.122, GTA 6): renkli ad "It:" okununca "It" ad sanılıp her cümlede DeepL'e çevrilmeden gidiyordu
+    /// ("It's fine." → "It iyi."). Zamir ve sık sözcük ad olmaz; önbellekte kalan o çeviriler yeniden çevrilir.
+    /// Mac: SubtitleTextTests, Android: SpeakerNameGuardTest.
+    /// </summary>
+    [Fact]
+    public void PronounLabelIsNotKeptAndItsCachedTranslationIsRetranslated()
+    {
+        var names = new SpeakerNameGuard();
+        names.Learn("It");
+        names.Learn("This");
+        names.Learn("Raul");
+        Assert.Equal(["Raul"], names.Protected);
+        var gow = Gow;
+        Assert.Same(gow, gow.KeepingNames(names.Protected, "It's fine, flesh wound. This is it."));
+
+        Assert.True(SpeakerNameGuard.LeaksKeptWord("It's fine, flesh wound.", "It iyi, sadece sıyrık."));
+        Assert.True(SpeakerNameGuard.LeaksKeptWord("abc\u001FIt takes a little getting used to, I know.", "It biraz alışmak gerektiriyor, biliyorum."));
+        Assert.False(SpeakerNameGuard.LeaksKeptWord("It's fine, flesh wound.", "İyiyim, sadece sıyrık."));
+        // Etiket ve aslıyla aynı kalan çeviri sayılmaz; "Her" Türkçede sözcüktür.
+        Assert.False(SpeakerNameGuard.LeaksKeptWord("It: Oh, fuck.", "It: Siktir."));
+        Assert.False(SpeakerNameGuard.LeaksKeptWord("It", "It"));
+        Assert.False(SpeakerNameGuard.LeaksKeptWord("Her car is here.", "Her şey yolunda."));
+
+        var cache = new TranslationCache();
+        cache.Store("It's fine, flesh wound.", "It iyi, sadece sıyrık.");
+        cache.Store("Raul: Go!", "Raul: Git!");
+        Assert.False(cache.TryGet("It's fine, flesh wound.", out _));
+        Assert.True(cache.TryGet("Raul: Go!", out var kept));
+        Assert.Equal("Raul: Git!", kept);
+    }
+
     [Fact]
     public void ParsesTermsAndKeepNames()
     {

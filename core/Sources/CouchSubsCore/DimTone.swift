@@ -25,6 +25,8 @@ public struct DimTone {
     let high: Int
     let low: Int
     let minWhite: Int
+    /// Soluk durumdan çıkmak için gerçek siyah: en koyu yüzde bir bunun altına inmeli (#1385, CS-YX3SRZ; `low` yalnız başlama eşiği).
+    var deep: Int = 20
 
     private var count = 0
     private var lo = 255
@@ -33,9 +35,9 @@ public struct DimTone {
     public private(set) var table: [Int]?
 
     /// Tam aralıklı parlaklık (RGB'den; Mac/iPhone ve Windows).
-    public static func full() -> DimTone { DimTone(black: 0, white: 255, high: 191, low: 14, minWhite: 121) }
+    public static func full() -> DimTone { DimTone(black: 0, white: 255, high: 191, low: 14, minWhite: 121, deep: 5) }
     /// Sınırlı aralıklı parlaklık (Android'in ölçeği; testler için).
-    public static func limited() -> DimTone { DimTone(black: 16, white: 235, high: 180, low: 28, minWhite: 120) }
+    public static func limited() -> DimTone { DimTone(black: 16, white: 235, high: 180, low: 28, minWhite: 120, deep: 20) }
 
     /// Bir örneğin parlaklık histogramı (256 kutu, `total` nokta). Görüntü soluk olmaya başladıysa ya da olmaktan
     /// çıktıysa günlük satırı döner.
@@ -44,7 +46,9 @@ public struct DimTone {
         let darkest = Self.percentile(histogram, total: total, share: 0.01)
         let brightest = Self.percentile(histogram, total: total, share: 0.995)
         let was = table != nil
-        guard brightest < high, darkest >= low else {
+        // Soluk durumda karanlık sahnenin en koyusu `low`un biraz altına inince bırakılmaz (#1385, CS-YX3SRZ: 97 bırakmanın
+        // hepsi en koyu 22–27, beyaz hiç görülmemişken); yalnız gerçek beyaz ya da gerçek siyah (`deep`) bırakır.
+        guard brightest < high, darkest >= (was ? deep : low) else {
             count = 0
             lo = 255
             hi = 0

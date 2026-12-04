@@ -79,6 +79,8 @@ public sealed class TranslationCache
         lock (_gate)
         {
             LoadIfNeeded();
+            // beta.122'nin zamiri ad sanıp çevirmeden bıraktığı kayıt yeniden çevrilir (#1677).
+            if (_entries.TryGetValue(key, out var stale) && SpeakerNameGuard.LeaksKeptWord(key, stale.Value)) _entries.Remove(key);
             if (_entries.TryGetValue(key, out var entry))
             {
                 _entries[key] = (entry.Value, ++_tick);

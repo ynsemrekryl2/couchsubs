@@ -28,6 +28,10 @@ class StickyRowsTest {
         val talk = StickyRows()
         talk.text("Get in the car now.", 0)
         assertEquals("Get in the boat now.\nOkay.", talk.text("Get in the boat now.\nOkay.", 2000))
+        // Tümü büyük harfli altyazının benzer cümlesi (Mortal Shell II) HUD okunuşu sayılıp eski satır diye atılmaz.
+        val caps = StickyRows()
+        caps.text("WHERE IS THE KEY TO THE GATE?", 0)
+        assertEquals("WHERE IS THE KING OF THE DEAD?\nFIND HIM.", caps.text("WHERE IS THE KING OF THE DEAD?\nFIND HIM.", 2000))
     }
 
     @Test fun objectiveUnderChangingDialogueIsDropped() {
