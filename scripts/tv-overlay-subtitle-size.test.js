@@ -59,6 +59,7 @@ function render(cssWidth, cssHeight, ratio, android) {
     function $(id) { return document.getElementById(id); }
     function hideSubtitle() {}
     function resolveLayers() {}
+    function avoidRegions() {}
     function dimmedColor(id, color) { return color; }
     var diag = { regions: 0, big: 0 };
     var setApart = true, bandShape = false, SUBTITLE_BAND = 0, placement = 'cover', currentBox = ${JSON.stringify(BOX)}, fontBase = 46;

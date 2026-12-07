@@ -113,7 +113,8 @@ class TextStyleSamplerTest {
     /**
      * GTA 6 duraklatma menüsü (#1339): otomatik alan sütunun yazısından yalnız bir karo geniştir. Yanına yazmanın boş alanı
      * alanın karesinde ölçülünce en uzun satır ("Photo Studio") sağa sığmıyor, liste dağılıp satır örtülüyordu. Boş alan
-     * bütün karede ölçülür: sütunun bütün satırları aynı yanda, Türkçeleri tek hizada (Mac ve Windows aynı).
+     * bütün karede ölçülür: sütunun bütün satırları aynı yanda; sağ kenarlar dağınık olduğu için her Türkçe kendi satırının
+     * hemen sağında (#1735: "Yardım" en uzun satırın ucunda başlıyordu) (Mac ve Windows aynı).
      */
     @Test
     fun menuColumnIsMeasuredOnTheWholeFrame() {
@@ -139,14 +140,13 @@ class TextStyleSamplerTest {
             reading, region, crop, modes = true, kind = ScreenTextKind.MENU, screen = screen)
         val paints = candidate.blocks!!.mapNotNull { it.paint }
         assertEquals(rows.size, paints.size)
-        val left = paints[0].spot!!.left
         for ((paint, row) in paints.zip(rows)) {
             assertEquals(row.first, TextPaint.MODE_BESIDE, paint.mode)
             val spot = paint.spot!!
-            // Sağda, kendi satırının hizasında, ortak hizada.
+            // Sağda, kendi satırının hizasında, kendi satırının hemen yanında (en çok bir satır yüksekliği).
             assertTrue(row.first, spot.left >= row.third / 640.0)
+            assertTrue(row.first, spot.left - paint.cover.right <= 14.0 / 640)
             assertEquals(row.first, paint.cover.top, spot.top, 1e-9)
-            assertEquals(row.first, left, spot.left, 1e-9)
         }
     }
 

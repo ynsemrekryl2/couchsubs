@@ -11,4 +11,8 @@ public enum AppIdentity {
     public static let sourceURL = URL(string: "https://github.com/yorulmazsinan/couchsubs")!
     public static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
     public static let serverPort: UInt16 = 8787
+    /// 8787 başka bir uygulamadaysa sırayla denenen yedek portlar (#1709). TV uygulaması (0.9.140) bilgisayarı/telefonu
+    /// adres verilmeden ararken bunları da sorar; eskiden sunucu rastgele bir porta düşüyor, TV onu hiç bulamıyordu.
+    /// Windows, Android ve TV uygulamasındaki listeyle aynı. 8788 Linux sunucusunun panel portu olduğu için atlanır.
+    public static let serverFallbackPorts: [UInt16] = [8790, 8791]
 }

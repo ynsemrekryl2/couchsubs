@@ -829,8 +829,11 @@ final class ReadQueueTests: XCTestCase {
 
         // Uyarı gerçek duruma uyar: yedek hızlı düzeyde okurken uyarı var; isabetli okuyorsa kalıcı okuyucudur, uyarı yok.
         XCTAssertTrue(queue.showsRescueNotice)
+        // Satır yeri vermeyen yedekte (Canlı Metin) okunuyor: telefonun yeri kapatılır, TV'de not (#1704).
+        XCTAssertTrue(queue.readsWithoutPlaces)
         rescuer.isFullQuality = true
         XCTAssertFalse(queue.showsRescueNotice)
+        XCTAssertFalse(queue.readsWithoutPlaces)
         XCTAssertTrue(queue.isRescuing)
 
         // Kilit serbest: bırakılan okuma ve takılı kopya biter; asıl okuyucuya dönülür, yedek kapatılır.
@@ -838,6 +841,7 @@ final class ReadQueueTests: XCTestCase {
         for _ in 0..<200 where queue.isRescuing { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(queue.isRescuing)
         XCTAssertFalse(queue.isPrimaryParked)
+        XCTAssertFalse(queue.readsWithoutPlaces)
         XCTAssertNil(queue.stalledMs)
         // Olaylar durum değiştikten sonra yazılır; iki okuma (bırakılan ve takılı kopya) aynı anda biter.
         for _ in 0..<100 where !events.all.contains(.abandonedFinished(stillStuck: 0)) || Self.count(events, Self.isRecovered) == 0 {
@@ -935,6 +939,91 @@ final class ReadQueueTests: XCTestCase {
         XCTAssertEqual(primary.text, "asıl")
         XCTAssertGreaterThan(rescuer.standDowns.value, 0)
     }
+
+    /// #1731 (CS-6KD36K, iPhone 1.0.21) ve #1737 (iPhone 1.0.22, 3 kez): takılan Vision isteği iptale rağmen hiç dönmedi,
+    /// yeniden kurulan okuyucu da takıldı, okumalar satır yeri vermeyen Canlı Metin'e geçti ve uygulama kapatılana dek
+    /// orada kaldı: kilitten çıkmanın tek yolu bırakılan okumanın bitmesiydi, asıl okuyucu bir daha denenmiyordu. Artık
+    /// yedek yersizken asıl okuyucu aralıklı olarak yeni kuyrukta sınanır; takılı istekler hiç dönmese de Vision
+    /// serbestse asıl okuyucuya dönülür. Tutmayan sınamanın aralığı uzar, sınama sayısı sınırlıdır.
+    func testParkedOnPlacelessRescueProbesPrimaryAndReturnsWhileStuckReadsNeverFinish() async throws {
+        defer { VisionReader.useFastLevel = false }
+        let stuck = Hang()
+        defer { stuck.release() }
+        let healed = Counter()
+        let queue = ReadQueue(label: "test.parked.probe", timeoutMs: 50, subtitleTimeoutMs: 20, abandonStallAfterMs: 100,
+                              abandonRetryMs: 30, parkedProbeMs: 150)
+        let rescuer = FakeRescuer()
+        rescuer.isFullQuality = false
+        queue.rescuer = rescuer
+        queue.rescuesOnlyWhenParked = true
+        let events = Events()
+        queue.onEvent = { events.add($0) }
+        // Kilit sürerken asıl okuyucudaki her istek takılır ve hiç dönmez (iptal de etmez).
+        let read: @Sendable () throws -> Reading = {
+            if ReadQueue.activeRescuer == nil, healed.value == 0 { stuck.wait() }
+            return try Self.rescuedOrPrimary()
+        }
+
+        _ = try? await queue.run(read)
+        for _ in 0..<200 where Self.count(events, Self.isAbandoned) == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        _ = try? await queue.run(read)
+        XCTAssertTrue(queue.isPrimaryParked)
+        XCTAssertTrue(queue.readsWithoutPlaces)
+        let rescued = try await queue.run(read)
+        XCTAssertEqual(rescued.text, "yedekten")
+
+        // Kilit sürerken sınama tutmaz: okumalar yedekte sürer, kilitli kalınır, sonraki sınama daha geç.
+        for _ in 0..<300 where Self.count(events, Self.isProbing) < 1 {
+            _ = try? await queue.run(read)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(events.all.first(where: Self.isProbing), .probing(attempt: 1, nextInMs: 300))
+        for _ in 0..<50 { _ = try? await queue.run(read); try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(queue.isPrimaryParked, "tutmayan sınamadan sonra kilitli kalınır")
+        XCTAssertFalse(events.all.contains(where: Self.isRebuilt))
+
+        // Vision serbest kalır (takılı istekler hâlâ dönmüyor): sıradaki sınamada asıl okuyucuya dönülür.
+        healed.add()
+        for _ in 0..<400 where queue.isPrimaryParked || queue.isRescuing {
+            _ = try? await queue.run(read)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(queue.isPrimaryParked)
+        XCTAssertFalse(queue.readsWithoutPlaces)
+        XCTAssertTrue(events.all.contains(where: Self.isRebuilt))
+        XCTAssertFalse(events.all.contains { if case .abandonedFinished = $0 { true } else { false } },
+                       "takılı istekler hiç bitmedi; dönüş sınamayla")
+        let primary = try await queue.run(read)
+        XCTAssertEqual(primary.text, "asıl")
+    }
+
+    /// Yedek isabetliyse (Mac: ayrı süreçteki yardımcı) kilitliyken asıl okuyucu sınanmaz: altyazı zaten tam kalitede.
+    func testParkedOnFullQualityRescueDoesNotProbe() async throws {
+        defer { VisionReader.useFastLevel = false }
+        let vision = VisionLock()
+        defer { vision.free() }
+        let queue = ReadQueue(label: "test.parked.noprobe", timeoutMs: 5000, subtitleTimeoutMs: 80, abandonStallAfterMs: 200,
+                              parkedProbeMs: 50)
+        queue.rescuer = FakeRescuer()
+        let events = Events()
+        queue.onEvent = { events.add($0) }
+        let read: @Sendable () throws -> Reading = {
+            if ReadQueue.activeRescuer == nil { vision.pass() }
+            return try Self.rescuedOrPrimary()
+        }
+        _ = try? await queue.run(priority: .subtitle, read)
+        for _ in 0..<200 where Self.count(events, Self.isAbandoned) == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<200 where !queue.isPrimaryParked {
+            _ = try? await queue.run(priority: .subtitle, read)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(queue.isPrimaryParked)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(queue.probeParked())
+        XCTAssertFalse(events.all.contains(where: Self.isProbing))
+    }
+
+    private static func isProbing(_ event: ReadQueue.Event) -> Bool { if case .probing = event { true } else { false } }
 
     /// Yedek de takılırsa bırakılır ve yeniden denenir; art arda sınır dolunca okumalar eskisi gibi `stuck` alır (#1503).
     func testParkedOnlyRescueThatAlsoHangsGivesUp() async throws {

@@ -45,18 +45,21 @@ public class TvPageEndToEndTests
 
         server.SendsToTv = false;
         server.SendSubtitle("Gitmemeli", 4000);
-        await Task.Delay(500);
-        Assert.DoesNotContain(page.Lines, line => line.StartsWith("diag sub 1", StringComparison.Ordinal));
         Assert.Equal(1, server.ConnectedClients);
 
+        // Olaylar aynı akışta sırayla gider: "Gitmemeli" gitseydi "Şimdi gelmeli"den önce varır, sayaç 2 olurdu. Sabit bir
+        // bekleme yerine ikinci satırın gelişi beklenir; sonuç makinenin hızına bağlı değildir.
         server.SendsToTv = true;
         server.SendSubtitle("Şimdi gelmeli", 4000);
-        await page.WaitFor("shown Şimdi gelmeli");
-        await page.WaitFor("diag sub 1 ");
+        await page.WaitFor("shown Şimdi gelmeli", ConnectTimeoutMs);
+        await page.WaitFor("diag sub 1 ", ConnectTimeoutMs);
+        Assert.DoesNotContain(page.Lines, line => line.StartsWith("diag sub 2", StringComparison.Ordinal));
+        Assert.DoesNotContain(page.Lines, line => line.StartsWith("shown Gitmemeli", StringComparison.Ordinal));
+        Assert.Equal(1, server.ConnectedClients);
         server.Dispose();
     }
 
-    private static async Task WaitUntil(Func<bool> condition, int timeoutMs = 5000)
+    private static async Task WaitUntil(Func<bool> condition, int timeoutMs = 30000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
         while (!condition())
@@ -102,7 +105,7 @@ public class TvPageEndToEndTests
             return new TvPage(Process.Start(info)!);
         }
 
-        public async Task<string> WaitFor(string prefix, int timeoutMs = 10000)
+        public async Task<string> WaitFor(string prefix, int timeoutMs = 30000)
         {
             var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
             while (true)

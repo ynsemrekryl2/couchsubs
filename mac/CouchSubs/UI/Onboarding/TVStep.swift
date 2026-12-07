@@ -145,6 +145,11 @@ struct TVStep: View {
                 break
             }
         }
+        // LG kumanda kapıları (3001/3000) bağlanmadı: LG Connect Apps (yeni TV'lerde Mobile TV On) kapalıyken TV bağlantıyı
+        // kabul etmez, izin sorusu hiç çıkmaz (#1725, OLED55B7V-Z webOS 3.5; Windows TvAppMessages ile aynı).
+        if brand == .lg, case SSAPClient.SSAPError.cannotConnect = error {
+            return String(localized: "The TV did not accept the connection. On the TV, turn on LG Connect Apps (Settings › Network; on newer TVs it is called Mobile TV On), make sure the TV is on and on the same network, then press Connect again.")
+        }
         return String(localized: "The TV did not respond. Make sure it is on and on the same network.")
     }
 }

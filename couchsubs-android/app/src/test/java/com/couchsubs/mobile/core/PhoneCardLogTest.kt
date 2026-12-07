@@ -92,4 +92,59 @@ class PhoneCardLogTest {
     private companion object {
         const val PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGM4YaMBRwzEcQDxwxLBXOwG1wAAAABJRU5ErkJggg=="
     }
+    private fun read(text: String, role: ScreenPhoneCard.Role, top: Double, bottom: Double) =
+        ScreenTranslation.Group(listOf(text), TextBox(0.6, 0.2 + top * 0.6, 0.8, 0.2 + bottom * 0.6), 0.02,
+            phone = ScreenPhoneCard.Placement(role, TextBox(0.1, top, 0.9, bottom)))
+
+    private fun line(text: String, top: Double, bottom: Double) =
+        TextLine(text, TextBox(0.6, 0.2 + top * 0.6, 0.8, 0.2 + bottom * 0.6), phoneBox = TextBox(0.1, top, 0.9, bottom))
+
+    /**
+     * X @ErgencMehdi (CS-Q4QVHN, Windows beta.123): "en alttaki mesajı çevirmiyor"; özet satırında alttaki balonun yalnız ilk
+     * dört sözcüğü vardı. Satır artık en alttaki grubun tam metnini, türünü, alt kenarını ve altında gruba girmeyen satırları
+     * verir (Mac/iPhone ve Windows aynı metin).
+     */
+    @Test
+    fun rowsLineTellsTheBottomGroupAndLinesBelowIt() {
+        val groups = listOf(
+            read("Lucia", ScreenPhoneCard.Role.HEADER, 0.05, 0.09),
+            read("You looked super calm meditating, you should get centered more often.", ScreenPhoneCard.Role.INCOMING, 0.40, 0.55),
+            read("Sure, I'll give them a try to look deep within myself and find out I'm an asshole.", ScreenPhoneCard.Role.OUTGOING, 0.70, 0.99),
+        )
+        assertEquals(" || en alttaki: bubble \"Sure, I'll give them a try to look deep within myself and find out I'm an asshole.\" " +
+            "(alt 0.99, telefon ekranının alt kenarında); altında gruba girmeyen 2 satır: \"Typing...\" / \"state of Leonida?\" ekranın dışında",
+            PhoneRowsLog.bottomRead(groups, listOf(line("Lucia", 0.05, 0.09), line("an asshole.", 0.95, 0.99), line("Typing...", 0.99, 1.01),
+                line("state of Leonida?", 1.0, 1.04), line("…", 1.0, 1.02))))
+        assertEquals(" || en alttaki: header \"Lucia\" (alt 0.09)", PhoneRowsLog.bottomRead(listOf(groups[0]), null))
+        assertEquals("", PhoneRowsLog.bottomRead(listOf(ScreenTranslation.Group(listOf("x"), TextBox(0.0, 0.0, 1.0, 1.0), 0.02)), null))
+
+        // Alttaki balonun okunuşu değişince (ilk dört sözcük aynı olsa da) yeni satır yazılır; 5 sn sınırı sürer.
+        val log = PhoneRowsLog()
+        assertTrue(log.line(groups, 0) != null)
+        val cut = listOf(groups[0], groups[1], read("Sure, I'll give them", ScreenPhoneCard.Role.OUTGOING, 0.70, 0.75))
+        assertNull(log.line(cut, 2_000))
+        assertTrue(log.line(cut, 6_000)!!.endsWith("en alttaki: bubble \"Sure, I'll give them\" (alt 0.75)"))
+    }
+
+    /**
+     * Kısmi gönderi (çevirisi bekleyen balon var) "kısmi" etiketli; ondan sonraki ilk tam gönderi 5 sn sınırına ve yinelenme
+     * kuralına bakılmadan "kısmi gönderiden sonra" diye yazılır; satır en alttaki öğenin rolünü ve özgün metnini verir.
+     */
+    @Test
+    fun layoutAfterPartialSendIsAlwaysWrittenWithTheBottomItem() {
+        val top = item("Hey! Get this, Kat and Mattia are throwing a party", ScreenPhoneCard.Role.MESSAGE, 0.30, translation = "Hey! Kat ve Mattia parti veriyor")
+        val bottom = item("Sure, I'll give them a try.", ScreenPhoneCard.Role.OPTION, 0.80, translation = "Tabii, bir deneyeyim.")
+        val log = PhoneCardLog()
+        assertEquals("telefon düzeni (Yanda Panel): 2 öğe [message 1, option 1]; liste kartı yok; en alttaki: option \"Sure, I'll give them a try.\"",
+            log.layout(listOf(top, bottom), true, 0))
+        assertEquals("telefon düzeni (Yanda Panel, kısmi): 1 öğe [message 1]; liste kartı yok; en alttaki: message " +
+            "\"Hey! Get this, Kat and Mattia are throwing a party\"; çevirisi bekleyen 1 balon", log.layout(listOf(top), true, 6_000, pending = 1))
+        assertEquals("telefon düzeni (Yanda Panel, kısmi gönderiden sonra): 2 öğe [message 1, option 1]; liste kartı yok; en alttaki: option " +
+            "\"Sure, I'll give them a try.\"", log.layout(listOf(top, bottom), true, 6_500))
+        assertNull(log.layout(listOf(top, bottom), true, 7_000))
+        assertNull(log.layout(listOf(top), true, 8_000, pending = 1))
+        assertTrue(log.layout(listOf(top, bottom), true, 8_200)!!.contains("kısmi gönderiden sonra"))
+        assertEquals("telefon düzeni (Yanda Panel, kısmi): boş, telefonun kutusu kaldırıldı; çevirisi bekleyen 3 balon",
+            PhoneCardLog.layoutText(emptyList(), true, 3, false))
+    }
 }

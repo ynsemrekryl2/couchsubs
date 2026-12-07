@@ -19,6 +19,28 @@ public class PhoneSteadyTests
         ["Ok"] = "Tamam",
     };
 
+    /// <summary>
+    /// #1385 (CS-3XU7G3): aynı haber makalesi bir okumada kartlar, sonrakinde tek dev balon sayılıyordu; kartlı sayfanın
+    /// tek balon okunuşu DegradedTurns okuma sürmeden düzeni değiştirmez, başka sayfaya geçiş KindTurns ile (Mac ve Android ile aynı).
+    /// </summary>
+    [Fact]
+    public void ArticleReadAsOneBubbleNeedsTheDegradedTurnsToReplaceItsCards()
+    {
+        const string shown = "Police are being accused of slow walking the case The robberies were carried out by a masked duo";
+        Assert.Equal(PhoneSteady.PageKind.Cards, PhoneSteady.KindOf([ScreenPhoneCard.Role.Card, ScreenPhoneCard.Role.Card]));
+        Assert.Equal(PhoneSteady.PageKind.Other, PhoneSteady.KindOf([ScreenPhoneCard.Role.Message]));
+        Assert.Equal(PhoneSteady.PageKind.List, PhoneSteady.KindOf([ScreenPhoneCard.Role.Contact, ScreenPhoneCard.Role.Preview]));
+        Assert.True(PhoneSteady.SamePage(shown, "Police are being accused of slow walking the case robberies"));
+        Assert.False(PhoneSteady.SamePage(shown, "Hey are you coming to the party tonight or not"));
+        Assert.Equal(PhoneSteady.DegradedTurns, PhoneSteady.TurnsToChange(PhoneSteady.PageKind.Cards, PhoneSteady.PageKind.Other,
+            shown, "Police are being accused of slow walking the case"));
+        Assert.Equal(1, PhoneSteady.TurnsToChange(PhoneSteady.PageKind.Cards, PhoneSteady.PageKind.Other,
+            shown, "Hey are you coming to the party tonight"));
+        Assert.Equal(1, PhoneSteady.TurnsToChange(PhoneSteady.PageKind.Other, PhoneSteady.PageKind.Cards, shown, shown));
+        Assert.Equal(PhoneSteady.KindTurns, PhoneSteady.TurnsToChange(PhoneSteady.PageKind.List, PhoneSteady.PageKind.Other, shown, shown));
+        Assert.Equal(PhoneSteady.DegradedTurns, PhoneSteady.TurnsToChange(PhoneSteady.PageKind.List, PhoneSteady.PageKind.Cards, shown, ""));
+    }
+
     [Fact]
     public void SameMessageReadSlightlyDifferentlyKeepsItsTranslation()
     {

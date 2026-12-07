@@ -11,6 +11,40 @@ import java.net.Socket
 
 /** TV uygulamalarının (LG, Samsung, Android TV) okuduğu olay biçimi: Windows'taki SubtitleServerTests ile aynı çıktı. */
 class SubtitleServerTest {
+    /**
+     * #1709: istenen port başka bir uygulamadaysa sabit yedek porta geçilir ve dolu port bildirilir; eskiden Android'de
+     * sunucu hiç açılmıyordu (Mac/iPhone ve Windows'ta rastgele porta düşülüyor, TV onu bulamıyordu).
+     */
+    @Test
+    fun busyPortFallsBackToFixedBackupPort() {
+        java.net.ServerSocket(0).use { holder ->
+            val busy = holder.localPort
+            val backup = java.net.ServerSocket(0).use { it.localPort }
+            val server = SubtitleServer(port = busy).apply { fallbackPorts = listOf(backup) }
+            try {
+                assertEquals(backup, server.start())
+                assertEquals(busy, server.busyPort)
+            } finally {
+                server.stop()
+            }
+        }
+        val free = SubtitleServer(port = 0)
+        try {
+            free.start()
+            assertEquals(null, free.busyPort)
+        } finally {
+            free.stop()
+        }
+    }
+
+    @Test
+    fun fixedBackupPortsAndPortLogLine() {
+        assertEquals(listOf(8790, 8791), SubtitleServer.FALLBACK_PORTS)
+        assertEquals("Altyazı sunucusu 8787 portunda dinliyor", SubtitleServer.portLogLine(8787, null))
+        assertEquals("Altyazı sunucusu 8790 portunda dinliyor; 8787 başka bir uygulamada (TV adres verilmeden bulamayabilir)",
+            SubtitleServer.portLogLine(8790, 8787))
+    }
+
     @Test
     fun subtitleFrameMatchesDesktop() {
         val frame = SubtitleServer.subtitleFrame("Merhaba", 4000, TextBox(0.25, 0.8, 0.75, 0.87499), at = 1700000000000)

@@ -110,7 +110,8 @@ class PhoneOptionTest {
         assertEquals("header: Linda | bubble: I saw you with… | option: Thanks for the heads… | note: New messages",
             PhoneChat.rowSummary(groups))
         val log = PhoneRowsLog()
-        assertEquals("telefon satırları: " + PhoneChat.rowSummary(groups), log.line(groups, 1_000))
+        assertEquals("telefon satırları: " + PhoneChat.rowSummary(groups) + " || en alttaki: note \"New messages\" (alt 0.10)",
+            log.line(groups, 1_000))
         assertNull(log.line(groups, 20_000))
         assertNull(log.line(groups.take(2), 2_000))
         assertNotNull(log.line(groups.take(2), 7_000))

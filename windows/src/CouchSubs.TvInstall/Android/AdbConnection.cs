@@ -220,7 +220,64 @@ public sealed class AdbConnection : IAsyncDisposable
     /// Bir hizmet açar (ör. <c>shell:…</c>, <c>exec:…</c>), varsa girdiyi gönderir ve hizmet kapanana kadar
     /// çıktıyı toplar.
     /// </summary>
-    public async Task<string> RunAsync(string service, Stream? input = null, CancellationToken cancellationToken = default)
+    public async Task<string> RunAsync(string service, Stream? input = null, CancellationToken cancellationToken = default) =>
+        Encoding.UTF8.GetString(await RunCoreAsync(service, input, null, cancellationToken));
+
+    /// <summary>
+    /// Dosyayı TV'ye gönderir (<c>sync:</c> hizmeti: SEND "yol,kip", DATA parçaları, DONE; TV OKAY ya da FAIL+ileti yazar).
+    /// <c>cmd package</c> olmayan Android 7 öncesi TV'lerde APK önce böyle gönderilip <c>pm install</c> ile kurulur
+    /// (iPhone/Android telefondaki <c>push</c> ile aynı).
+    /// </summary>
+    public async Task PushAsync(Stream data, string remotePath, int mode = 0x1A4 /* 0644 */, CancellationToken cancellationToken = default)
+    {
+        var reply = await RunCoreAsync("sync:", SyncSendStream(data, remotePath, mode), SyncReplyComplete, cancellationToken);
+        var id = reply.Length >= 4 ? Encoding.ASCII.GetString(reply, 0, 4) : "";
+        if (id == "OKAY") return;
+        var message = id == "FAIL" && reply.Length >= 8
+            ? Encoding.UTF8.GetString(reply, 8, Math.Min(reply.Length - 8, (int)BinaryPrimitives.ReadUInt32LittleEndian(reply.AsSpan(4))))
+            : id.Length > 0 ? id : "yanıt yok";
+        throw new AndroidInstallException(AndroidInstallError.InstallFailed, $"ADB sync: FAIL: {message}");
+    }
+
+    /// <summary>sync: yanıtı (OKAY+0 ya da FAIL+uzunluk+ileti) tamam mı?</summary>
+    internal static bool SyncReplyComplete(MemoryStream output)
+    {
+        if (output.Length < 8) return false;
+        var bytes = output.GetBuffer();
+        if (Encoding.ASCII.GetString(bytes, 0, 4) != "FAIL") return true;
+        return output.Length >= 8 + BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4));
+    }
+
+    /// <summary>sync: SEND + DATA (en çok 64 KB) + DONE çerçevelerini sırayla üreten akış.</summary>
+    internal static Stream SyncSendStream(Stream data, string remotePath, int mode)
+    {
+        var frames = new MemoryStream();
+        void Frame(string id, ReadOnlySpan<byte> payload)
+        {
+            Span<byte> header = stackalloc byte[8];
+            Encoding.ASCII.GetBytes(id, header);
+            BinaryPrimitives.WriteUInt32LittleEndian(header[4..], (uint)payload.Length);
+            frames.Write(header);
+            frames.Write(payload);
+        }
+        Frame("SEND", Encoding.UTF8.GetBytes($"{remotePath},{0x8000 | mode}"));
+        var buffer = new byte[64 * 1024];
+        int read;
+        while ((read = data.Read(buffer, 0, buffer.Length)) > 0) Frame("DATA", buffer.AsSpan(0, read));
+        Span<byte> done = stackalloc byte[8];
+        Encoding.ASCII.GetBytes("DONE", done);
+        BinaryPrimitives.WriteUInt32LittleEndian(done[4..], (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        frames.Write(done);
+        frames.Position = 0;
+        return frames;
+    }
+
+    /// <summary>
+    /// Hizmeti açar, girdiyi gönderir; hizmet kapanana (ya da <paramref name="finished"/> çıktıyı tamam sayana) dek
+    /// çıktıyı toplar. sync: hizmetini TV kapatmaz, yanıttan sonra biz kapatırız.
+    /// </summary>
+    private async Task<byte[]> RunCoreAsync(string service, Stream? input, Func<MemoryStream, bool>? finished,
+        CancellationToken cancellationToken)
     {
         var localId = nextLocalId++;
         await WriteAsync(Open, localId, 0, Encoding.UTF8.GetBytes(service + "\0"), cancellationToken);
@@ -269,9 +326,11 @@ public sealed class AdbConnection : IAsyncDisposable
             }
         }
 
-        while (!closed) await HandleAsync(await ReadAsync(cancellationToken));
+        while (!closed && finished?.Invoke(output) != true) await HandleAsync(await ReadAsync(cancellationToken));
         try { await WriteAsync(Clse, localId, remoteId, [], cancellationToken); } catch (IOException) { /* TV kapattı */ }
-        return Encoding.UTF8.GetString(output.ToArray());
+        // Bizim kapatmamıza TV'nin CLSE yanıtı sonraki hizmette eski kimlikle gelir ve yok sayılır (HandleAsync yalnız
+        // o hizmetin kimliğine bakar).
+        return output.ToArray();
     }
 
     internal readonly record struct Packet(uint Command, uint Arg0, uint Arg1, byte[] Data);

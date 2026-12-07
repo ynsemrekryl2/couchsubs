@@ -182,16 +182,59 @@ final class PhoneRowsLog {
     private var last: String?
     private var at: Int?
 
-    /// Yazılacak satır; okuma boşsa, özet aynıysa ya da son satırdan bu yana `intervalMs` geçmediyse nil.
-    func line(_ groups: [ScreenTranslation.Group], now: Int) -> String? {
+    /// En alttaki grubun ve altında gruba girmeyen satırların günlüğe yazılan en çok karakteri.
+    static let bottomExcerpt = 160, belowExcerpt = 40
+    /// Altında gruba girmeyen satırlardan en çok bu kadarı yazılır.
+    static let belowLines = 3
+    /// En alttaki grubun alt kenarına bu kadar (düz ekrana oranla) binen satır da "altında" sayılır.
+    static let belowSlack = 0.005
+
+    /// Yazılacak satır; okuma boşsa, özet aynıysa ya da son satırdan bu yana `intervalMs` geçmediyse nil. `lines`: okumanın
+    /// satırları (telefonun düz ekranındaki yerleriyle); en alttaki grubun altında okunup gruba girmeyen satırlar için
+    /// (`bottomRead`).
+    func line(_ groups: [ScreenTranslation.Group], now: Int, lines: [TextLine]? = nil) -> String? {
         guard !groups.isEmpty else { return nil }
         let summary = PhoneChat.rowSummary(groups)
-        guard summary != last else { return nil }
+        let bottom = Self.bottomRead(groups, lines: lines)
+        guard summary + bottom != last else { return nil }
         if let at, now >= at, now - at < Self.intervalMs { return nil }
-        last = summary
+        last = summary + bottom
         at = now
         let shown = summary.count > Self.maxLength ? String(summary.prefix(Self.maxLength)) + "…" : summary
-        return "telefon satırları: \(shown)"
+        return "telefon satırları: \(shown)\(bottom)"
+    }
+
+    /// En alttaki grubun tam metni, türü ve düz ekrandaki alt kenarı; telefon ekranının alt kenarına değiyorsa (kesik
+    /// olabilir) belirtilir. Altında okunup hiçbir gruba girmeyen satırlar (süzgeçte atılan, kesik ya da ekranın dışında kalan)
+    /// ilk `belowLines` tanesiyle (X @ErgencMehdi, CS-Q4QVHN: "en alttaki mesajı çevirmiyor"; özette yalnız ilk dört sözcük
+    /// vardı). Windows ve Android aynı metin.
+    static func bottomRead(_ groups: [ScreenTranslation.Group], lines: [TextLine]?) -> String {
+        var last: ScreenTranslation.Group?
+        for group in groups {
+            guard let phone = group.phone else { continue }
+            if let previous = last?.phone, phone.spot.bottom < previous.spot.bottom { continue }
+            last = group
+        }
+        guard let last, let placed = last.phone else { return "" }
+        let spot = placed.spot
+        var text = " || en alttaki: \(PhoneChat.rowKind(placed.role)) "
+            + PhoneCardLog.excerpt(last.paragraphs.joined(separator: " "), limit: bottomExcerpt)
+            + " (alt " + String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), spot.bottom)
+        if spot.bottom >= 1 - PhoneChat.edgeCut { text += ", telefon ekranının alt kenarında" }
+        text += ")"
+        let grouped = groups.flatMap(\.paragraphs)
+        let below = (lines ?? []).filter { line in
+            guard let box = line.phoneBox, box.top >= spot.bottom - belowSlack else { return false }
+            let trimmed = line.text.trimmingCharacters(in: .whitespaces)
+            return line.text.filter(\.isLetter).count >= 2 && !grouped.contains { $0.contains(trimmed) }
+        }
+        if !below.isEmpty {
+            text += "; altında gruba girmeyen \(below.count) satır: " + below.prefix(belowLines).map { line in
+                PhoneCardLog.excerpt(line.text, limit: belowExcerpt)
+                    + ((line.phoneBox?.bottom ?? 0) > 1 + PhoneChat.edgeCut ? " ekranın dışında" : "")
+            }.joined(separator: " / ")
+        }
+        return text
     }
 }
 
@@ -212,16 +255,53 @@ final class PhoneCardLog: @unchecked Sendable {
     private var at: Int?
     private var splitsSeen: [String: Int] = [:]
 
-    /// Düzen satırı; özet aynıysa ya da son satırdan bu yana `layoutIntervalMs` geçmediyse nil.
-    func layout(_ shown: [ScreenTranslation.Item], panel: Bool, now: Int) -> String? {
-        let line = Self.layoutLine(shown, panel: panel)
-        return lock.withLock { () -> String? in
-            guard line != last else { return nil }
-            if let at, now >= at, now - at < Self.layoutIntervalMs { return nil }
+    private var partialSeen = false
+    /// En alttaki öğenin günlüğe yazılan en çok karakteri.
+    static let bottomExcerpt = 160
+
+    /// Düzen satırı; özet aynıysa ya da son satırdan bu yana `layoutIntervalMs` geçmediyse nil. `pending`: okunan ama çevirisi
+    /// henüz gelmediği için bu gönderide olmayan balon sayısı (kısmi gönderi). Kısmi gönderiden sonraki ilk tam gönderi
+    /// aralığa ve yinelenme kuralına bakılmadan yazılır ("kısmi gönderiden sonra"): önceden son düzen 5 sn sınırına takılıyor,
+    /// alttaki balonun sonunda çizilip çizilmediği günlükte görünmüyordu (X @ErgencMehdi, CS-Q4QVHN). Satır en alttaki öğenin
+    /// rolünü ve özgün metnini de verir (`bottomShown`). Windows ve Android ile aynı.
+    func layout(_ shown: [ScreenTranslation.Item], panel: Bool, now: Int, pending: Int = 0) -> String? {
+        lock.withLock { () -> String? in
+            let after = pending == 0 && partialSeen
+            if pending > 0 { partialSeen = true }
+            let line = Self.layoutText(shown, panel: panel, pending: pending, afterPartial: after)
+            if !after {
+                guard line != last else { return nil }
+                if let at, now >= at, now - at < Self.layoutIntervalMs { return nil }
+            }
+            partialSeen = pending > 0
             last = line
             at = now
             return line
         }
+    }
+
+    /// Düzen satırının tamamı: `layoutLine`, en alttaki öğe, kısmi gönderide bekleyen balon sayısı; görünümün yanında "kısmi"
+    /// ya da "kısmi gönderiden sonra" (Android'in seyreltmesi satırın başına baktığı için orada).
+    static func layoutText(_ shown: [ScreenTranslation.Item], panel: Bool, pending: Int, afterPartial: Bool) -> String {
+        var line = layoutLine(shown, panel: panel)
+        let view = panel ? "Yanda Panel" : "Balonların Üstünde"
+        let tag: String? = pending > 0 ? "kısmi" : afterPartial ? "kısmi gönderiden sonra" : nil
+        if let tag { line = line.replacingOccurrences(of: "(\(view))", with: "(\(view), \(tag))") }
+        line += bottomShown(shown)
+        if pending > 0 { line += "; çevirisi bekleyen \(pending) balon" }
+        return line
+    }
+
+    /// Gönderilen düzende telefonda en altta duran sohbet öğesi (balon, seçenek, not): rolü ve özgün metni.
+    static func bottomShown(_ shown: [ScreenTranslation.Item]) -> String {
+        var last: ScreenTranslation.Item?
+        for item in shown where !ScreenPhoneCard.isBackdrop(item) {
+            guard let phone = item.phone, phone.role.isBubble || phone.role == .note else { continue }
+            if let previous = last?.phone, phone.spot.bottom < previous.spot.bottom { continue }
+            last = item
+        }
+        guard let last, let role = last.phone?.role else { return "" }
+        return "; en alttaki: \(role.rawValue) \(excerpt(last.source, limit: bottomExcerpt))"
     }
 
     /// Yazılacak bölünme satırları (aynı bölünme `splitRepeatMs` içinde yinelenmez).

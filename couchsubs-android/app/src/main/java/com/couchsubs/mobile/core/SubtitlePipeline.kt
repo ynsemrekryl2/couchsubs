@@ -383,6 +383,18 @@ class SubtitlePipeline(
     val timing = StageTiming()
     /** [timing] satırı (uygulama altyazı günlüğüne yazar; [onLog]'dan ayrı). */
     @Volatile var onTiming: ((String) -> Unit)? = null
+
+    /**
+     * Altyazı satırlarının kaynağı (paket, önbellek, sözlük, aslı, motor) 30 sn'de bir tek satır ([TranslationSources];
+     * CS-UPX35S). Uygulama kalıcı günlüğe yazar. Mac/iPhone ve Windows'ta aynı satır altyazı günlüğüne gider.
+     */
+    @Volatile var onSourceSummary: ((String) -> Unit)? = null
+    private val sources = TranslationSources()
+
+    /** Gösterilen satırı kaynak özetine sayar; pencere dolduysa özet satırı yazılır. */
+    private fun countSource(origin: String, engine: String?, source: String) {
+        sources.record(origin, engine, source, now())?.let { line -> onSourceSummary?.invoke(line) }
+    }
     /** Kararlayıcının son adayının başladığı an ve o adayın ilk okunduğu karenin geldiği an. */
     private var stabilizerSince = Long.MIN_VALUE
     private var candidateSeenAt = 0L
@@ -1203,6 +1215,7 @@ class SubtitlePipeline(
         val shown = onPairShown
         val total = totalMs(request)
         measureStages(request, null, null)
+        countSource(TranslationSources.PACK, null, source)
         return { shown?.invoke(ShownPair(source, translated, "paket", packed.packId, request.ocrMs, null, total)) }
     }
 
@@ -1224,6 +1237,7 @@ class SubtitlePipeline(
         val shown = onPairShown
         val total = totalMs(request)
         measureStages(request, null, null)
+        countSource(TranslationSources.ORIGINAL, null, source)
         return { shown?.invoke(ShownPair(source, shownText, ORIGINAL, null, request.ocrMs, null, total)) }
     }
 
@@ -1287,9 +1301,13 @@ class SubtitlePipeline(
         request.prefix?.let { translator.noteSpeaker(it.name) }
         val started = now()
         request.startedAt = started
+        // Önbellekten mi, sözlükten mi geldi, hangi motor çevirdi: yalnız kaynak özeti için ([TranslationProbe]).
+        val probe = TranslationProbe()
+        TranslationProbe.current = probe
         val sentence = try {
             translator.translate(input)
         } catch (error: Exception) {
+            TranslationProbe.current = null
             synchronized(lock) {
                 // Yerine uzamış okuması gelen ya da bırakılan satırın çevirisi hata sayılmaz.
                 if (request.session != session || request.superseded || request.abandoned) return
@@ -1303,6 +1321,7 @@ class SubtitlePipeline(
             onTranslationResult?.invoke(error)
             return
         }
+        TranslationProbe.current = null
         if (request.abandoned) return
         onTranslationResult?.invoke(null)
         var translated: String
@@ -1331,6 +1350,8 @@ class SubtitlePipeline(
             total = totalMs(request)
             measureStages(request, started, started + translationMs)
         }
+        val (origin, engine) = probe.origin()
+        countSource(origin, engine, source)
         onPairShown?.invoke(ShownPair(source, translated, "motor", null, request.ocrMs, translationMs, total))
     }
 
@@ -1432,10 +1453,28 @@ internal fun isPrefixedReread(source: String, previous: String): Boolean {
         }
         count++
     }
+    // İki noktası okunmamış konuşan adı ("Andre, Hey easy, tiger." / "Hey easy, tiger. Easy, tiger."; GitHub #1735
+    // beta.124, GTA 6): tek, büyük harfli, sık sözcük olmayan ad parçası ve ardından büyük harfle süren aynı cümle.
+    if (tokens.size > 2 && isBareName(tokens[0]) &&
+        tokens[1].trimStart('"', '\'', '“', '‘').firstOrNull()?.isUpperCase() == true &&
+        sameSentence(tokens.drop(1).joinToString(" "), body) &&
+        (before == null || TextMatch.isSimilar(TextMatch.normalize(tokens[0]), TextMatch.normalize(before.name), 0.6))) return true
     // Konuşan adıyla okunan tek satır, az önce adsız çevrilen iki satırlık altyazının bir satırı (Hogwarts Legacy, #1443
     // beta.114: "Yes. A powerful magic … that seems / to have been lost to time." ardından "Professor Fig: Yes. A
     // powerful-magic … that seems"): ad sonradan okunmuş, satırın biri kaçmış; yeni replik değildir.
     return isNamedRow(source, before, body)
+}
+
+/**
+ * İki noktası okunmamış konuşan adı olabilecek tek parça ("Andres", "Andre,"): 3-14 harf, büyük harfle başlar, küçük harf
+ * taşır, yalnız harf, tire ve kesme; sık sözcük ([OcrNoise.commonWords]) ve ad olmayan başlık ("Okay", "Look", "Wait";
+ * SpeakerPrefix) değil ([isPrefixedReread]). Windows (IsBareName) ve Mac/iPhone (isBareName) aynı.
+ */
+private fun isBareName(token: String): Boolean {
+    val core = token.trimEnd(',')
+    return core.length in 3..PREFIXED_REREAD_CHARS && core.first().isUpperCase() && core.any { it.isLowerCase() } &&
+        core.all { it.isLetter() || it == '-' || it == '\'' || it == '’' } &&
+        core.lowercase(java.util.Locale.ROOT) !in OcrNoise.commonWords && SpeakerPrefix.nameOnly("$core:") != null
 }
 
 private fun isNamedRow(source: String, before: SpeakerPrefix.Split?, body: String): Boolean {

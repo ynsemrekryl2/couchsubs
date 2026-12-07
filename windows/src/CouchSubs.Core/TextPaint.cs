@@ -163,6 +163,8 @@ public static class TextPainter
     /// <summary>Simge parçasının genişliği satır yüksekliğinin bu katları arasında ("I" harfi gibi ince parça simge sayılmaz).</summary>
     public const double IconMinWide = 0.45;
     public const double IconMaxWide = 1.6;
+    /// <summary>Kutunun ucuna değen kırıntı (<see cref="IconSpans"/>) en çok satır yüksekliğinin bu katı genişliktedir.</summary>
+    public const double CrumbWide = 0.2;
     /// <summary>Simge sanılıp yazı olarak okunan karakterler (GTA 6 menü simgesi "I", "II"; tuş simgeleri).</summary>
     private const string IconGlyphs = "I|l![]()©®@○◯●□■△▲✕✖×◎⊗⊙";
 
@@ -207,6 +209,12 @@ public static class TextPainter
         }
         if (start is { } open) spans.Add((open, last + 1));
         if (spans.Count < 2 || spans.Count <= words) return (null, null, l, r);
+        // Kutunun ucuna değen ince kırıntı (#1717, Xbox: portreli kartın başlığının kutusu kişi resminin son birkaç
+        // sütununu da alıyordu; örtü resmin kenarına biniyordu): harf değil komşu nesnenin kenarı. Yazı ondan sonra başlar;
+        // kırıntı çıkınca parçalar sözcüklerden çok değilse. Tek sözcükte ("I Map": "I" simgedir) yapılmaz (Mac ile aynı).
+        bool Crumb((int L, int R) span) => words >= 2 && spans.Count - 1 <= words && span.R - span.L <= CrumbWide * line;
+        if (Crumb(spans[0]) && spans[0].L - l <= 1) return (null, null, spans[1].L, r);
+        if (Crumb(spans[^1]) && r - spans[^1].R <= 1) return (null, null, l, spans[^2].R);
         bool IsIcon((int L, int R) span)
         {
             double wide = span.R - span.L;
@@ -307,6 +315,14 @@ public static class TextPainter
     /// arasındaki boşluk da boş olmalı).
     /// </summary>
     public const double BesideReachLines = 12.0;
+    /// <summary>
+    /// Sola yaslı alt alta listede Türkçeler sağda ortak bir sütunda ancak özgün yazıların sağ kenarları en çok bu kadar satır
+    /// yüksekliği farklıysa durur; daha dağınık kenarda (uzunluğu farklı satırlar) her Türkçe kendi satırının hemen sağına
+    /// yazılır; sağa yaslı listenin solundaki tek sütun değişmez (#1735: GTA 6 duraklatma menüsünde "Yardım", "Help"in değil
+    /// en uzun satır "Photo Studio"nun ucunda
+    /// başlıyordu).
+    /// </summary>
+    public const double BesideAlignLines = 1.0;
     /// <summary>İkiz panel özgün panelle aynı boyda (Sinan Bey, beta.100: "AYNI punto, küçültme yok"; #1296'daki 0,58 kalktı).</summary>
     public const double TwinScale = 1.0;
     /// <summary>Birden çok tek satırlık etiketin kutusunda yazıların kapladığı en küçük pay; altındaysa kutu değildir (#1362).</summary>
@@ -1168,7 +1184,8 @@ public static class TextPainter
 
         // 7) Satırlar (yanına yazma): listede bütün satırlar aynı yana (sağa yaslı sütunda sol, sola yaslı sütunda sağ;
         // satırdaki sekme/kart başlıklarında hizanın açık yanı, sonra alt, sonra üst), sütunda Türkçeler tek hizada (sağa yaslı
-        // listede sağ kenarları, sola yaslıda sol kenarları aynı), satırda aynı taban çizgisinde. Bir yan ancak listenin bütün
+        // listede sağ kenarları, sola yaslıda sol kenarları aynı; sola yaslı listenin sağ kenarı dağınıksa her Türkçe kendi
+        // satırının hemen sağında, #1735), satırda aynı taban çizgisinde. Bir yan ancak listenin bütün
         // satırlarına yer varsa ve hiçbiri önceden yerleşen Türkçeye ya da ikiz kutuya binmiyorsa seçilir; değilse sıradaki yan
         // denenir (çakışma örtmeye döndürmez). Hiçbir yana birlikte sığmazsa en çok satırın sığdığı yan seçilir; sığmayan satır
         // kendi başına önce listenin yanlarını, sonra alt › üst dener (#1339: GTA 6 duraklatma menüsünde en uzun satır "Photo
@@ -1223,12 +1240,16 @@ public static class TextPainter
             Side? bestSide = null;
             List<Spot?>? bestSpots = null;
             var bestFit = 0;
+            // Sola yaslı alt alta listede sağdaki ortak sütun yalnız özgün yazıların sağ kenarları hizalıysa (BesideAlignLines); dağınık
+            // kenarda her Türkçe kendi satırının yanına (#1735).
+            var alignReach = BesideAlignLines * ms.Max(m => m.Line);
+            var rightAligned = ms.Max(m => m.R) - ms.Min(m => m.R) <= alignReach;
             foreach (var side in sides)
             {
                 int? edge = side switch
                 {
                     Side.Left => sameRow ? null : ms.Min(m => m.L - m.Near),
-                    Side.Right => sameRow ? null : ms.Max(m => m.R + m.Near),
+                    Side.Right => sameRow || !rightAligned ? null : ms.Max(m => m.R + m.Near),
                     Side.Below => ms.Max(m => m.B + m.Near),
                     _ => ms.Min(m => m.T - m.Near),
                 };

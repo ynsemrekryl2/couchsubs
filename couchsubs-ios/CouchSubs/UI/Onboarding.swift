@@ -769,9 +769,18 @@ struct TargetScreen: View {
             try await model.pair(tv)
             launched[tv] = !model.tvAppMissing
         } catch {
-            self.error = String(localized: "Could not connect to the TV. Accept the request on the TV screen and try again.")
+            self.error = Self.pairingMessage(for: error, brand: tv.brand)
         }
         working = nil
+    }
+
+    /// Eşleşme olmadıysa ne yapılacağı. LG'de kumanda kapıları (3001/3000) bağlanmadıysa LG Connect Apps (yeni TV'lerde
+    /// Mobile TV On) kapalıdır; TV izin sorusunu hiç göstermez (#1725; Mac TVStep ve Windows TvAppMessages ile aynı).
+    static func pairingMessage(for error: Error, brand: TVBrand) -> String {
+        if brand == .lg, case SSAPClient.SSAPError.cannotConnect = error {
+            return String(localized: "The TV did not accept the connection. On the TV, turn on LG Connect Apps (Settings › Network; on newer TVs it is called Mobile TV On), make sure the TV is on and on the same network, then press Connect again.")
+        }
+        return String(localized: "Could not connect to the TV. Accept the request on the TV screen and try again.")
     }
 }
 

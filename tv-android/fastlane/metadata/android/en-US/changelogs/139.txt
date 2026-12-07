@@ -1,0 +1,1 @@
+0.9.136: When the on-screen text translation opens or closes, extra areas no longer overlap the subtitle.

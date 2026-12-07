@@ -153,6 +153,32 @@ class AreasTest {
      * tuş çubuğunu okuyan alan yazısı yerinde kaldıkça (yeniden okunmasa da) harita sürer, öbür alanın kartı ikiz kutuya
      * çizilmez. Alan başka yazı okuyunca ya da artık okunmayınca süre dolduktan sonra harita biter. Mac/iPhone ve Windows aynı.
      */
+    /**
+     * #1735 (Windows beta.123, 7 Ara günlüğü): harita yan liste paneli olmadan açıkken dedektör menü saymıyordu; altyazı
+     * alanına düşen yer adları ("Tequesta Retreat", "Gambit Bay") altyazı sanılıp çevriliyordu. Hazır alan haritanın tuş
+     * çubuğunu ("Starfish Island RECENTER") okuyunca altyazı hattı satırları bekletir ([RegionWatcher.mapRecentlyRead]);
+     * süre dolunca harita biter. Mac/iPhone ve Windows aynı.
+     */
+    @Test
+    fun mapToolbarHoldsSubtitlesOnlyWhileItIsRead() {
+        var clock = 1000L
+        val watcher = RegionWatcher({ Reading(emptyList()) }, { it }, Recorder(), clock = { clock })
+        assertFalse(watcher.mapRecentlyRead)
+        assertFalse(watcher.mapText(listOf("Turn Right"), "Screen text"))
+        assertFalse(watcher.mapRecentlyRead)
+        assertTrue(watcher.mapText(listOf("Starfish Island", "RECENTER"), "Messages"))
+        assertTrue(watcher.mapRecentlyRead)
+        clock += 2100
+        assertTrue(watcher.mapRecentlyRead)
+        assertTrue(watcher.mapText(listOf("Catalan Bay", "RECENTER"), "Messages"))
+        clock += RegionWatcher.MAP_TEXT_HOLD_MS
+        assertTrue(watcher.mapRecentlyRead)
+        clock += 1
+        assertFalse(watcher.mapRecentlyRead)
+        assertFalse(watcher.mapText(listOf("Catalan Bay"), "Messages"))
+        assertFalse(watcher.mapRecentlyRead)
+    }
+
     @Test
     fun mapKeyBarHoldsTheMapWhileItsAreaStillShowsIt() {
         var clock = 0L

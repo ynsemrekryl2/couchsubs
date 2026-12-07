@@ -48,6 +48,7 @@ function render(android) {
     function $(id) { return document.getElementById(id); }
     function hideSubtitle() {}
     function resolveLayers() {}
+    function avoidRegions() {}
     function dimmedColor(id, color) { return color; }
     var diag = { regions: 0, big: 0 };
     var setApart = true, bandShape = false, placement = 'fixed', currentBox = null;

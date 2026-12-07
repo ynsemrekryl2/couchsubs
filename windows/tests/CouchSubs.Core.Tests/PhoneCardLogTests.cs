@@ -95,4 +95,66 @@ public class PhoneCardLogTests
         Assert.Equal("otomatik ekran yazısı: 3 alan, menü, harita düzeni", log.Line(3, true, true, 5_200));
         Assert.Equal("otomatik ekran yazısı: 0 alan", log.Line(0, false, false, 11_000));
     }
+    private static ScreenTranslation.Group Read(string text, ScreenPhoneCard.Role role, double top, double bottom) =>
+        new([text], new TextBox(0.6, 0.2 + top * 0.6, 0.8, 0.2 + bottom * 0.6), 0.02)
+        {
+            Phone = new ScreenPhoneCard.Placement(role, new TextBox(0.1, top, 0.9, bottom)),
+        };
+
+    private static TextLine Line(string text, double top, double bottom) =>
+        new(text, new TextBox(0.6, 0.2 + top * 0.6, 0.8, 0.2 + bottom * 0.6)) { PhoneBox = new TextBox(0.1, top, 0.9, bottom) };
+
+    /// <summary>
+    /// X @ErgencMehdi (CS-Q4QVHN, Windows beta.123): "en alttaki mesajı çevirmiyor"; özet satırında alttaki balonun yalnız ilk
+    /// dört sözcüğü vardı. Satır artık en alttaki grubun tam metnini, türünü, alt kenarını ve altında gruba girmeyen satırları
+    /// verir (Mac/iPhone ve Android aynı metin).
+    /// </summary>
+    [Fact]
+    public void RowsLineTellsTheBottomGroupAndLinesBelowIt()
+    {
+        List<ScreenTranslation.Group> groups =
+        [
+            Read("Lucia", ScreenPhoneCard.Role.Header, 0.05, 0.09),
+            Read("You looked super calm meditating, you should get centered more often.", ScreenPhoneCard.Role.Incoming, 0.40, 0.55),
+            Read("Sure, I'll give them a try to look deep within myself and find out I'm an asshole.", ScreenPhoneCard.Role.Outgoing, 0.70, 0.99),
+        ];
+        Assert.Equal(" || en alttaki: bubble \"Sure, I'll give them a try to look deep within myself and find out I'm an asshole.\" "
+                     + "(alt 0.99, telefon ekranının alt kenarında); altında gruba girmeyen 2 satır: \"Typing...\" / \"state of Leonida?\" ekranın dışında",
+            PhoneRowsLog.BottomRead(groups,
+                [Line("Lucia", 0.05, 0.09), Line("an asshole.", 0.95, 0.99), Line("Typing...", 0.99, 1.01), Line("state of Leonida?", 1.0, 1.04), Line("…", 1.0, 1.02)]));
+        Assert.Equal(" || en alttaki: header \"Lucia\" (alt 0.09)", PhoneRowsLog.BottomRead([groups[0]], null));
+        Assert.Equal("", PhoneRowsLog.BottomRead([new ScreenTranslation.Group(["x"], new TextBox(0, 0, 1, 1), 0.02)], null));
+
+        // Alttaki balonun okunuşu değişince (ilk dört sözcük aynı olsa da) yeni satır yazılır; 5 sn sınırı sürer.
+        var log = new PhoneRowsLog();
+        Assert.NotNull(log.Line(groups, 0));
+        List<ScreenTranslation.Group> cut = [groups[0], groups[1], Read("Sure, I'll give them", ScreenPhoneCard.Role.Outgoing, 0.70, 0.75)];
+        Assert.Null(log.Line(cut, 2_000));
+        Assert.EndsWith("en alttaki: bubble \"Sure, I'll give them\" (alt 0.75)", log.Line(cut, 6_000));
+    }
+
+    /// <summary>
+    /// Kısmi gönderi (çevirisi bekleyen balon var) "kısmi" etiketli; ondan sonraki ilk tam gönderi 5 sn sınırına ve yinelenme
+    /// kuralına bakılmadan "kısmi gönderiden sonra" diye yazılır; satır en alttaki öğenin rolünü ve özgün metnini verir.
+    /// </summary>
+    [Fact]
+    public void LayoutAfterPartialSendIsAlwaysWrittenWithTheBottomItem()
+    {
+        var top = Item("Hey! Get this, Kat and Mattia are throwing a party", ScreenPhoneCard.Role.Message, 0.30, translation: "Hey! Kat ve Mattia parti veriyor");
+        var bottom = Item("Sure, I'll give them a try.", ScreenPhoneCard.Role.Option, 0.80, translation: "Tabii, bir deneyeyim.");
+        var log = new PhoneCardLog();
+        Assert.Equal("telefon düzeni (Yanda Panel): 2 öğe [message 1, option 1]; liste kartı yok; en alttaki: option \"Sure, I'll give them a try.\"",
+            log.Layout([top, bottom], true, 0));
+        Assert.Equal("telefon düzeni (Yanda Panel, kısmi): 1 öğe [message 1]; liste kartı yok; en alttaki: message \"Hey! Get this, Kat and Mattia are throwing a party\"; "
+                     + "çevirisi bekleyen 1 balon", log.Layout([top], true, 6_000, pending: 1));
+        // Sınır içinde de yazılır, öncekiyle aynı düzen olsa da.
+        Assert.Equal("telefon düzeni (Yanda Panel, kısmi gönderiden sonra): 2 öğe [message 1, option 1]; liste kartı yok; en alttaki: option "
+                     + "\"Sure, I'll give them a try.\"", log.Layout([top, bottom], true, 6_500));
+        Assert.Null(log.Layout([top, bottom], true, 7_000));
+        // Sınıra takılan kısmi gönderiden sonra da tam düzen yazılır.
+        Assert.Null(log.Layout([top], true, 8_000, pending: 1));
+        Assert.Contains("kısmi gönderiden sonra", log.Layout([top, bottom], true, 8_200));
+        Assert.Equal("telefon düzeni (Yanda Panel, kısmi): boş, telefonun kutusu kaldırıldı; çevirisi bekleyen 3 balon",
+            PhoneCardLog.LayoutText([], true, 3, false));
+    }
 }

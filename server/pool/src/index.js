@@ -60,8 +60,14 @@ const json = (body, status = 200, extra = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...extra } });
 
 function isAdmin(req, env) {
-  const h = req.headers.get("authorization") || "";
-  return env.ADMIN_TOKEN && h === `Bearer ${env.ADMIN_TOKEN}`;
+  const token = env.ADMIN_TOKEN;
+  if (!token) return false;
+  const given = req.headers.get("authorization") || "";
+  const expected = `Bearer ${token}`;
+  if (given.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < given.length; i++) diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
+  return diff === 0;
 }
 
 /** Gönderinin özeti: uygulama, platform, satır sayısı, oyun alanı taşıyan ve geçerli olan satırlar, kimlik biçimi

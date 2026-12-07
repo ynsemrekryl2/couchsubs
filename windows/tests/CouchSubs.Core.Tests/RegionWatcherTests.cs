@@ -147,6 +147,35 @@ public partial class RegionWatcherTests
         Assert.False(watcher.MapText(["DOWN TOWN PAWN"], "auto-2"));
     }
 
+    /// <summary>
+    /// #1735 (Windows beta.123, 7 Ara günlüğü): harita yan liste paneli olmadan açıkken dedektör menü saymıyordu; altyazı
+    /// alanına düşen yer adları ("Tequesta Retreat", "Gambit Bay") altyazı sanılıp çevriliyordu. Hazır alan haritanın tuş
+    /// çubuğunu ("Starfish Island RECENTER") okuyunca altyazı hattı satırları bekletir (MapRecentlyRead). Hazır alan sonra boş
+    /// okunup harita alanlarında kalsa da süre dolunca harita biter; araç sürerken konuşma uzun süre bekletilmez.
+    /// Mac/iPhone ve Android aynı.
+    /// </summary>
+    [Fact]
+    public void MapToolbarHoldsSubtitlesOnlyWhileItIsRead()
+    {
+        long clock = 1000;
+        var watcher = new RegionWatcher(new Reader(), new Translator(), new Server(), clock: () => clock);
+        Assert.False(watcher.MapRecentlyRead);
+        Assert.False(watcher.MapText(["Turn Right"], "Screen text"));
+        Assert.False(watcher.MapRecentlyRead);
+        Assert.True(watcher.MapText(["Starfish Island", "RECENTER"], "Messages"));
+        Assert.True(watcher.MapRecentlyRead);
+        clock += 2100;
+        Assert.True(watcher.MapRecentlyRead);
+        Assert.True(watcher.MapText(["Catalan Bay", "RECENTER"], "Messages"));
+        clock += RegionWatcher.MapTextHoldMs;
+        Assert.True(watcher.MapRecentlyRead);
+        clock += 1;
+        Assert.False(watcher.MapRecentlyRead);
+        // Haritanın yazısını okumuş alan hâlâ harita alanı (ikiz kutu yok) ama altyazı artık bekletilmez.
+        Assert.False(watcher.MapText(["Catalan Bay"], "Messages"));
+        Assert.False(watcher.MapRecentlyRead);
+    }
+
     private static readonly WatchedArea Phone = new("p", "Phone", ExtraAreaPreset.Phone.Region());
 
     private static TextLine Line(string text, double top = 0.2, double height = 0.1) => new(text, new TextBox(0.1, top, 0.9, top + height));

@@ -162,6 +162,14 @@ object TextPainter {
      * arasındaki boşluk da boş olmalı).
      */
     const val BESIDE_REACH_LINES = 12.0
+    /**
+     * Sola yaslı alt alta listede Türkçeler sağda ortak bir sütunda ancak özgün yazıların sağ kenarları en çok bu kadar satır
+     * yüksekliği farklıysa durur; daha dağınık kenarda (uzunluğu farklı satırlar) her Türkçe kendi satırının hemen sağına
+     * yazılır; sağa yaslı listenin solundaki tek sütun değişmez (#1735: GTA 6 duraklatma menüsünde "Yardım", "Help"in değil
+     * en uzun satır "Photo Studio"nun ucunda
+     * başlıyordu).
+     */
+    const val BESIDE_ALIGN_LINES = 1.0
     /** İkiz panel özgün panelle aynı boyda (Sinan Bey, beta.100: "AYNI punto, küçültme yok"; #1296'daki 0,58 kalktı). */
     const val TWIN_SCALE = 1.0
     /** Birden çok tek satırlık etiketin kutusunda yazıların kapladığı en küçük pay; altındaysa kutu değildir (#1362). */
@@ -577,6 +585,8 @@ object TextPainter {
     /** Simge parçasının genişliği satır yüksekliğinin bu katları arasında ("I" harfi gibi ince parça simge sayılmaz). */
     const val ICON_MIN_WIDE = 0.45
     const val ICON_MAX_WIDE = 1.6
+    /** Kutunun ucuna değen kırıntı ([iconSpans]) en çok satır yüksekliğinin bu katı genişliktedir. */
+    const val CRUMB_WIDE = 0.2
     /** Simge sanılıp yazı olarak okunan karakterler (GTA 6 menü simgesi "I", "II"; tuş simgeleri). */
     private const val ICON_GLYPHS = "I|l![]()©®@○◯●□■△▲✕✖×◎⊗⊙"
 
@@ -626,6 +636,12 @@ object TextPainter {
         }
         start?.let { spans.add(Span(it, last + 1)) }
         if (spans.size < 2 || spans.size <= words) return none
+        // Kutunun ucuna değen ince kırıntı (#1717, Xbox: portreli kartın başlığının kutusu kişi resminin son birkaç
+        // sütununu da alıyordu; örtü resmin kenarına biniyordu): harf değil komşu nesnenin kenarı. Yazı ondan sonra başlar;
+        // kırıntı çıkınca parçalar sözcüklerden çok değilse. Tek sözcükte ("I Map": "I" simgedir) yapılmaz (Mac ile aynı).
+        fun crumb(span: Span) = words >= 2 && spans.size - 1 <= words && span.r - span.l <= CRUMB_WIDE * line
+        if (crumb(spans.first()) && spans.first().l - l <= 1) return Icons(null, null, spans[1].l, r)
+        if (crumb(spans.last()) && r - spans.last().r <= 1) return Icons(null, null, l, spans[spans.size - 2].r)
         fun isIcon(span: Span): Boolean {
             val wide = (span.r - span.l).toDouble()
             return wide >= ICON_MIN_WIDE * line && wide <= ICON_MAX_WIDE * line
@@ -1146,10 +1162,14 @@ object TextPainter {
             var bestSide: Side? = null
             var bestSpots: List<Spot?> = emptyList()
             var bestFit = 0
+            // Sola yaslı alt alta listede sağdaki ortak sütun yalnız özgün yazıların sağ kenarları hizalıysa (BESIDE_ALIGN_LINES); dağınık
+            // kenarda her Türkçe kendi satırının yanına (#1735).
+            val alignReach = BESIDE_ALIGN_LINES * ms.maxOf { it.line }
+            val rightAligned = ms.maxOf { it.r } - ms.minOf { it.r } <= alignReach
             for (side in sides) {
                 val edge = when (side) {
                     Side.LEFT -> if (sameRow) null else ms.minOf { it.l - it.near }
-                    Side.RIGHT -> if (sameRow) null else ms.maxOf { it.r + it.near }
+                    Side.RIGHT -> if (sameRow || !rightAligned) null else ms.maxOf { it.r + it.near }
                     Side.BELOW -> ms.maxOf { it.b + it.near }
                     Side.ABOVE -> ms.minOf { it.t - it.near }
                 }

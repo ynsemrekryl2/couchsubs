@@ -60,6 +60,25 @@ public class ScreenNoticeTests
     }
 
     [Fact]
+    public void AreasToReadDropsOnlyNoticesTouchingThePhone()
+    {
+        // Sağ alttaki bildirim (telefonun üstünde) ve sol taraftaki bildirim.
+        var under = new WatchedArea("auto-notice-1", "Notice", new CropRegion(0.86, 0.92, 0.70, 0.96)) { Auto = true };
+        var beside = new WatchedArea("auto-notice-2", "Notice", new CropRegion(0.40, 0.43, 0.02, 0.28)) { Auto = true };
+        IReadOnlyList<WatchedArea> all = [under, beside];
+        var phone = new CropRegion(0.45, 0.86, 0.55, 0.98);
+
+        // Telefon yoksa hepsi okunur.
+        Assert.Equal(["auto-notice-1", "auto-notice-2"], ScreenNotices.AreasToRead(all, phonePresent: false, phone: null).Select(a => a.Id));
+        // Telefon var: yalnız telefona (payıyla) değen düşer, öbür yandaki çevrilir.
+        Assert.Equal(["auto-notice-2"], ScreenNotices.AreasToRead(all, phonePresent: true, phone: phone).Select(a => a.Id));
+        // Telefon var ama yeri henüz bilinmiyorsa üstüne çizilmesin: hiçbiri okunmaz.
+        Assert.Empty(ScreenNotices.AreasToRead(all, phonePresent: true, phone: null));
+        // Dışarıdaki alanı geçirmek için null vermek yanlış olurdu: OutsidePhone null'da hepsini döndürür.
+        Assert.Equal(2, ScreenTextDetector.OutsidePhone(all, null).Count);
+    }
+
+    [Fact]
     public void Rules()
     {
         Assert.True(ScreenNotices.IsWholeScreen(new TextBox(0, 0, 1, 1)));

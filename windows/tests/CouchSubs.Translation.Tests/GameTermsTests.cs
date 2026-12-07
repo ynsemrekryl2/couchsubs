@@ -81,7 +81,34 @@ public class GameTermsTests
         Assert.Equal("I smell it.", FreeTranslation.CacheKey("I smell it.", null, glossary));
     }
 
+    /// <summary>Dinlenme noktası başlıkları (#1713): tam satır motora gitmeden hazır Türkçesini alır.</summary>
+    [Theory]
+    [InlineData("BONFIRE LIT", "KAMP ATEŞİ YAKILDI")]
+    [InlineData("PRIMAL BONFIRE LIT", "İLKEL KAMP ATEŞİ YAKILDI")]
+    [InlineData("SCULPTOR'S IDOL FOUND", "HEYKELTIRAŞIN PUTU BULUNDU")]
+    [InlineData("SCULPTOR’S IDOL FOUND", "HEYKELTIRAŞIN PUTU BULUNDU")]
+    [InlineData("STARGAZER ACTIVATED", "YILDIZ GÖZCÜSÜ ETKİNLEŞTİRİLDİ")]
+    public void RestPointBannersUseTheirTurkishLine(string english, string turkish)
+    {
+        var calls = new List<string>();
+        Assert.Equal(turkish, Translate(english, text => { calls.Add(text); return "?"; }));
+        Assert.Empty(calls);
+    }
+
+    /// <summary>Cümle içindeki dinlenme noktası adı DeepL'e etiketli gider; tek başına "lit" sözlükte yoktur.</summary>
+    [Fact]
+    public void RestPointTermsAreTagged()
+    {
+        var glossary = Glossary.BuiltIn;
+        Assert.Equal("lütuf noktası", glossary.Turkish("Site of Grace"));
+        Assert.Equal("Rest at the <x>kamp ateşi</x>.", DeepLMarkup.Wrap("Rest at the bonfire.", glossary));
+        Assert.Equal("Rest at the <x>Heykeltıraşın Putu</x>.", DeepLMarkup.Wrap("Rest at the Sculptor's Idol.", glossary));
+        Assert.Equal("Return to the <x>Yıldız Gözcüsü</x>.", DeepLMarkup.Wrap("Return to the Stargazer.", glossary));
+        Assert.Equal("<x>lütuf noktası</x>", DeepLMarkup.Wrap("SITE OF GRACE", glossary));
+        Assert.Null(DeepLMarkup.Wrap("The room was lit.", glossary));
+    }
+
     /// <summary>Mac/iPhone ve Android'le aynı iz: üç platformun önbellek anahtarları aynı kalır.</summary>
     [Fact]
-    public void FingerprintMatchesTheOtherPlatforms() => Assert.Equal("g596d6ac2", Glossary.BuiltIn.Fingerprint);
+    public void FingerprintMatchesTheOtherPlatforms() => Assert.Equal("gc973aef2", Glossary.BuiltIn.Fingerprint);
 }

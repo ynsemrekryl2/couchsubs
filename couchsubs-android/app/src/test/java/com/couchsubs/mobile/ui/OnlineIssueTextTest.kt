@@ -3,6 +3,7 @@ package com.couchsubs.mobile.ui
 
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.service.LiveStatus
+import com.couchsubs.mobile.settings.EngineChoice
 import com.couchsubs.mobile.translation.OnlineKeyState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -20,6 +21,18 @@ class OnlineIssueTextTest {
         assertEquals(R.string.online_issue_unreachable, onlineIssueReason(OnlineKeyState.UNREACHABLE))
         assertEquals(R.string.online_issue_busy, onlineIssueReason(OnlineKeyState.BUSY))
         assertNull(onlineIssueReason(OnlineKeyState.VALID))
+    }
+
+    /** Kota hatası alan anahtar kaydedilir ama altında hizmete göre not çıkar (X @rithimfall; Mac, iPhone, Windows ile aynı). */
+    @Test fun savedKeyGetsANoteForQuotaModelAndBusy() {
+        assertEquals(R.string.settings_key_note_quota_gemini, keySavedNote(OnlineKeyState.QUOTA_EXCEEDED, EngineChoice.GEMINI))
+        assertEquals(R.string.settings_key_note_quota, keySavedNote(OnlineKeyState.QUOTA_EXCEEDED, EngineChoice.DEEPSEEK))
+        assertEquals(R.string.settings_key_note_quota, keySavedNote(OnlineKeyState.QUOTA_EXCEEDED, EngineChoice.OPENAI))
+        assertEquals(R.string.settings_key_note_model, keySavedNote(OnlineKeyState.MODEL_REJECTED, EngineChoice.CLAUDE))
+        assertEquals(R.string.settings_key_note_busy, keySavedNote(OnlineKeyState.BUSY, EngineChoice.GEMINI))
+        assertNull(keySavedNote(OnlineKeyState.VALID, EngineChoice.GEMINI))
+        assertNull(keySavedNote(OnlineKeyState.QUOTA_EXCEEDED, EngineChoice.DEEPL))
+        assertNull(keySavedNote(OnlineKeyState.QUOTA_EXCEEDED, EngineChoice.LOCAL))
     }
 
     @Test fun newSessionStartsWithoutAnIssue() {

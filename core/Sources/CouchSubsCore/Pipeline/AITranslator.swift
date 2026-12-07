@@ -24,9 +24,10 @@ public final class AITranslator: TextTranslator, OnlineTranslating {
     public init(provider: AIProvider, key: String, model: String?, server: LocalAIServer? = nil, fallback: TextTranslator,
                 session: URLSession? = nil, cache: TranslationCache = TranslationCache(), budget: RequestBudget? = nil,
                 game: (@Sendable () -> String?)? = nil, instruction: String? = nil, paidTier: Bool = false,
-                quotaHold: QuotaHold? = nil) {
+                quotaHold: QuotaHold? = nil, glossary: GlossaryStore = GlossaryStore(directory: GlossaryStore.userDirectory)) {
         core = AITranslationCore(provider: provider, key: key, model: model, server: server, session: session, cache: cache,
-                                 budget: budget, game: game, instruction: instruction, paidTier: paidTier, quotaHold: quotaHold)
+                                 budget: budget, game: game, instruction: instruction, paidTier: paidTier, quotaHold: quotaHold,
+                                 glossary: glossary)
         self.fallback = fallback
     }
 

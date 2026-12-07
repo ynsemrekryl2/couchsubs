@@ -23,6 +23,41 @@ enum PhoneSteady {
     static func isList(_ roles: [ScreenPhoneCard.Role?]) -> Bool {
         roles.contains { $0 == .contact || $0 == .preview || $0 == .heading }
     }
+
+    /// Telefon sayfasının türü: sohbet listesi, sohbet dışı ekranın kartları (haber, makale, fitness…) ya da öbürleri.
+    enum PageKind { case list, cards, other }
+
+    /// Okumanın grup rollerinden sayfa türü (`isList`; bütün gruplar kartsa `.cards`).
+    static func pageKind(_ roles: [ScreenPhoneCard.Role?]) -> PageKind {
+        if isList(roles) { return .list }
+        if !roles.isEmpty, roles.allSatisfy({ $0 == .card }) { return .cards }
+        return .other
+    }
+
+    /// Okuma, sözcüklerinin en az bu payı gösterilen sayfada varsa aynı sayfanın yeniden okunuşudur.
+    static let samePageWords = 0.6
+    /// Aynı sayfa sayılmak için okumada en az bu kadar sözcük (üç harf ve üstü) olmalı.
+    static let samePageMinWords = 4
+
+    /// `read`, gösterilen `shown` sayfanın yeniden okunuşu mu (sözcük örtüşmesi, `samePageWords`).
+    static func samePage(_ shown: String, _ read: String) -> Bool {
+        let known = Set(TextMatch.normalize(shown).split(separator: " ").map(String.init).filter { $0.count >= 3 })
+        let words = TextMatch.normalize(read).split(separator: " ").map(String.init).filter { $0.count >= 3 }
+        guard words.count >= samePageMinWords, !known.isEmpty else { return false }
+        return Double(words.filter { known.contains($0) }.count) >= Double(words.count) * samePageWords
+    }
+
+    /// Gösterilen türden `current` türüne geçmek için gereken ardışık okuma. Sohbet listesinin yalnız kart okunuşu ve kartlı
+    /// sayfanın (haber makalesi) tek balon okunuşu OCR sapmasıdır, `degradedTurns` bekler: aynı makale bir okumada üç kart,
+    /// sonrakinde tek dev balon sayılıyor, TV'de çeviri kaybolup geliyor, yazı büyüyüp küçülüyordu (#1385, CS-3XU7G3).
+    /// Liste ile öbür türler arası `kindTurns`; liste olmayan türler arası (makaleden hava uygulamasına) tek okumada geçilir
+    /// (eski kural). Windows ve Android ile aynı.
+    static func kindTurns(_ shown: PageKind, _ current: PageKind, shownText: String, currentText: String) -> Int {
+        if shown == .list && current == .cards { return degradedTurns }
+        if shown == .cards && current == .other && samePage(shownText, currentText) { return degradedTurns }
+        if shown == .list || current == .list { return kindTurns }
+        return 1
+    }
     /// Aynı mesaj sayılmak için sadeleştirilmiş iki okumanın benzerliği (Levenshtein oranı) en az bu.
     static let sameMessage = 0.9
     /// Kısa satırda bir harf anlamı değiştirir ("Ok" / "On"): benzer okuma yalnız bu kadar harften uzun mesajda kullanılır.

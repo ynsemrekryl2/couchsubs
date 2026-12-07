@@ -377,4 +377,23 @@ public static class UiCommands
         }
         return sections.Count >= 2;
     }
+
+    /// <summary>
+    /// Satırlardan biri haritanın tuş çubuğu komutunu ("RECENTER", "2D VIEW", "ADD MARKER", "SET DESTINATION") sözcük olarak
+    /// içeriyor mu: yazı tanıma tuş çubuğunu yanındaki yer adıyla tek satır okusa da ("STREETWEAR Bayside RECENTER 2D VIEW";
+    /// <see cref="IsMapScreen"/> yalnız parçanın tamamına bakar). Hazır mesaj alanının harita okuması için
+    /// (<see cref="ScreenTextKinds.DropsMapBar"/>, #1717). Mac/iPhone ve Android (UiCommands.mentionsMapBar) aynı.
+    /// </summary>
+    public static bool MentionsMapBar(IEnumerable<string> lines)
+    {
+        foreach (var line in lines)
+        {
+            var words = line.ToUpperInvariant().Split([' ', ButtonIcons.Marker, '/'])
+                .Select(word => new string([.. word.Where(char.IsLetterOrDigit)]))
+                .Where(word => word.Length > 0);
+            var joined = " " + string.Join(' ', words) + " ";
+            if (MapHints.Any(hint => joined.Contains(" " + hint + " ", StringComparison.Ordinal))) return true;
+        }
+        return false;
+    }
 }

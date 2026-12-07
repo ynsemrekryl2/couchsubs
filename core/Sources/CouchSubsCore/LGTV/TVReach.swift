@@ -25,6 +25,68 @@ public enum TVReach {
 
     public static func movedLine(from old: String, to new: String) -> String { "TV'nin adresi değişmiş: \(old) → \(new)" }
 
+    // TV adımındaki arama ve eşleşme tvinstall.log'a yazılır (#1725: LG webOS 3.5'te "TV'yi yeniden ekliyorum, TV tepki
+    // vermiyor"; eşleşme hiç günlüğe yazılmadığı için TV'nin bulunup bulunmadığı, izin sorusunun gidip gitmediği görünmüyordu).
+    // Windows TvReach ile aynı satırlar.
+
+    /// TV adımındaki arama sonucu: "TV araması: 2 TV (LG 192.168.0.4, Samsung 192.168.0.7)".
+    public static func searchLine(_ found: [LGTV]) -> String {
+        found.isEmpty
+            ? "TV araması: ağda TV bulunamadı (TV açık ve aynı ağda mı?)"
+            : "TV araması: \(found.count) TV (\(found.map { "\(brandLabel($0.brand)) \($0.host)" }.joined(separator: ", ")))"
+    }
+
+    public static func pairStartLine(_ tv: LGTV) -> String {
+        switch tv.brand {
+        case .lg: "--- TV eşleştirme: LG \(tv.host) (TV ekranında izin sorusu bekleniyor, en çok 60 sn)"
+        case .samsung: "--- TV eşleştirme: Samsung \(tv.host) (TV ekranında izin kutusu bekleniyor, en çok 60 sn)"
+        case .androidTV: "--- TV eşleştirme: Android TV \(tv.host)"
+        }
+    }
+
+    public static func pairDoneLine(_ tv: LGTV, launched: Bool) -> String {
+        "TV eşleşti: \(brandLabel(tv.brand)) \(tv.host); " + (launched ? "TV uygulaması açıldı" : "TV uygulaması açılamadı (TV'de kurulu değil)")
+    }
+
+    /// Eşleşme olmadı. LG'de SSAP nedeni (bağlanılamadı, zaman aşımı) anlaşılır yazılır; TV'nin hata metni aynen.
+    public static func pairFailedLine(_ tv: LGTV, error: Error) -> String {
+        "TV eşleşmedi: \(brandLabel(tv.brand)) \(tv.host): \(pairFailureReason(brand: tv.brand, reason: ssapReason(error)))"
+    }
+
+    /// SSAP bağlanmadığında her adresin nedeni (`SSAPClient.connectFailures`); boşsa nil.
+    public static func connectFailuresLine(_ failures: [String]) -> String? {
+        failures.isEmpty ? nil : "SSAP bağlantısı olmadı: \(failures.joined(separator: "; "))"
+    }
+
+    /// SSAP hatasının Windows SsapException.Reason ile aynı adı ("cannot connect", "timeout", TV'nin metni).
+    static func ssapReason(_ error: Error) -> String {
+        switch error {
+        case SSAPClient.SSAPError.cannotConnect: "cannot connect"
+        case SSAPClient.SSAPError.rejected(let reason): reason
+        case SSAPClient.SSAPError.badResponse: "bad response"
+        default: String(describing: error)
+        }
+    }
+
+    public static func pairFailureReason(brand: TVBrand, reason: String) -> String {
+        guard brand == .lg else { return reason }
+        switch reason {
+        case "cannot connect":
+            return "TV'nin kumanda kapıları (3001/3000) bağlantı kabul etmedi; TV'de LG Connect Apps (Ayarlar › Ağ) kapalı ya da adres yanlış"
+        case "timeout": return "TV'deki izin sorusu 60 sn içinde onaylanmadı (soru TV ekranında çıkar)"
+        case "closed": return "TV bağlantıyı kapattı (izin reddedilmiş olabilir)"
+        default: return reason
+        }
+    }
+
+    private static func brandLabel(_ brand: TVBrand) -> String {
+        switch brand {
+        case .lg: "LG"
+        case .samsung: "Samsung"
+        case .androidTV: "Android TV"
+        }
+    }
+
     /// Kayıtlı TV'nin yeri.
     public enum Location: Equatable, Sendable {
         /// Kayıtlı adreste bir şey yanıt veriyor (kapı açık ya da bağlantıyı reddediyor).

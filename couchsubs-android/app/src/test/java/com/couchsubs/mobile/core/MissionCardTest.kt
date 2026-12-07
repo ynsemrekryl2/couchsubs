@@ -101,6 +101,9 @@ class MissionCardTest {
         assertTrue(card.missionCard)
         assertEquals(ScreenTextKind.MISSION, RegionWatcher.kind(area, card))
         assertTrue(card.blocks!!.any { card.paragraphs.subList(it.start, it.start + it.count) == listOf("THE MARINA JOB") })
+        // Kartın tanı satırı (#1717): satırların kutuları karede, kart tanındı.
+        assertTrue(card.cardTrace, card.cardTrace!!.startsWith("kart izi \"THE MARINA JOB\": kart tanındı ×1; satırlar "))
+        assertTrue(card.cardTrace, card.cardTrace!!.contains("B \"THE MARINA JOB\" 0.620,0.400 0.180×0.030"))
         val corner = CropRegion(top = 0.0, bottom = 0.3, left = 0.0, right = 0.4)
         val help = RegionWatcher.candidate(Reading(all[3].lines.map { line ->
             val b = line.box!!

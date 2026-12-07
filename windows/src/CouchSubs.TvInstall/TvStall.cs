@@ -64,7 +64,7 @@ public sealed class TvStall : IDisposable
 
     private readonly object gate = new();
     private readonly Func<string, TimeSpan?> limits;
-    private readonly CancellationTokenSource stall = new();
+    private readonly CancellationTokenSource stall;
     private readonly CancellationTokenSource linked;
     private readonly TaskCompletionSource stalled = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<Action> closers = [];
@@ -74,8 +74,16 @@ public sealed class TvStall : IDisposable
     /// <param name="cancellationToken">Dışarıdan iptal (kullanıcı vazgeçti); takılma sayılmaz.</param>
     /// <param name="limits">Testler için adım süreleri; verilmezse <see cref="LimitFor"/>.</param>
     public TvStall(CancellationToken cancellationToken, Func<string, TimeSpan?>? limits = null)
+        : this(cancellationToken, limits, TimeProvider.System)
+    {
+    }
+
+    /// <param name="time">Süreleri işleten saat. Testler gerçek saat yerine elle ilerletilen saat verir: CI'de iş parçacığı
+    /// havuzu tıkanınca 150 ms'lik bekleme 300 ms'lik sınırı aşıyor, test rastgele düşüyordu.</param>
+    internal TvStall(CancellationToken cancellationToken, Func<string, TimeSpan?>? limits, TimeProvider time)
     {
         this.limits = limits ?? LimitFor;
+        stall = new CancellationTokenSource(Timeout.InfiniteTimeSpan, time);
         linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stall.Token);
         stall.Token.Register(Fire);
         Enter("connecting");

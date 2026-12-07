@@ -1,0 +1,1 @@
+0.9.137: "Üstünü örtsün" örtüsü İngilizce altyazıya oturuyor, alttaki görev satırını örtmüyor; Katman'da "TV'de test et" çerçeveleri.

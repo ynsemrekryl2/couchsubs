@@ -155,6 +155,8 @@ public enum TextPainter {
     /// Simge parçasının genişliği satır yüksekliğinin bu katları arasında ("I" harfi gibi ince parça simge sayılmaz).
     public static let iconMinWide = 0.45
     public static let iconMaxWide = 1.6
+    /// Kutunun ucuna değen kırıntı (`iconSpans`) en çok satır yüksekliğinin bu katı genişliktedir.
+    public static let crumbWide = 0.2
     /// Simge sanılıp yazı olarak okunan karakterler (GTA 6 menü simgesi "I", "II"; tuş simgeleri).
     static let iconGlyphs: Set<Character> = ["I", "|", "l", "!", "[", "]", "(", ")", "©", "®", "@", "○", "◯", "●", "□",
                                              "■", "△", "▲", "✕", "✖", "×", "◎", "⊗", "⊙"]
@@ -193,6 +195,14 @@ public enum TextPainter {
         }
         if let s = start { spans.append((s, last + 1)) }
         guard spans.count >= 2, spans.count > words else { return (nil, nil, l, r) }
+        // Kutunun ucuna değen ince kırıntı (#1717, Xbox: portreli kartın başlığının kutusu kişi resminin son birkaç
+        // sütununu da alıyordu; örtü resmin kenarına biniyordu): harf değil komşu nesnenin kenarı. Yazı ondan sonra başlar;
+        // kırıntı çıkınca parçalar sözcüklerden çok değilse. Tek sözcükte ("I Map": "I" simgedir) yapılmaz.
+        func crumb(_ span: (l: Int, r: Int)) -> Bool {
+            words >= 2 && spans.count - 1 <= words && Double(span.r - span.l) <= crumbWide * line
+        }
+        if crumb(spans[0]), spans[0].l - l <= 1 { return (nil, nil, spans[1].l, r) }
+        if crumb(spans[spans.count - 1]), r - spans[spans.count - 1].r <= 1 { return (nil, nil, l, spans[spans.count - 2].r) }
         func isIcon(_ span: (l: Int, r: Int)) -> Bool {
             let wide = Double(span.r - span.l)
             return wide >= iconMinWide * line && wide <= iconMaxWide * line
@@ -282,6 +292,12 @@ public enum TextPainter {
     /// Listede (grup) Türkçe sütunu özgün yazıdan en çok bu kadar satır yüksekliği uzakta olabilir (kısa satırla sütun
     /// arasındaki boşluk da boş olmalı).
     public static let besideReachLines = 12.0
+    /// Sola yaslı alt alta listede Türkçeler sağda ortak bir sütunda ancak özgün yazıların sağ kenarları en çok bu kadar satır
+    /// yüksekliği farklıysa durur; daha dağınık kenarda (uzunluğu farklı satırlar) her Türkçe kendi satırının hemen sağına
+    /// yazılır; sağa yaslı listenin solundaki tek sütun değişmez (#1735: GTA 6 duraklatma menüsünde "Yardım", "Help"in değil
+    /// en uzun satır "Photo Studio"nun ucunda
+    /// başlıyordu).
+    public static let besideAlignLines = 1.0
     /// İkiz panel özgün panelle aynı boyda (Sinan Bey, beta.100: "AYNI punto, küçültme yok"; #1296'daki 0,58 kalktı).
     public static let twinScale = 1.0
     /// Birden çok tek satırlık etiketin kutusunda yazıların kapladığı en küçük pay; altındaysa kutu değildir (#1362).
@@ -919,11 +935,15 @@ public enum TextPainter {
             }
             for m in members { listSides[m] = sides }
             var best: (side: Side, spots: [Spot?])? = nil
+            // Sola yaslı alt alta listede sağdaki ortak sütun yalnız özgün yazıların sağ kenarları hizalıysa (besideAlignLines); dağınık
+            // kenarda her Türkçe kendi satırının yanına (#1735).
+            let alignReach = besideAlignLines * ms.map(\.line).max()!
+            let rightAligned = Double(ms.map(\.r).max()! - ms.map(\.r).min()!) <= alignReach
             for side in sides {
                 var edge: Int? = nil
                 switch side {
                 case .left: edge = sameRow ? nil : ms.map { $0.l - $0.near }.min()!
-                case .right: edge = sameRow ? nil : ms.map { $0.r + $0.near }.max()!
+                case .right: edge = sameRow || !rightAligned ? nil : ms.map { $0.r + $0.near }.max()!
                 case .below: edge = ms.map { $0.b + $0.near }.max()!
                 case .above: edge = ms.map { $0.t - $0.near }.min()!
                 }

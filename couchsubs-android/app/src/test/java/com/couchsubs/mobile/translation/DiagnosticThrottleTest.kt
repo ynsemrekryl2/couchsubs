@@ -34,8 +34,25 @@ class DiagnosticThrottleTest {
 
     @Test
     fun longLinesAreShortened() {
-        val line = DiagnosticThrottle().accept("telefon satırları: " + "a".repeat(1000), 0)!!
+        val line = DiagnosticThrottle().accept("ek alan Help: " + "a".repeat(1000), 0)!!
         assertEquals(DiagnosticThrottle.MAX_LENGTH + 1, line.length)
         assertTrue(line.endsWith("…"))
+        // Telefonun okunan satırları ve düzeni en alttaki grubun tam metnini taşır (CS-Q4QVHN): daha uzun.
+        val phone = DiagnosticThrottle().accept("telefon satırları: " + "a".repeat(1000), 0)!!
+        assertEquals(DiagnosticThrottle.PHONE_LENGTH + 1, phone.length)
+        val layout = "telefon düzeni (Yanda Panel, kısmi gönderiden sonra): 2 öğe [message 1, option 1]; liste kartı yok; en alttaki: option \"" +
+            "a".repeat(160) + "\""
+        assertEquals(layout, DiagnosticThrottle().accept(layout, 0))
+    }
+
+    /** Harita kartının tanı satırı (#1717) uzun olabilir ve dakikalık sınıra takılmaz; aynı kart 15 sn'de bir. */
+    @Test
+    fun cardTraceIsLongerAndNotCapped() {
+        val throttle = DiagnosticThrottle()
+        repeat(DiagnosticThrottle.PER_MINUTE) { throttle.accept("ek alan $it: çizim kip ${"x".repeat(it + 1)}", 1_000L + it) }
+        val trace = "ek alan Screen text: kart izi \"STEAL THE CAR FOR RA\": kart tanınmadı; satırlar 4: " + "- \"a\" 0.350,0.270 0.166×0.042 | ".repeat(12)
+        val written = throttle.accept(trace, 2_000)!!
+        assertTrue(written.startsWith(trace.take(DiagnosticThrottle.MAX_LENGTH + 10)))
+        assertNull(throttle.accept(trace, 3_000))
     }
 }

@@ -52,6 +52,7 @@ public enum MojibakeRepair {
 
     /// Metnin onarılmış hali; bozuk dizi yoksa metin aynen döner. İki kez bozulmuş metin için en çok üç tur.
     public static func repair(_ text: String) -> String {
+        let text = unescaped(text)
         guard text.unicodeScalars.contains(where: { $0.value >= 0x80 }) else { return text }
         var scalars = Array(text.unicodeScalars)
         for _ in 0..<3 {
@@ -62,6 +63,55 @@ public enum MojibakeRepair {
         var result = String.UnicodeScalarView()
         result.append(contentsOf: scalars)
         return String(result)
+    }
+
+    /// Çözülmemiş JSON kaçışları (X @bbzzcc85, CS-ZKMCM6, Gemini ekran çevirisi): model Türkçe harfleri `\u0131`
+    /// (ı), `\u00fc` (ü) diye yazıyor ya da kaçışı iki kez yapıyor (`\\u0131`); JSON çözümünden sonra metinde düz
+    /// `\u0131` kalıyor, ekranda "f\u0131rsat" görünüyordu. Bir ya da iki ters bölüyle gelen `\uXXXX` harfine çevrilir;
+    /// vekil çifti (`\ud83d\ude00`) birleşir. Denetim karakterleri (U+0000–U+001F, U+007F) ve tek kalan vekil
+    /// çözülmez, olduğu gibi kalır. Windows (MojibakeRepair.cs) ve Android (MojibakeRepair.kt) aynı.
+    public static func unescaped(_ text: String) -> String {
+        guard text.contains("\\u") else { return text }
+        let units = Array(text.utf16)
+        var output: [UInt16] = []
+        output.reserveCapacity(units.count)
+        func hex(at start: Int) -> UInt16? {
+            guard start + 4 <= units.count else { return nil }
+            var value: UInt16 = 0
+            for unit in units[start..<start + 4] {
+                guard let digit = Character(Unicode.Scalar(unit) ?? " ").hexDigitValue else { return nil }
+                value = value << 4 | UInt16(digit)
+            }
+            return value
+        }
+        // `\uXXXX` ya da `\\uXXXX`: kaçışın uzunluğu ve değeri.
+        func escape(at index: Int) -> (length: Int, value: UInt16)? {
+            var start = index
+            guard start < units.count, units[start] == 0x5C else { return nil }
+            if start + 1 < units.count, units[start + 1] == 0x5C { start += 1 }
+            guard start + 1 < units.count, units[start + 1] == 0x75, let value = hex(at: start + 2) else { return nil }
+            return (start + 6 - index, value)
+        }
+        var index = 0
+        while index < units.count {
+            if let first = escape(at: index) {
+                let value = first.value
+                if (0xD800...0xDBFF).contains(value), let second = escape(at: index + first.length),
+                   (0xDC00...0xDFFF).contains(second.value) {
+                    output += [value, second.value]
+                    index += first.length + second.length
+                    continue
+                }
+                if value >= 0x20, value != 0x7F, !(0xD800...0xDFFF).contains(value) {
+                    output.append(value)
+                    index += first.length
+                    continue
+                }
+            }
+            output.append(units[index])
+            index += 1
+        }
+        return String(decoding: output, as: UTF16.self)
     }
 
     private static func repairOnce(_ scalars: [Unicode.Scalar]) -> [Unicode.Scalar] {

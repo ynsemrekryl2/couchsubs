@@ -32,6 +32,16 @@ object TvReach {
 
     fun movedLine(old: String, new: String) = "TV'nin adresi değişmiş: $old → $new"
 
+    /**
+     * LG kurulum ekranındaki arama sonucu tvinstall.log'a (#1725: LG webOS 3.5'te "TV'yi yeniden ekliyorum, TV tepki
+     * vermiyor"; TV'nin bulunup bulunmadığı ve geliştirici modunun açık görünüp görünmediği günlükte yoktu). Windows/Mac/
+     * iPhone TV adımındaki "TV araması" satırıyla aynı biçim; Android LG'de SSAP izin sorusu yoktur, geliştirici modu yazılır.
+     */
+    fun lgSearchLine(found: List<Pair<String, Boolean>>): String = if (found.isEmpty())
+        "TV araması: ağda LG TV bulunamadı (TV açık ve aynı ağda mı?)"
+    else "TV araması: ${found.size} LG TV (" +
+        found.joinToString(", ") { (host, devMode) -> "LG $host, geliştirici modu ${if (devMode) "açık" else "kapalı"}" } + ")"
+
     /** Kayıtlı TV'nin yeri. */
     sealed interface Location {
         /** Kayıtlı adreste bir şey yanıt veriyor (kapı açık ya da bağlantıyı reddediyor). */

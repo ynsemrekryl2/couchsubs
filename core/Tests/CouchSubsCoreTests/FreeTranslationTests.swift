@@ -578,8 +578,44 @@ final class GameTermsTests: XCTestCase {
         XCTAssertEqual(FreeTranslation.cacheKey("I smell it.", context: nil, glossary: glossary), "I smell it.")
     }
 
+    /// Souls oyunlarının kimlik adları ve terimleri hep aynı Türkçeyle (#1713: "Ashen one" bir "Küllü olan", bir "Soluk
+    /// tenli olan", bir "Kül Rengi Olan" çevriliyordu); DeepL'e etiketli gider.
+    func testSoulsTermsStayConsistent() {
+        let glossary = Glossary.builtIn
+        XCTAssertEqual(glossary.turkish("ashen one"), "Küllü Olan")
+        XCTAssertEqual(glossary.turkish("Tarnished"), "Lekelenmiş")
+        XCTAssertEqual(glossary.turkish("Estus Flask"), "Estus Şişesi")
+        XCTAssertEqual(DeepLMarkup.wrap("Farewell, ashen one.", glossary: glossary), "Farewell, <x>Küllü Olan</x>.")
+        XCTAssertEqual(DeepLMarkup.wrap("Rest at a site of grace.", glossary: glossary), "Rest at a <x>lütuf noktası</x>.")
+    }
+
+    /// Dinlenme noktası başlıkları (#1713): tam satır motora gitmeden hazır Türkçesini alır; cümle içindeki ad DeepL'e
+    /// etiketli gider. Tek başına "lit" sözlükte yoktur.
+    func testRestPointBannersUseTheirTurkishLine() async {
+        let samples = [
+            ("BONFIRE LIT", "KAMP ATEŞİ YAKILDI"),
+            ("PRIMAL BONFIRE LIT", "İLKEL KAMP ATEŞİ YAKILDI"),
+            ("SCULPTOR'S IDOL FOUND", "HEYKELTIRAŞIN PUTU BULUNDU"),
+            ("SCULPTOR’S IDOL FOUND", "HEYKELTIRAŞIN PUTU BULUNDU"),
+            ("STARGAZER ACTIVATED", "YILDIZ GÖZCÜSÜ ETKİNLEŞTİRİLDİ"),
+        ]
+        for (english, turkish) in samples {
+            let engine = Engine { _ in "?" }
+            let result = await translate(english, engine)
+            XCTAssertEqual(result, turkish, english)
+            XCTAssertEqual(engine.calls, [], english)
+        }
+        let glossary = Glossary.builtIn
+        XCTAssertEqual(glossary.turkish("Site of Grace"), "lütuf noktası")
+        XCTAssertEqual(DeepLMarkup.wrap("Rest at the bonfire.", glossary: glossary), "Rest at the <x>kamp ateşi</x>.")
+        XCTAssertEqual(DeepLMarkup.wrap("Rest at the Sculptor's Idol.", glossary: glossary), "Rest at the <x>Heykeltıraşın Putu</x>.")
+        XCTAssertEqual(DeepLMarkup.wrap("Return to the Stargazer.", glossary: glossary), "Return to the <x>Yıldız Gözcüsü</x>.")
+        XCTAssertEqual(DeepLMarkup.wrap("SITE OF GRACE", glossary: glossary), "<x>lütuf noktası</x>")
+        XCTAssertNil(DeepLMarkup.wrap("The room was lit.", glossary: glossary))
+    }
+
     /// Windows ve Android'le aynı iz: üç platformun önbellek anahtarları aynı kalır.
     func testFingerprintMatchesTheOtherPlatforms() {
-        XCTAssertEqual(Glossary.builtIn.fingerprint, "g596d6ac2")
+        XCTAssertEqual(Glossary.builtIn.fingerprint, "gc973aef2")
     }
 }

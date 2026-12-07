@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CouchSubs.Shell;
@@ -69,10 +70,20 @@ public sealed class FileAppStore(string path) : IAppStore
 
     private void WriteAll(JsonObject all)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (Path.GetDirectoryName(path) is { Length: > 0 } directory) Directory.CreateDirectory(directory);
         var temporary = path + ".tmp";
-        File.WriteAllText(temporary, all.ToJsonString());
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        // Sırrı içeren geçici dosya da daha en baştan yalnızca 0600 izniyle oluşturulur; File.Move öncesi pencere bırakılmaz.
+        if (File.Exists(temporary)) File.Delete(temporary);
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+        };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        using (var writer = new StreamWriter(temporary, new UTF8Encoding(false), options))
+            writer.Write(all.ToJsonString());
         File.Move(temporary, path, overwrite: true);
     }
 }

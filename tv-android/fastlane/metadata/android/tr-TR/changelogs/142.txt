@@ -1,0 +1,1 @@
+0.9.139: Uzun Türkçe ipucu yazısı oyunun ipucu kutusundan taşmıyor, kutunun içinde küçülüyor.

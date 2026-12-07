@@ -144,6 +144,13 @@ public sealed class MarianTranslator : ITextTranslator, IDisposable
     {
         // Konuşan etiketlerinden öğrenilen adlar cümle içinde de korunur ("Price, get down!"; #287).
         var glossary = _glossary.Current.KeepingNames(_speakers.Protected, context is null ? sentence : context + "\n" + sentence);
+        // Sözlükte tam satır karşılığı olan cümle önbelleğe bakılmadan sözlükten gelir (sonuç aynı; günlükte "sözlük"
+        // sayılır). Mac/iPhone ve Android aynı.
+        if (glossary.Line(sentence) is { } fixedLine)
+        {
+            TranslationProbe.Current?.NoteGlossary();
+            return TurkishPostEdit.Apply(sentence, fixedLine);
+        }
         var key = FreeTranslation.CacheKey(sentence, context, glossary);
         if (_cache.TryGet(key, out var known)) return known;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);

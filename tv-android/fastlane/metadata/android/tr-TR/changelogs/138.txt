@@ -1,0 +1,1 @@
+0.9.135: TV uygulaması yeniden kurulunca, büyük ev ağlarında (ör. mesh modem) çeviren cihazı hızla buluyor.

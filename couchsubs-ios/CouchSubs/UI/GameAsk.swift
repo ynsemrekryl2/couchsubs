@@ -50,6 +50,10 @@ struct GameAskTile: View {
                 Button(String(format: String(localized: "Not listed: use “%@”"), typed)) { choice.choose(typed) }
                     .buttonStyle(.mobileSecondary)
             }
+            // Seçilen oyun kaldırılabilir; oyun yine paketten ya da konsoldan tanınır (#1731). Android ile aynı.
+            Button("Clear selection (game is detected automatically)") { choice.clear() }
+                .font(Mobile.TypeScale.caption)
+                .foregroundStyle(Mobile.Palette.secondary)
         }
     }
 

@@ -123,7 +123,7 @@ fun PsnLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, o
                     work.cancel()
                     context.getString(R.string.psn_error_timeout)
                 } else {
-                    Services.settings.accountId = id
+                    adoptAccount(context, id)
                     // Kod tek kullanımlıktır: panoda kalırsa sonraki girişte yeniden denenmesin.
                     clearClipIf(context, redirect)
                     onDone()
@@ -206,8 +206,8 @@ fun PsnLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, o
         )
         PsnMode.MANUAL -> PsnManualLogin(
             onSave = { id ->
-                Services.settings.accountId = id
                 Log.i(TAG, "PSN hesap kimliği elle girildi")
+                adoptAccount(context, id)
                 onDone()
             },
             onClose = { mode = PsnMode.INTRO },
@@ -423,6 +423,18 @@ private fun PsnWebLogin(
                 GhostButton(stringResource(R.string.close), color = Tokens.Color.secondary, onClick = onClose)
             }
         }
+    }
+}
+
+/**
+ * Girişten gelen hesap kimliği kaydedilir; başka bir hesapla girildiyse çeviri durur, eski hesabın PS5 eşleşmesi ve giriş
+ * şifresi silinir ([AppSettings.adoptAccountId]). Ayarlardan gelindiyse giriş ekranı ardından eşleme ekranını açar
+ * (konsol yok); iPhone/Mac adoptAccountId, Windows AdoptAccountId ile aynı.
+ */
+private fun adoptAccount(context: Context, id: ByteArray) {
+    if (Services.settings.adoptAccountId(id)) {
+        com.couchsubs.mobile.service.TranslationService.stop(context)
+        com.couchsubs.mobile.account.Backend.breadcrumb("PSN hesabı değişti; eski hesabın PS5 eşleşmesi silindi, PS5 yeni hesapla yeniden eşlenmeli")
     }
 }
 

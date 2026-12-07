@@ -754,6 +754,8 @@ public final class AITranslationCore: @unchecked Sendable {
     private let instructionTag: String?
     /// Kota doldu beklemesi (yalnız bulut; CS-5KWE5M); uygulama hizmet ve anahtar başına ortak olanı verir.
     private let quotaHold: QuotaHold?
+    /// Tam satır karşılıkları (`GlossaryLines`; ücretsiz çeviri ve DeepL ile aynı sözlük).
+    private let glossaryStore: GlossaryStore
     /// Saat (testler ilerletir).
     var now: @Sendable () -> Date = { Date() }
 
@@ -772,9 +774,12 @@ public final class AITranslationCore: @unchecked Sendable {
     /// `instruction`: Ayarlardaki "Ek talimat"; sistem talimatının sonuna eklenir, boşsa hiçbir şey değişmez.
     /// `quotaHold`: kota doldu beklemesi (`QuotaHold.shared`: altyazı ve ek alan çevirmenleri paylaşır); verilmezse bu
     /// çevirmene özel. Yerel modelde kota yoktur.
+    /// `glossary`: tam satır karşılıklarının sözlüğü; verilmezse kullanıcının sözlük klasörü (ücretsiz çeviri ve DeepL ile aynı).
     public init(provider: AIProvider, key: String, model: String? = nil, server: LocalAIServer? = nil, session: URLSession? = nil,
                 cache: TranslationCache = TranslationCache(), budget: RequestBudget? = nil, game: (@Sendable () -> String?)? = nil,
-                instruction: String? = nil, paidTier: Bool = false, quotaHold: QuotaHold? = nil) {
+                instruction: String? = nil, paidTier: Bool = false, quotaHold: QuotaHold? = nil,
+                glossary: GlossaryStore = GlossaryStore(directory: GlossaryStore.userDirectory)) {
+        glossaryStore = glossary
         self.provider = provider
         self.quotaHold = provider.isLocal ? nil : quotaHold ?? QuotaHold()
         errorPause = provider.isLocal ? Self.localRetryAfter : Self.retryAfter
@@ -833,15 +838,27 @@ public final class AITranslationCore: @unchecked Sendable {
         let game = self.game?()?.trimmingCharacters(in: .whitespacesAndNewlines)
         // Bağlam, bu satırdan önce gösterilenlerdir; satırın kendisi bağlama girmez.
         let context = contextBeforeShowing(text, game: game)
+        // Sözlükte tam satır karşılığı olan cümle ("BONFIRE LIT") hizmete gitmez, önbellekten de okunmaz (GlossaryLines).
+        let pieces = SubtitleSegmenter.split(text)
+        let ready = GlossaryLines.ready(pieces, glossary: glossaryStore.glossary)
+        if GlossaryLines.covers(pieces, ready) {
+            names.learn(from: pieces)
+            lock.withLock {
+                if speech.count >= 512 { speech.removeAll() }
+                speech[self.cacheKey(text, game: game)] = SpeechScript.lines(pieces: pieces, translations: ready)
+            }
+            return remember(zip(pieces, ready).map { $1 ?? $0.text }.joined(), for: text, game: game)
+        }
+        let partlyReady = ready.contains { $0 != nil }
         // Önbellekte eski sürümden kalmış bozuk kodlamalı çeviri de onarılarak gösterilir (#1551).
-        if let cached = cache.value(for: self.cacheKey(text, game: game)) {
+        if !partlyReady, let cached = cache.value(for: self.cacheKey(text, game: game)) {
             return remember(MojibakeRepair.repair(cached), for: text, game: game)
         }
-        let pieces = SubtitleSegmenter.split(text)
         names.learn(from: pieces)
         // Önbellekte duran cümleler yeniden gönderilmez.
-        var translations: [String?] = pieces.map {
-            $0.translate ? cache.value(for: self.cacheKey($0.text, game: game)).map(MojibakeRepair.repair) : nil
+        var translations: [String?] = pieces.indices.map { index in
+            ready[index] ?? (pieces[index].translate
+                ? cache.value(for: self.cacheKey(pieces[index].text, game: game)).map(MojibakeRepair.repair) : nil)
         }
         let missing = pieces.indices.filter { pieces[$0].translate && translations[$0] == nil }
         let sources = missing.map { SubtitleSegmenter.normalizeCase(pieces[$0].text, names: names.all) }
@@ -927,7 +944,8 @@ public final class AITranslationCore: @unchecked Sendable {
             if speech.count >= 512 { speech.removeAll() }
             speech[self.cacheKey(text, game: game)] = SpeechScript.lines(pieces: pieces, translations: translations)
         }
-        if !local { cache.store(result, for: self.cacheKey(text, game: game)) }
+        // Sözlük karşılığı içeren satır bütünüyle saklanmaz: karşılık sözlükten okunur, öbür cümleler kendi kaydıyla gelir.
+        if !local && !partlyReady { cache.store(result, for: self.cacheKey(text, game: game)) }
         return remember(result, for: text, game: game)
     }
 
@@ -956,15 +974,21 @@ public final class AITranslationCore: @unchecked Sendable {
     /// parçalar yerel çeviriye düşerdi; yerel çeviri kurulu değilse ekranın hiçbir yazısı çevrilmezdi. Bu tek istek
     /// kullanıcının tuşa basmasıyla gider: ortak hak o an bitmiş olsa da gönderilir (hakkı sayılır). Hata ya da dakikalık
     /// sınırda parçalar yerel çeviriyle çevrilir; o da yoksa hata yukarı çıkar ve ekranda gösterilir.
-    /// Önbellekteki çevirisi (`translateAll` ile aynı anahtar: oynanan oyunla); istek göndermez.
+    /// Önbellekteki çevirisi (`translateAll` ile aynı anahtar: oynanan oyunla); istek göndermez. Sözlükte tam satır
+    /// karşılığı olan yazı önbellekten önce sözlükten gelir.
     public func cached(_ text: String) -> String? {
+        if let fixed = GlossaryLines.whole(text, glossary: glossaryStore.glossary) { return fixed }
         let game = self.game?()?.trimmingCharacters(in: .whitespacesAndNewlines)
         return cache.value(for: cacheKey(text, game: game)).map(MojibakeRepair.repair)
     }
 
     public func translateAll(_ texts: [String], fallback: (String) async throws -> String) async throws -> [String] {
         let game = self.game?()?.trimmingCharacters(in: .whitespacesAndNewlines)
-        var results: [String?] = texts.map { cache.value(for: self.cacheKey($0, game: game)).map(MojibakeRepair.repair) }
+        // Sözlükte tam satır karşılığı olan yazı ("BONFIRE LIT") hizmete gitmez.
+        let glossary = glossaryStore.glossary
+        var results: [String?] = texts.map {
+            GlossaryLines.whole($0, glossary: glossary) ?? cache.value(for: self.cacheKey($0, game: game)).map(MojibakeRepair.repair)
+        }
         let missing = texts.indices.filter { results[$0] == nil }
         var failed = now() < restingUntil()
         for chunk in stride(from: 0, to: missing.count, by: Self.screenBatch).map({ Array(missing[$0..<min($0 + Self.screenBatch, missing.count)]) })

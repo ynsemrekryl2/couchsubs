@@ -81,6 +81,9 @@ final class MissionCardTests: XCTestCase {
         XCTAssertTrue(card.missionCard)
         XCTAssertEqual(RegionWatcher.kind(area, card), .mission)
         XCTAssertTrue(card.blocks?.contains { Array(card.paragraphs[$0.start..<$0.start + $0.count]) == ["THE MARINA JOB"] } == true)
+        // Kartın tanı satırı (#1717): satırların kutuları karede, kart tanındı.
+        XCTAssertTrue(card.cardTrace?.hasPrefix("kart izi \"THE MARINA JOB\": kart tanındı ×1; satırlar ") == true, card.cardTrace ?? "nil")
+        XCTAssertTrue(card.cardTrace?.contains("B \"THE MARINA JOB\" 0.620,0.400 0.180×0.030") == true, card.cardTrace ?? "nil")
         let corner = CropRegion(top: 0.0, bottom: 0.3, left: 0.0, right: 0.4)
         let help = RegionWatcher.candidate(Reading(lines: lines(all[3]).map { line in
             let b = line.box!

@@ -387,6 +387,9 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         get { lock (gate) return TvCount(); }
     }
 
+    /// <summary>TV uygulaması bağlı ya da eşleştirme onayını bekliyor (bir TV eşleştirme istedi, onay ya da süre dolması bekleniyor). Samsung bekçisi buna bakar: eşleşme sürerken uygulama kapatılıp açılmasın (#1709). Mac, iPhone ve Android ile aynı.</summary>
+    public bool TvConnectedOrPairing => ConnectedClients > 0 || Pairing.Pending is not null;
+
     private int TvCount() => clients.Count(c => !c.Viewer);
 
     private int? consolePort;
@@ -469,11 +472,56 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         return memory.ToArray();
     }
 
-    /// <summary>Sunucuyu başlatır ve dinlenen portu döner (<c>port: 0</c> ise rastgele seçilen port).</summary>
+    /// <summary>TV uygulamasının ağda aradığı port.</summary>
+    public const int DefaultPort = 8787;
+
+    /// <summary>
+    /// 8787 başka bir uygulamadaysa sırayla denenen yedek portlar (#1709). TV uygulaması (0.9.140) adres verilmeden ararken
+    /// bunları da sorar; eskiden sunucu rastgele bir porta düşüyor, TV onu hiç bulamıyordu. Mac/iPhone
+    /// (AppIdentity.serverFallbackPorts), Android ve TV uygulamasındaki listeyle aynı.
+    /// </summary>
+    public static readonly IReadOnlyList<int> FallbackPorts = [8790, 8791];
+
+    /// <summary>İstenen port doluysa denenecek portlar; testler kendi listesini verir.</summary>
+    public IReadOnlyList<int>? FallbackPortsOverride { get; init; }
+
+    /// <summary>
+    /// İstenen port başka bir uygulamada olduğu için yedek porta geçildiyse istenen port; ana ekran uyarısı ve günlük için
+    /// (#1709).
+    /// </summary>
+    public int? BusyPort { get; private set; }
+
+    /// <summary>Her oturumda günlüğe yazılan port satırı (#1709; Mac/iPhone ve Android'deki satırla aynı).</summary>
+    public static string PortLogLine(int listening, int? busy) => busy is { } taken
+        ? $"Altyazı sunucusu {listening} portunda dinliyor; {taken} başka bir uygulamada (TV adres verilmeden bulamayabilir)"
+        : $"Altyazı sunucusu {listening} portunda dinliyor";
+
+    /// <summary>
+    /// Sunucuyu başlatır ve dinlenen portu döner (<c>port: 0</c> ise rastgele seçilen port). İstenen port başka bir
+    /// uygulamadaysa yedek portlar (8787 için <see cref="FallbackPorts"/>) sırayla denenir; hepsi doluysa
+    /// <see cref="SocketException"/> (çağıran rastgele porta geçer).
+    /// </summary>
     public Task<int> StartAsync()
     {
-        var listener = new TcpListener(IPAddress.Any, port);
-        listener.Start();
+        var fallbacks = FallbackPortsOverride ?? (port == DefaultPort ? FallbackPorts : []);
+        TcpListener? listener = null;
+        SocketException? busy = null;
+        foreach (var candidate in new[] { port }.Concat(fallbacks))
+        {
+            var attempt = new TcpListener(IPAddress.Any, candidate);
+            try
+            {
+                attempt.Start();
+                listener = attempt;
+                break;
+            }
+            catch (SocketException error) when (error.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)
+            {
+                busy = error;
+            }
+        }
+        BusyPort = listener is not null && busy is null ? null : port;
+        if (listener is null) throw busy!;
         this.listener = listener;
         _ = AcceptLoop(listener);
         var every = pingInterval ?? TimeSpan.FromSeconds(15);

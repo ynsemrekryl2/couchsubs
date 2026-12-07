@@ -20,8 +20,10 @@ public enum GameAreaPresets {
         "gta 6": [
             // Sol üstteki ipucu/yardım kutusu.
             ExtraArea(id: helpId, name: "Help", region: CropRegion(top: 0.02, bottom: 0.28, left: 0.01, right: 0.36)),
-            // Sağ alttaki telefon mesajı kartı.
-            ExtraArea(id: phoneId, name: "Messages", region: CropRegion(top: 0.45, bottom: 0.80, left: 0.72, right: 0.99)),
+            // Sağ alttaki telefon mesajı kartı. Gerçek GTA 6 karelerinde kart x 0,78-0,98, y 0,80-0,97 (#1717 Windows/Xbox,
+            // CS-6KK497 Mac/PS5); alan önce 0,80'de bitiyordu, kart hiç okunmuyor, yalnız seyrek bulunan kenar bildirimi
+            // yolu (1-2 sn) kalıyordu: mesajlar geç, yarım ya da hiç çevrilmiyordu. Windows ve Android aynı.
+            ExtraArea(id: phoneId, name: "Messages", region: CropRegion(top: 0.45, bottom: 0.98, left: 0.72, right: 0.99)),
         ],
     ]
 

@@ -104,6 +104,8 @@ private fun GameAskCard() {
         if (typed.isNotEmpty() && suggestions.none { GameName.key(it) == GameName.key(typed) }) {
             SecondaryButton(stringResource(R.string.game_ask_not_listed, typed)) { PlayedGame.choose(typed) }
         }
+        // Seçilen oyun kaldırılabilir; oyun yine paketten ya da konsoldan tanınır (#1731).
+        GhostButton(stringResource(R.string.game_ask_clear), color = Tokens.Color.secondary) { PlayedGame.clear() }
     }
 }
 

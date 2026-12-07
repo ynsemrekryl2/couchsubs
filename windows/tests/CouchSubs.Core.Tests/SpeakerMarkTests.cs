@@ -32,6 +32,29 @@ public class SpeakerMarkTests
             Assert.Equal(vector.GetProperty("out").GetString(), OcrNoise.WithoutLeadingMark(vector.GetProperty("in").GetString()!));
     }
 
+    /// <summary>Satır sonundaki eşsiz kapanış imi ("You in?)") atılır; eşli parantez ve gülen yüz kalır (#1735 beta.124).</summary>
+    [Fact]
+    public void TrailingCloserIsDropped()
+    {
+        foreach (var vector in Vectors("trailing").EnumerateArray())
+            Assert.Equal(vector.GetProperty("out").GetString(),
+                OcrNoise.WithoutTrailingMark(vector.GetProperty("in").GetString()!, vector.GetProperty("others").GetString()!));
+    }
+
+    /// <summary>Ayrı okunan ")" satır birleşince cümleye yapışmaz; iki satıra bölünen parantez ("(Laughs and" / "coughs)") kalır.</summary>
+    [Fact]
+    public void ReadingDropsTrailingCloser()
+    {
+        var split = new Reading([new TextLine("Lucia: Yeah. You in?", new TextBox(0.30, 0.80, 0.60, 0.85)),
+                                 new TextLine(")", new TextBox(0.61, 0.80, 0.62, 0.85))]);
+        Assert.Equal(["Lucia: Yeah. You in?"], split.WithoutOcrNoise().JoiningRows().WithoutLeadingMarks().Lines.Select(line => line.Text));
+        var glued = new Reading([new TextLine("Lucia: Yeah. You in?)", new TextBox(0.30, 0.80, 0.60, 0.85))]);
+        Assert.Equal(["Lucia: Yeah. You in?"], glued.WithoutOcrNoise().Lines.Select(line => line.Text));
+        var wrapped = new Reading([new TextLine("(Laughs and", new TextBox(0.30, 0.80, 0.60, 0.85)),
+                                   new TextLine("coughs)", new TextBox(0.30, 0.86, 0.50, 0.91))]);
+        Assert.Equal(["(Laughs and", "coughs)"], wrapped.WithoutOcrNoise().Lines.Select(line => line.Text));
+    }
+
     [Fact]
     public void JoiningRowsKeepsMarkOutOfSentence()
     {

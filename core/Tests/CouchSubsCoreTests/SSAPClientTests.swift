@@ -140,6 +140,10 @@ final class SSAPClientTests: XCTestCase {
             XCTFail("Yanıtsız adres başarılı olmamalı")
         } catch {}
         XCTAssertLessThan(Date().timeIntervalSince(begin), 3)
+        // #1725: adresin neden bağlanmadığı günlük için saklanır.
+        XCTAssertEqual(client.connectFailures, ["ws:\(silent.port!.rawValue) zaman aşımı (5 sn)"])
+        XCTAssertEqual(TVReach.connectFailuresLine(client.connectFailures), "SSAP bağlantısı olmadı: ws:\(silent.port!.rawValue) zaman aşımı (5 sn)")
+        XCTAssertNil(TVReach.connectFailuresLine([]))
         client.close()
     }
 

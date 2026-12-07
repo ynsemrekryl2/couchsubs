@@ -686,6 +686,29 @@ final class RegionWatcherTests: XCTestCase {
     /// bulmuyordu; tuş çubuğunu okuyan alan yazısı yerinde kaldıkça (yeniden okunmasa da) harita sürer, öbür alanın kartı
     /// ikiz kutuya çizilmez. Alan başka yazı okuyunca ya da artık okunmayınca süre dolduktan sonra harita biter. Windows ve
     /// Android aynı.
+    /// #1735 (Windows beta.123, 7 Ara günlüğü): harita yan liste paneli olmadan açıkken dedektör menü saymıyordu; altyazı
+    /// alanına düşen yer adları ("Tequesta Retreat", "Gambit Bay") altyazı sanılıp çevriliyordu. Hazır alan haritanın tuş
+    /// çubuğunu ("Starfish Island RECENTER") okuyunca altyazı hattı satırları bekletir (`mapRecentlyRead`); süre dolunca
+    /// harita biter. Windows ve Android aynı.
+    func testMapToolbarHoldsSubtitlesOnlyWhileItIsRead() {
+        var clock = 1000
+        let watcher = RegionWatcher(reader: Reader(), translator: Translator(), server: Server(), clock: { clock })
+        XCTAssertFalse(watcher.mapRecentlyRead)
+        XCTAssertFalse(watcher.mapText(["Turn Right"], area: "Screen text"))
+        XCTAssertFalse(watcher.mapRecentlyRead)
+        XCTAssertTrue(watcher.mapText(["Starfish Island", "RECENTER"], area: "Messages"))
+        XCTAssertTrue(watcher.mapRecentlyRead)
+        clock += 2100
+        XCTAssertTrue(watcher.mapRecentlyRead)
+        XCTAssertTrue(watcher.mapText(["Catalan Bay", "RECENTER"], area: "Messages"))
+        clock += RegionWatcher.mapTextHoldMs
+        XCTAssertTrue(watcher.mapRecentlyRead)
+        clock += 1
+        XCTAssertFalse(watcher.mapRecentlyRead)
+        XCTAssertFalse(watcher.mapText(["Catalan Bay"], area: "Messages"))
+        XCTAssertFalse(watcher.mapRecentlyRead)
+    }
+
     func testMapKeyBarHoldsTheMapWhileItsAreaStillShowsIt() {
         var clock = 0
         let watcher = RegionWatcher(reader: Reader(), translator: Translator(), server: Server(), clock: { clock })

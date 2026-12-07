@@ -16,6 +16,12 @@ public interface ITvControl : IDisposable
 public sealed class SsapException(string reason) : Exception($"SSAP: {reason}")
 {
     public string Reason { get; } = reason;
+
+    /// <summary>
+    /// "cannot connect"te her adresin neden olmadığı (#1725: LG webOS 3.5'te eşleşme "TV yanıt vermedi" diyordu; 3001'in
+    /// TLS el sıkışması mı, 3000'in reddi mi, zaman aşımı mı günlükte görünmüyordu). Günlük içindir, ekranda gösterilmez.
+    /// </summary>
+    public string? Detail { get; init; }
 }
 
 /// <summary>
@@ -45,6 +51,7 @@ public sealed class SsapClient : ITvControl
     /// <summary>Eşleşir ve client-key'i döner. Kullanıcı TV'de onay verene kadar bekler (en çok 60 sn).</summary>
     public async Task<string> ConnectAsync(CancellationToken cancellationToken = default)
     {
+        var failures = new List<string>();
         foreach (var url in endpoints)
         {
             var candidate = new ClientWebSocket();
@@ -69,13 +76,26 @@ public sealed class SsapClient : ITvControl
                 candidate.Dispose();
                 throw;
             }
-            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            catch (Exception error) when (!cancellationToken.IsCancellationRequested)
             {
                 candidate.Abort();
                 candidate.Dispose();
+                failures.Add($"{url.Scheme}:{url.Port} {Describe(error)}");
             }
         }
-        throw new SsapException("cannot connect");
+        throw new SsapException("cannot connect") { Detail = failures.Count == 0 ? null : string.Join("; ", failures) };
+    }
+
+    /// <summary>Bağlantı hatasının kısa adı ve iç nedeni: "zaman aşımı (5 sn)", "SocketException ConnectionRefused", TLS hatası…</summary>
+    internal static string Describe(Exception error)
+    {
+        if (error is OperationCanceledException) return "zaman aşımı (5 sn)";
+        var parts = new List<string>();
+        for (var current = error; current is not null && parts.Count < 3; current = current.InnerException)
+            parts.Add(current is System.Net.Sockets.SocketException socket
+                ? $"SocketException {socket.SocketErrorCode}"
+                : $"{current.GetType().Name}: {current.Message}");
+        return string.Join(" ← ", parts);
     }
 
     public async Task LaunchAsync(string appId, IReadOnlyDictionary<string, string> parameters, CancellationToken cancellationToken = default)

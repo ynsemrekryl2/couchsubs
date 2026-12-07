@@ -417,17 +417,20 @@ object PhoneChat {
      * (X, 26 Kas: en üstteki mesaj çevrilmiyordu; iPhone PhoneChat.rowSummary ve Windows ile aynı biçim).
      */
     fun rowSummary(groups: List<ScreenTranslation.Group>): String = groups.joinToString(" | ") { group ->
-        val kind = when (group.phone?.role) {
-            ScreenPhoneCard.Role.HEADER -> "header"
-            ScreenPhoneCard.Role.INCOMING, ScreenPhoneCard.Role.OUTGOING, ScreenPhoneCard.Role.MESSAGE -> "bubble"
-            ScreenPhoneCard.Role.OPTION -> "option"
-            ScreenPhoneCard.Role.NOTE -> "note"
-            ScreenPhoneCard.Role.CONTACT, ScreenPhoneCard.Role.PREVIEW, ScreenPhoneCard.Role.HEADING -> "list"
-            null -> "row"
-            else -> "card"
-        }
+        val kind = rowKind(group.phone?.role)
         val words = group.paragraphs.joinToString(" ").split(Regex("\\s+")).filter { it.isNotEmpty() }
         "$kind: ${words.take(ROW_SUMMARY_WORDS).joinToString(" ")}${if (words.size > ROW_SUMMARY_WORDS) "…" else ""}"
+    }
+
+    /** Özetteki grup türü (header, bubble, option, note, list, card; rolsüz satır "row"). */
+    fun rowKind(role: ScreenPhoneCard.Role?): String = when (role) {
+        ScreenPhoneCard.Role.HEADER -> "header"
+        ScreenPhoneCard.Role.INCOMING, ScreenPhoneCard.Role.OUTGOING, ScreenPhoneCard.Role.MESSAGE -> "bubble"
+        ScreenPhoneCard.Role.OPTION -> "option"
+        ScreenPhoneCard.Role.NOTE -> "note"
+        ScreenPhoneCard.Role.CONTACT, ScreenPhoneCard.Role.PREVIEW, ScreenPhoneCard.Role.HEADING -> "list"
+        null -> "row"
+        else -> "card"
     }
 
     /** Satırlar tek parça olur: satır sonunda tireyle bölünmüş sözcük boşluksuz birleşir. */

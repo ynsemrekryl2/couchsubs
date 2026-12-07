@@ -120,7 +120,8 @@ final class PhoneOptionTests: XCTestCase {
         XCTAssertEqual(PhoneChat.rowSummary(groups),
                        "header: Linda | bubble: I saw you with… | option: Thanks for the heads… | note: New messages")
         let log = PhoneRowsLog()
-        XCTAssertEqual(log.line(groups, now: 1_000), "telefon satırları: " + PhoneChat.rowSummary(groups))
+        XCTAssertEqual(log.line(groups, now: 1_000),
+                       "telefon satırları: " + PhoneChat.rowSummary(groups) + " || en alttaki: note \"New messages\" (alt 0.10)")
         XCTAssertNil(log.line(groups, now: 20_000), "aynı özet yinelenmez")
         XCTAssertNil(log.line(Array(groups.prefix(2)), now: 2_000), "5 sn dolmadan yazılmaz")
         XCTAssertNotNil(log.line(Array(groups.prefix(2)), now: 7_000))

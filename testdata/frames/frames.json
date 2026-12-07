@@ -427,6 +427,164 @@
       }
     },
     {
+      "id": "gta6-1717-kart-casa",
+      "file": "gta6-1717-kart-casa.jpg",
+      "source": "GitHub #1717 (erngng01-ops): Xbox'ın kendi ekran görüntüsü (Paylaş düğmesi), çevirisiz temiz kare",
+      "game": "GTA 6",
+      "mapCard": true,
+      "note": "harita görev kartı, portreli (#1717): kartın üst başlığı, portrenin yanındaki başlık, ⓘ satırı ve açıklama kartın kendi yerinde ayrı çevrilir; kartın solundaki harita yazıları (uzaklık, işaret, yer adı) karta katılmaz, örtü kartın dışına taşmaz; kartın sağındaki yer adı (Vice Beach) kartı bölmez; portre örtülmez. Denetim alanı kartın kendisi (altındaki 'INVITE JASON' haritanın tuş ipucu, bu karelerin konusu değil)",
+      "screen": {
+        "blocks": [
+          "YASMANI'S JEWELRY JOBS",
+          "HIT CASA DE EMPEÑO",
+          "Safe code: 1680",
+          "Yasmani is after a buffalo skull chain that's stored in a safe here."
+        ],
+        "keep": [
+          "JASON & LUCIA"
+        ],
+        "clear": [
+          [
+            0.547,
+            0.429,
+            0.572,
+            0.474
+          ]
+        ],
+        "within": [
+          0.53,
+          0.36,
+          0.83,
+          0.61
+        ]
+      }
+    },
+    {
+      "id": "gta6-1717-kart-dimez",
+      "file": "gta6-1717-kart-dimez.jpg",
+      "source": "GitHub #1717 (erngng01-ops): Xbox'ın kendi ekran görüntüsü (Paylaş düğmesi), çevirisiz temiz kare",
+      "game": "GTA 6",
+      "mapCard": true,
+      "note": "harita görev kartı, portreli (#1717): kartın üst başlığı, portrenin yanındaki başlık, ⓘ satırı ve açıklama kartın kendi yerinde ayrı çevrilir; kartın solundaki harita yazıları (uzaklık, işaret, yer adı) karta katılmaz, örtü kartın dışına taşmaz; kartın sağındaki yer adı (Vice Beach) kartı bölmez; portre örtülmez. Denetim alanı kartın kendisi (altındaki 'INVITE JASON' haritanın tuş ipucu, bu karelerin konusu değil)",
+      "screen": {
+        "blocks": [
+          "WATCH THE REAL DIMEZ",
+          "Join Dre'Quan and watch the Real Dimez perform their new track at the Jack of Hearts."
+        ],
+        "keep": [
+          "JASON & LUCIA"
+        ],
+        "clear": [
+          [
+            0.547,
+            0.417,
+            0.572,
+            0.462
+          ]
+        ],
+        "within": [
+          0.53,
+          0.36,
+          0.83,
+          0.59
+        ]
+      }
+    },
+    {
+      "id": "gta6-1717-kart-richardson",
+      "file": "gta6-1717-kart-richardson.jpg",
+      "source": "GitHub #1717 (erngng01-ops): Xbox'ın kendi ekran görüntüsü (Paylaş düğmesi), çevirisiz temiz kare",
+      "game": "GTA 6",
+      "mapCard": true,
+      "note": "harita görev kartı, portreli (#1717): kartın üst başlığı, portrenin yanındaki başlık, ⓘ satırı ve açıklama kartın kendi yerinde ayrı çevrilir; kartın solundaki harita yazıları (uzaklık, işaret, yer adı) karta katılmaz, örtü kartın dışına taşmaz; kartın sağındaki yer adı (Vice Beach) kartı bölmez; portre örtülmez. Denetim alanı kartın kendisi (altındaki 'INVITE JASON' haritanın tuş ipucu, bu karelerin konusu değil)",
+      "screen": {
+        "blocks": [
+          "YASMANI'S JEWELRY JOBS",
+          "HIT RICHARDSON JEWELRY",
+          "Safe code: 6815",
+          "Yasmani is after a diamond ring that's stored in a safe here."
+        ],
+        "keep": [
+          "JASON & LUCIA"
+        ],
+        "clear": [
+          [
+            0.547,
+            0.429,
+            0.572,
+            0.474
+          ]
+        ],
+        "within": [
+          0.53,
+          0.36,
+          0.83,
+          0.61
+        ]
+      }
+    },
+    {
+      "id": "gta6-1717-kart-donovan",
+      "file": "gta6-1717-kart-donovan.jpg",
+      "source": "GitHub #1717 (erngng01-ops): Xbox'ın kendi ekran görüntüsü (Paylaş düğmesi), çevirisiz temiz kare",
+      "game": "GTA 6",
+      "mapCard": true,
+      "note": "harita görev kartı, portreli (#1717): kartın üst başlığı, portrenin yanındaki başlık, ⓘ satırı ve açıklama kartın kendi yerinde ayrı çevrilir; kartın solundaki harita yazıları (uzaklık, işaret, yer adı) karta katılmaz, örtü kartın dışına taşmaz; kartın sağındaki yer adı (Vice Beach) kartı bölmez; portre örtülmez. Denetim alanı kartın kendisi (altındaki 'INVITE JASON' haritanın tuş ipucu, bu karelerin konusu değil)",
+      "screen": {
+        "blocks": [
+          "YASMANI'S JEWELRY JOBS",
+          "HIT DONOVAN BANKS & CO.",
+          "Safe code: 0104",
+          "Yasmani is after an amethyst necklace that's stored in a safe here."
+        ],
+        "keep": [
+          "JASON & LUCIA"
+        ],
+        "clear": [
+          [
+            0.547,
+            0.429,
+            0.572,
+            0.474
+          ]
+        ],
+        "within": [
+          0.53,
+          0.36,
+          0.83,
+          0.61
+        ]
+      }
+    },
+    {
+      "id": "gta6-1717-kart-hitnrun",
+      "file": "gta6-1717-kart-hitnrun.jpg",
+      "source": "GitHub #1717 (erngng01-ops, Windows beta.125, CS-C95UME): Xbox'ın kendi ekran görüntüsü (Paylaş düğmesi), çevirisiz temiz kare",
+      "game": "GTA 6",
+      "mapCard": true,
+      "note": "harita etkinlik kartı (#1717): başlığın altındaki simgeli alt başlık ('? New activity'), açıklama ve 'BUY IN / $500+' ayrıntı satırları kartın kendi yerinde ayrı çevrilir; kart tek, haritaya taşan büyük örtü olmaz. Denetim alanı kartın kendisi (sağ alttaki tuş çubuğu bu karenin konusu değil)",
+      "screen": {
+        "blocks": [
+          "HIT 'N' RUN VC - LA PERLE",
+          "New activity",
+          "Hit 'n' Run VC regularly meet at this gas station in La Perle for illegal street races through Vice City.",
+          "BUY IN",
+          "VEHICLE RENTAL",
+          "RATING",
+          "RACES WON"
+        ],
+        "keep": [
+          "JASON & LUCIA"
+        ],
+        "within": [
+          0.53,
+          0.29,
+          0.83,
+          0.71
+        ]
+      }
+    },
+    {
       "id": "gta6-menu-harita",
       "file": "gta6-menu-harita.jpg",
       "source": "sentetik: GitHub #856/#859/#860 (hv1911) TV fotoğraflarındaki GTA 6 harita menüsünün düzeni; görev portresi fotoğraftan kesildi",

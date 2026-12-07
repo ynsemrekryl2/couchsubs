@@ -1,0 +1,1 @@
+0.9.137: The "cover" box now fits the English subtitle and no longer hides the objective line below it; "Test on TV" frames in Overlay.

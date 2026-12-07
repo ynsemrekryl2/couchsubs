@@ -181,14 +181,29 @@ public sealed class SettingsFileTests : IDisposable
         Assert.Equal("de", loaded.TargetLanguage);
     }
 
+    /// <summary>
+    /// Kilit ikinci okumadan önce kalkar (antivirüs dosyayı bıraktı): ayarlar yeniden denemeyle asıl dosyadan okunur.
+    /// Kilit deneme arasında bırakılır; zamanlayıcıyla bırakılınca CI'de iş parçacığı havuzu tıkanınca bütün denemeler
+    /// bitene dek bırakılmıyor, test rastgele düşüyordu.
+    /// </summary>
     [Fact]
     public void LockedFileIsReadAfterRetry()
     {
         Store().Save(Custom());
         var holder = new FileStream(Path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        using var release = new Timer(_ => holder.Dispose(), null, 200, Timeout.Infinite);
+        var retries = new List<int>();
+        var store = new SettingsFile(Path, log.Add)
+        {
+            BeforeRetry = attempt =>
+            {
+                retries.Add(attempt);
+                holder.Dispose();
+            },
+        };
 
-        Same(Custom(), Store().Load());
+        Same(Custom(), store.Load());
+        Assert.Equal([1], retries);
+        Assert.Empty(log);
         holder.Dispose();
     }
 

@@ -1128,6 +1128,14 @@ struct AIKeySection: View {
                     .font(.csCallout)
                     .foregroundStyle(Color.csSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+            // Anahtar kaydedildi ama deneme kota, model reddi ya da dakikalık sınırla bitti: nedeni hizmete göre söylenir
+            // (Gemini'de Google AI Studio'daki proje; iPhone, Windows ve Android ile aynı not).
+            case .failure(let failure) where model.hasKey(engine):
+                if let note = OnlineIssueText.keySavedNote(OnlineKeyState(failure), engine: engine) {
+                    ErrorText(error: note)
+                } else {
+                    ErrorText(error: TranslationCard.describe(OnlineKeyState(failure), engine: engine))
+                }
             case .failure(let failure):
                 ErrorText(error: TranslationCard.describe(OnlineKeyState(failure), engine: engine))
             }

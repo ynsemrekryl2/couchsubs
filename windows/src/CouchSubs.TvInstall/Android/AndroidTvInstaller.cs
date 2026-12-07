@@ -310,11 +310,33 @@ public sealed partial class AndroidTvInstaller(string host, string keyDirectory,
             throw new AndroidInstallException(AndroidInstallError.InstallFailed, result.Trim());
     }
 
+    /// <summary>Android 7 öncesinde APK'nın gönderildiği geçici yol (telefonlardaki TEMP_APK ile aynı).</summary>
+    internal const string TempApk = "/data/local/tmp/couchsubs-tv.apk";
+
+    /// <summary>
+    /// <c>cmd package</c> yok (Android 7 öncesi: "/system/bin/sh: cmd: not found") ya da <c>exec:</c> hizmeti yok: çıktıda
+    /// paket yöneticisinin Success/Failure yanıtı yok. iPhone/Android telefondaki <c>streamInstallUnsupported</c> ile aynı.
+    /// </summary>
+    internal static bool StreamInstallUnsupported(string output) =>
+        !output.Contains("Success", StringComparison.Ordinal) && !output.Contains("Failure", StringComparison.Ordinal);
+
     private static async Task<string> StreamInstallAsync(AdbConnection adb, string apkPath, CancellationToken cancellationToken)
     {
-        await using var apk = File.OpenRead(apkPath);
-        // Android 7 ve sonrası: dosyayı TV'ye ayrıca kopyalamadan doğrudan paket yöneticisine akıtır.
-        return await adb.RunAsync($"exec:cmd package install -r -S {apk.Length}", apk, cancellationToken);
+        string streamed;
+        await using (var apk = File.OpenRead(apkPath))
+        {
+            // Android 7 ve sonrası: dosyayı TV'ye ayrıca kopyalamadan doğrudan paket yöneticisine akıtır.
+            try { streamed = await adb.RunAsync($"exec:cmd package install -r -S {apk.Length}", apk, cancellationToken); }
+            catch (AndroidInstallException error) when (error.Error == AndroidInstallError.InstallFailed) { streamed = $"exec: {error.Message}"; }
+        }
+        if (!StreamInstallUnsupported(streamed)) return streamed;
+        // Android 5.1-6 (#1697: "/system/bin/sh: cmd: not found"; masaüstü bu hatayla duruyordu, telefonlar zaten böyle
+        // kuruyordu): APK gönderilip pm install ile kurulur.
+        await using (var apk = File.OpenRead(apkPath)) await adb.PushAsync(apk, TempApk, cancellationToken: cancellationToken);
+        var output = await adb.RunAsync($"shell:pm install -r {TempApk}", cancellationToken: cancellationToken);
+        try { await adb.RunAsync($"shell:rm -f {TempApk}", cancellationToken: cancellationToken); }
+        catch (Exception error) when (error is not OperationCanceledException) { /* geçici dosya kalsa da kurulum tamam */ }
+        return output;
     }
 
     /// <summary>

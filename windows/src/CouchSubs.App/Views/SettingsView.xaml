@@ -916,7 +916,7 @@
                                             <ComboBoxItem Content="{t:T 'Yes, it zooms'}" Tag="Zoomed" />
                                         </ComboBox>
                                         <Button Content="{t:T 'Test on TV'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Left"
-                                                Margin="0,8,0,0" Click="OnZoomTest" />
+                                                Margin="{t:Sp '0,s,0,0'}" Click="OnZoomTest" />
                                     </StackPanel>
                                 </c:Unit>
                                 <c:SwitchRow x:Name="TransitionAnimations" Content="{t:T 'Transition Animations'}" Description="{t:T 'When off, only a short fade is used.'}"

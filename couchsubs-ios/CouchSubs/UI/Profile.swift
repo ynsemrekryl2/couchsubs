@@ -115,7 +115,7 @@ struct EngineTile: View {
                                 .foregroundStyle(Mobile.Palette.successText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         } trailing: {
-                            DSFieldIconButton(symbol: "xmark.circle.fill", label: "Remove key") { model.removeKey(engine) }
+                            DSFieldIconButton(symbol: "xmark.circle.fill", label: "Remove key") { keyResult = nil; model.removeKey(engine) }
                         }
                     } else {
                         DSFieldChrome {
@@ -168,7 +168,9 @@ struct EngineTile: View {
         keyResult = nil
         switch await model.saveKey(key, for: engine) {
         case .saved:
-            keyResult = nil
+            // Anahtar kaydedildi ama deneme kota, model reddi ya da dakikalık sınırla bittiyse anahtarın altında not
+            // (X @rithimfall: Gemini 429 uyarısız kaydediliyordu; Mac, Windows ve Android ile aynı not).
+            keyResult = model.lastAIFailure.flatMap { OnlineIssueText.keySavedNote(OnlineKeyState($0), engine: engine) }
             key = ""
         case .rejected:
             // DeepL'de neden ayrı yazılır (geçersiz anahtar, geçersiz karakter, sunucu hatası, ağ yok); Mac ile aynı metinler.

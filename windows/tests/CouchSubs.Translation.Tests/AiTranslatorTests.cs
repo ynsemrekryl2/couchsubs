@@ -1741,4 +1741,29 @@ public class AiTranslatorTests
         Assert.Null(AiRequest.ScreenIssue("42", "42", 4));
         Assert.Equal("%115 sınırını aştı (17/10)", AiRequest.ScreenIssue("Open map", "Haritayı şimdi aç", 10));
     }
+
+    /// <summary>
+    /// #1713: sözlükte tam satır karşılığı olan satır ("BONFIRE LIT" → "KAMP ATEŞİ YAKILDI") hiçbir yapay zekâ hizmetine
+    /// (Gemini, Claude, OpenAI, DeepSeek) gitmez; ücretsiz çeviriyle aynı Türkçe gelir. Ekran çevirisinde de yalnız
+    /// karşılığı olmayan yazı istenir. Mac/iPhone (GlossaryLinesTests) ve Android (GlossaryLinesTest) aynı.
+    /// </summary>
+    [Fact]
+    public async Task GlossaryLinesAreNotSentToTheService()
+    {
+        foreach (var provider in new[] { AiProvider.Gemini, AiProvider.Claude, AiProvider.OpenAi, AiProvider.DeepSeek })
+        {
+            var fake = new FakeAi();
+            var translator = new AiTranslator(provider, Secret, null, new FakeLocal(), new HttpClient(fake), budget: new RequestBudget(1000),
+                glossary: new GlossaryStore(null));
+            Assert.Equal("KAMP ATEŞİ YAKILDI", await translator.TranslateAsync("BONFIRE LIT"));
+            Assert.Equal("ANDRE: Şarjör değiştiriyorum!", await translator.TranslateAsync("ANDRE: Reloading!"));
+            Assert.Equal("KAMP ATEŞİ YAKILDI", translator.CachedTranslation("BONFIRE LIT"));
+            Assert.Empty(fake.Requests);
+
+            Assert.Equal(["KAMP ATEŞİ YAKILDI", "[tr] Open the door."], await translator.TranslateAllAsync(["BONFIRE LIT", "Open the door."]));
+            var user = User(fake, 0);
+            Assert.Contains("Open the door.", user);
+            Assert.DoesNotContain("BONFIRE", user);
+        }
+    }
 }

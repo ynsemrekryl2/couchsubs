@@ -411,8 +411,8 @@ public enum ScreenFit {
     public static let exactFont = 0.95
     /// Sığmayan etiket (ve grubu) yazı boyunda en çok bu orana kadar küçülür; sonra satır kırılır.
     public static let exactGroupMin = 0.7
-    /// Çok satırlı yazı en çok bu orana kadar küçülür; sonra kutu aşağı uzar.
-    public static let exactParagraphMin = 0.8
+    /// Çok satırlı yazı en çok bu orana kadar küçülür; sonra kutu aşağı uzar. 0,65 (eskiden 0,8; #1717): GTA 6 sol üst ipucu kutusunun Türkçesi ("İpucu: Uçak uçururken…") 0,8 boyda üç satıra düşüp örtüyü aşağı uzatıyor, oyunun ipucu kutusundan taşıyordu.
+    public static let exactParagraphMin = 0.65
     /// Satır kırılan etiketin satır aralığı, yazı boyunun katı.
     public static let exactWrapGap = 1.2
 

@@ -619,10 +619,16 @@ final class ScreenLock {
     /// Öğe aynı öncelikteki başka alanın öğesinin kopyası ve o daha büyük (eşitse kimliği önce gelen kalır): aynı yer için tek
     /// örtü. #1391 (beta.115): haritada iki otomatik alan aynı kartı okuyunca ikisi de çiziliyordu; yalnız farklı öncelikteki
     /// yollar ayıklanıyordu, kart Türkçesi kartın içinde ve solunda gri kutuda iki kez görünüyordu. Windows ve Android aynı.
+    /// #1717 (Xbox, GTA 6 portreli kart): alanın kenarında kesik okunan kart başlığı o alanda yalnız kaldığı için sahne yazısı
+    /// sayılıp yanına yazılıyordu; yanına yazılan kutu büyük olduğu için kartın kendi alanındaki yerinde örtüyü gölgeliyor,
+    /// başlık kişi resminin üstüne yazılıyordu. Aynı yer için yerinde örtü yanına yazılandan önce gelir; ikisi de aynı
+    /// kipteyse büyüğü kalır. Windows ve Android aynı.
     static func shadowed(_ id: String, _ item: ScreenTranslation.Item, _ peers: [(id: String, item: ScreenTranslation.Item)]) -> Bool {
-        let size = extent(item)
+        let size = extent(item), inPlace = item.paint.map { $0.mode == .cover } ?? true
         return peers.contains { peer in
             guard peer.id != id, sameSpot(peer.item, item) else { return false }
+            let peerInPlace = peer.item.paint.map { $0.mode == .cover } ?? true
+            if peerInPlace != inPlace { return peerInPlace }
             let other = extent(peer.item)
             return other > size || (other == size && peer.id < id)
         }

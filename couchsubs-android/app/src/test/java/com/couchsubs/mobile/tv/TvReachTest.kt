@@ -90,4 +90,12 @@ class TvReachTest {
         assertEquals("TV bu adreste yanıt vermiyor (açık ve aynı ağda mı?)", TvReach.NOT_RESPONDING_LINE)
         assertEquals("TV'nin adresi değişmiş: 192.168.1.238 → 192.168.1.156", TvReach.movedLine("192.168.1.238", "192.168.1.156"))
     }
+
+    /** #1725: LG kurulum ekranındaki arama günlüğe yazılır (geliştirici modu açık/kapalı ile). */
+    @Test
+    fun lgSearchLine() {
+        assertEquals("TV araması: ağda LG TV bulunamadı (TV açık ve aynı ağda mı?)", TvReach.lgSearchLine(emptyList()))
+        assertEquals("TV araması: 2 LG TV (LG 192.168.0.4, geliştirici modu kapalı, LG 192.168.0.9, geliştirici modu açık)",
+            TvReach.lgSearchLine(listOf("192.168.0.4" to false, "192.168.0.9" to true)))
+    }
 }

@@ -43,6 +43,51 @@ public sealed class MissionLine
 
     private readonly List<Track> tracks = [];
 
+    /// <summary>
+    /// Görev sayılmış satırlar ekrandan kalktıktan sonra da hatırlanır (en çok <see cref="KnownCount"/>, son görülmeden
+    /// <see cref="KnownMs"/>). GitHub #1735 (Windows beta.123–125, GTA 6): görev yazısı ("Find a way into the bunker")
+    /// karanlık sahnede okumadan kaçıp geri geldikçe, duraklatma menüsünden ya da konuşmadan sonra yeniden belirdikçe
+    /// görev kutusu <see cref="HoldMs"/> sonra unutuluyor, satır her dönüşünde yeniden altyazı olarak gösteriliyordu (9
+    /// dakikada 26 kez). Hatırlanan görev aynı yerde (dikeyde) yeniden okununca altyazı olmaz (<see cref="Claim"/>), beklemeden
+    /// görev kutusunda gösterilir (<see cref="Observe"/>). Cümle sonu imiyle biten satır (konuşma) hatırlanmaz: GTA 6 görev
+    /// yazıları noktasızdır, yanlışlıkla görev sayılan bir konuşma sonradan altyazıdan düşmesin. Mac/iPhone ve Android aynı.
+    /// </summary>
+    private sealed class Known(string text, TextBox box, long seen)
+    {
+        public string Text { get; set; } = text;
+        public TextBox Box { get; set; } = box;
+        public long LastSeen { get; set; } = seen;
+    }
+
+    private readonly List<Known> known = [];
+    /// <summary>Hatırlanan görev bu kadar görülmezse unutulur (on dakika).</summary>
+    public const int KnownMs = 600_000;
+    /// <summary>En çok bu kadar görev hatırlanır (en eskisi düşer).</summary>
+    public const int KnownCount = 8;
+    /// <summary>
+    /// Görevin yarım okunuşu ("Fitld a way into the"): görev metninin başıyla bu benzerlikte ve en az yarısı kadar uzunsa
+    /// aynı satır sayılır (karanlıkta sağ ucu okunmayan görev yarım haliyle altyazıya düşmesin).
+    /// </summary>
+    public const double PartSimilarity = 0.8;
+    /// <summary>Yarım okunuş en az bu kadar harf/boşluk taşımalı.</summary>
+    public const int PartMinLength = 8;
+
+    /// <summary>Okunan satır görev metninin kendisi ya da yarım (baştan) okunuşu mu.</summary>
+    internal static bool SameObjective(string objective, string text)
+    {
+        if (TextMatch.IsSimilar(objective, text)) return true;
+        if (text.Length < PartMinLength || text.Length >= objective.Length || 2 * text.Length < objective.Length) return false;
+        return TextMatch.IsSimilar(objective[..text.Length], text, PartSimilarity);
+    }
+
+    /// <summary>Satır (kutusu karede) görevin yerinde mi: dikeyde en az yarı yüksekliği kadar örtüşür.</summary>
+    private static bool SamePlace(TextBox placed, TextBox box)
+    {
+        var height = Math.Min(placed.Bottom - placed.Top, box.Bottom - box.Top);
+        var overlap = Math.Min(placed.Bottom, box.Bottom) - Math.Max(placed.Top, box.Top);
+        return overlap >= 0.5 * height;
+    }
+
     /// <summary>Görevin karedeki bölgesi; görev yoksa null.</summary>
     public CropRegion? Region { get; private set; }
 
@@ -72,8 +117,13 @@ public sealed class MissionLine
             if (text.Length < 3) continue;
             var placed = box.PlacedIn(area);
             if (!IsCandidate(line.Text, placed)) continue;
-            var track = tracks.FirstOrDefault(item => TextMatch.IsSimilar(item.Text, text));
-            if (track is null) tracks.Add(track = new Track(text, line.Text, time, placed));
+            var track = tracks.FirstOrDefault(item => SameObjective(item.Text, text));
+            if (track is null)
+            {
+                tracks.Add(track = new Track(text, line.Text, time, placed));
+                // Hatırlanan görev geri geldi: beklemeden görev kutusunda.
+                if (known.Any(item => SamePlace(placed, item.Box) && SameObjective(item.Text, text))) track.Settled = true;
+            }
             track.LastSeen = time;
             track.Box = placed;
         }
@@ -81,6 +131,7 @@ public sealed class MissionLine
         Dropped = [.. gone.Where(item => !item.Settled && item.LastSeen - item.Since < SettleMs).Select(item => item.Source)];
         tracks.RemoveAll(gone.Contains);
         foreach (var item in tracks.Where(item => time - item.Since >= SettleMs)) item.Settled = true;
+        Remember(time);
         TextBox? shown = tracks.Count == 0 ? null : tracks.Select(item => item.Box).Aggregate((a, b) => a.Union(b));
         if (shown is not { } visible || Clearance is not { } kept || !Near(visible, kept)) Clearance = shown;
         var settled = tracks.Where(item => item.Settled).ToList();
@@ -115,7 +166,8 @@ public sealed class MissionLine
     /// </summary>
     public (Reading Kept, IReadOnlyList<TextLine> Claimed) Claim(Reading reading, TextBox area)
     {
-        var shown = tracks.Where(item => item.Settled).ToList();
+        var shown = tracks.Where(item => item.Settled).Select(item => (item.Text, item.Box))
+            .Concat(known.Select(item => (item.Text, item.Box))).ToList();
         if (shown.Count == 0) return (reading, []);
         var kept = new List<TextLine>();
         var claimed = new List<TextLine>();
@@ -124,20 +176,31 @@ public sealed class MissionLine
             if (line.Box is not { } box || SpeakerPrefix.Parse(line.Text) is not null) { kept.Add(line); continue; }
             var placed = box.PlacedIn(area);
             var text = TextMatch.Normalize(line.Text);
-            var ours = text.Length >= 3 && shown.Any(track =>
-            {
-                var height = Math.Min(placed.Bottom - placed.Top, track.Box.Bottom - track.Box.Top);
-                var overlap = Math.Min(placed.Bottom, track.Box.Bottom) - Math.Max(placed.Top, track.Box.Top);
-                return overlap >= 0.5 * height && TextMatch.IsSimilar(track.Text, text);
-            });
+            var ours = text.Length >= 3 && shown.Any(track => SamePlace(placed, track.Box) && SameObjective(track.Text, text));
             (ours ? claimed : kept).Add(line);
         }
         return claimed.Count == 0 ? (reading, []) : (new Reading(kept), claimed);
     }
 
+    /// <summary>Görev sayılan (cümle sonu imsiz) satırları hatırlar; uzun süre görülmeyenleri unutur.</summary>
+    private void Remember(long time)
+    {
+        foreach (var item in tracks.Where(item => item.Settled && !SubtitleStabilizer.EndsSentence(item.Source)))
+        {
+            var hit = known.FirstOrDefault(entry => SameObjective(entry.Text, item.Text) || SameObjective(item.Text, entry.Text));
+            if (hit is null) known.Add(hit = new Known(item.Text, item.Box, time));
+            else if (item.Text.Length > hit.Text.Length) hit.Text = item.Text;
+            hit.Box = item.Box;
+            hit.LastSeen = time;
+        }
+        known.RemoveAll(item => time - item.LastSeen > KnownMs);
+        while (known.Count > KnownCount) known.Remove(known.MinBy(item => item.LastSeen)!);
+    }
+
     public void Reset()
     {
         tracks.Clear();
+        known.Clear();
         Region = null;
         Clearance = null;
         Dropped = [];

@@ -472,19 +472,22 @@ internal static class PhoneChat
     /// </summary>
     internal static string RowSummary(IEnumerable<ScreenTranslation.Group> groups) => string.Join(" | ", groups.Select(group =>
     {
-        var kind = group.Phone?.Role switch
-        {
-            ScreenPhoneCard.Role.Header => "header",
-            ScreenPhoneCard.Role.Incoming or ScreenPhoneCard.Role.Outgoing or ScreenPhoneCard.Role.Message => "bubble",
-            ScreenPhoneCard.Role.Option => "option",
-            ScreenPhoneCard.Role.Note => "note",
-            ScreenPhoneCard.Role.Contact or ScreenPhoneCard.Role.Preview or ScreenPhoneCard.Role.Heading => "list",
-            null => "row",
-            _ => "card",
-        };
+        var kind = RowKind(group.Phone?.Role);
         var words = string.Join(' ', group.Paragraphs).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         return $"{kind}: {string.Join(' ', words.Take(RowSummaryWords))}{(words.Length > RowSummaryWords ? "…" : "")}";
     }));
+
+    /// <summary>Özetteki grup türü (header, bubble, option, note, list, card; rolsüz satır "row").</summary>
+    internal static string RowKind(ScreenPhoneCard.Role? role) => role switch
+    {
+        ScreenPhoneCard.Role.Header => "header",
+        ScreenPhoneCard.Role.Incoming or ScreenPhoneCard.Role.Outgoing or ScreenPhoneCard.Role.Message => "bubble",
+        ScreenPhoneCard.Role.Option => "option",
+        ScreenPhoneCard.Role.Note => "note",
+        ScreenPhoneCard.Role.Contact or ScreenPhoneCard.Role.Preview or ScreenPhoneCard.Role.Heading => "list",
+        null => "row",
+        _ => "card",
+    };
 
     /// <summary>Satırlar tek parça olur: satır sonunda tireyle bölünmüş sözcük boşluksuz birleşir.</summary>
     private static ScreenTranslation.Group Group(IReadOnlyList<Row> rows, ScreenPhoneCard.Role role, ScreenPhoneCard.Handset handset)

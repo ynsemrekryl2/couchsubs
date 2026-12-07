@@ -16,7 +16,7 @@ namespace CouchSubs.Core;
 /// - Büyük harfli yazıda "T" "-r " okunur ("UNTIL -r HE UNDERMETHER ARRIVED", "YET -r HAT WAS"): ardındaki büyük harfli
 ///   sözcüğe "T" olarak yapışır.
 /// - Renkli konuşan adının yanındaki "Yo", "Yup", "Y'know" bölünür ("Y o! Put that…", "Y up, he says…", "Y 'know"): satır
-///   başında birleşir.
+///   başında ya da konuşan adının hemen ardında ("Freddie: Y o... listen up.", #1735) birleşir.
 /// - Büyük harfli yazıda "IT'S" "I-r's" okunur ("I-r's TIME CHILD."), "NEW" "NFW" okunur ("NFW WEAPON ACQUIRED"; çeviri
 ///   "Silah elde edilmedi" çıkıyordu) ve kısaltmanın kesmesi boşluk okunur ("YOU RE NOT.", "DON T", "LET S", "I M"):
 ///   büyük harfli bilinen kısaltma kalıpları birleşir. Bu kurallar (<see cref="RepairCaps"/>) ekran yazısında da uygulanır.
@@ -44,7 +44,7 @@ public static partial class OcrLetters
     [GeneratedRegex(@"(?<![\p{L}'’])(?:(YOU|WE|THEY|WHO) (RE|VE|LL)|(DON|CAN|WON|ISN|AREN|DIDN|DOESN|WASN|WEREN|HAVEN|HASN|HADN|SHOULDN|WOULDN|COULDN|AIN) (T)|(IT|THAT|THERE|WHAT|LET|HE|SHE|WHO) (S)|(I) (M|LL|VE))(?![\p{L}'’])")]
     private static partial Regex SpacedContraction();
 
-    [GeneratedRegex(@"^Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?!\p{L}))")]
+    [GeneratedRegex(@"^((?:\p{Lu}\p{Ll}+: )?)Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?!\p{L}))")]
     private static partial Regex SplitYo();
 
     /// <summary>Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You").</summary>
@@ -68,10 +68,36 @@ public static partial class OcrLetters
     public static string Repair(string line)
     {
         var text = RepairCaps(line);
-        if (text.StartsWith("Y ", StringComparison.Ordinal)) text = SplitYo().Replace(text, "Y");
+        if (text.StartsWith("Y ", StringComparison.Ordinal) || text.Contains(": Y ", StringComparison.Ordinal))
+            text = SplitYo().Replace(text, "${1}Y");
         if (text.Contains('\'') || text.Contains('’')) text = Exclamations(text);
+        if (text.Contains(';')) text = SemicolonName().Replace(text, m =>
+            NotSpeakers.Contains(m.Groups[1].Value.ToLowerInvariant()) ? m.Value : m.Groups[1].Value + ": ");
+        if (text.Contains(",..", StringComparison.Ordinal) || text.Contains(".-.", StringComparison.Ordinal))
+            text = MixedDots().Replace(text, "...");
+        if (text.Contains("..", StringComparison.Ordinal)) text = TwoDots().Replace(text, "...");
         return text;
     }
+
+    /// <summary>
+    /// Konuşan adının iki noktası noktalı virgül okunur ("Jason; Here go.", "Tyrone; Y'all…", GitHub #1735 GTA 6): satırın başındaki tek büyük harfli sözcükten sonraki "; " iki nokta olur (sık sözcükler "Okay;", "Well;" dokunulmaz). Üç noktanın arasına virgül ya da tire karışır ("Hey,.. you", "Shit.-. who"): üç nokta olur. Mac ve Android aynı.
+    /// </summary>
+    [GeneratedRegex(@"^(\p{Lu}\p{Ll}+); (?=\p{L})")]
+    private static partial Regex SemicolonName();
+
+    [GeneratedRegex(@"(?<=\p{L}),\.\.(?!\.)|(?<=\p{L})\.-\.(?!\.)")]
+    private static partial Regex MixedDots();
+
+    /// <summary>Noktalı virgülle biten ama konuşan adı olmayan sık sözcükler.</summary>
+    private static readonly HashSet<string> NotSpeakers = ["okay", "ok", "well", "yes", "no", "now", "then", "and", "but", "so", "fine", "sure", "right", "look", "listen", "wait", "oh", "hey", "yeah", "however", "anyway", "first", "also", "note"];
+
+    /// <summary>
+    /// İki nokta: yazı tanıma üç noktanın birini kaçırıyor ("..Now I must bid farewell..", "So, go now.."). Aynı replik bir
+    /// okunuşta "..." bir okunuşta ".." olunca çeviri belleği tutmuyor, tekrar eden replik yeniden ve başka türlü
+    /// çevriliyordu (GitHub #1713, Dark Souls Remastered). Üç nokta olur; dört ve daha çok nokta dokunulmaz.
+    /// </summary>
+    [GeneratedRegex(@"(?<!\.)\.\.(?!\.)")]
+    private static partial Regex TwoDots();
 
     /// <summary>
     /// Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE", "site ot grace"): ekran yazısında da güvenli (ünlem ve "Y o"

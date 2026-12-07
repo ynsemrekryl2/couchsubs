@@ -572,10 +572,17 @@ enum SamsungLogin {
             let head = String(decoding: received[..<headerEnd], as: UTF8.self)
             let lines = head.components(separatedBy: "\r\n")
             let request = lines[0].split(separator: " ").map(String.init)
-            let length = lines.first { $0.lowercased().hasPrefix("content-length:") }.flatMap { Int($0.dropFirst(15).trimmingCharacters(in: .whitespaces)) } ?? 0
-            var body = Array(received[(headerEnd + 4)...])
+            // Content-Length yalnız rakam; başlıkla birlikte 1 MB'yi aşan, eksi ya da bozuk değerde gövde okunmaz.
+            var length = 0
+            for line in lines where line.lowercased().hasPrefix("content-length:") {
+                let value = line.dropFirst(15).trimmingCharacters(in: .whitespaces)
+                guard !value.isEmpty, value.allSatisfy({ $0.isASCII && $0.isNumber }), let parsed = Int(value),
+                      headerEnd + 4 + parsed <= 1024 * 1024 else { return ("", "", "") }
+                length = parsed
+            }
+            var body = Array(received[(headerEnd + 4)...].prefix(length))
             while body.count < length {
-                let count = buffer.withUnsafeMutableBytes { recv(client, $0.baseAddress, 16_384, 0) }
+                let count = buffer.withUnsafeMutableBytes { recv(client, $0.baseAddress, min(16_384, length - body.count), 0) }
                 if count <= 0 { break }
                 body += buffer.prefix(count)
             }

@@ -75,6 +75,11 @@ function __measure() {
     var r = __rect('sub', document.getElementById(id)); if (r) out.push(r);
   });
   var cover = __rect('cover', document.getElementById('subtitle-cover')); if (cover) out.push(cover);
+  // "Ekranı çevir" yazısı da bir kutudur: altyazıya ve ek alanlara binmemeli (showScreen/hideScreen).
+  var screen = document.getElementById('screen');
+  if (screen && screen.className.indexOf('hidden') < 0) {
+    for (var s = 0; s < screen.children.length; s++) { var rs = __rect('screen', screen.children[s]); if (rs) out.push(rs); }
+  }
   var regions = document.getElementById('regions').children;
   for (var i = 0; i < regions.length; i++) {
     var host = regions[i];
@@ -148,7 +153,7 @@ function scene(placement, withRegions, sceneLines) {
   ].join('\n');
 }
 
-function render(placement, width, height, withRegions = true, sceneLines = null) {
+function render(placement, width, height, withRegions = true, sceneLines = null, sceneScript = null) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'couchsubs-no-overlap-test-'));
   try {
     for (const file of fs.readdirSync(root)) {
@@ -156,8 +161,9 @@ function render(placement, width, height, withRegions = true, sceneLines = null)
     }
     fs.writeFileSync(path.join(temp, 'platform.js'), PRELUDE);
     let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const body = sceneScript === null ? scene(placement, withRegions, sceneLines) : sceneScript();
     html = html.replace('<script src="app.js"></script>',
-      `<script src="app.js"></script><pre id="__result"></pre><script>${MEASURE}${scene(placement, withRegions, sceneLines)}</script>`);
+      `<script src="app.js"></script><pre id="__result"></pre><script>${MEASURE}${body}</script>`);
     fs.writeFileSync(path.join(temp, 'index.html'), html);
     const run = spawnSync(browser, ['--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run',
       '--no-default-browser-check', '--hide-scrollbars', '--force-device-scale-factor=1', `--window-size=${width},${height}`,
@@ -243,6 +249,47 @@ function assertAboveCover(m, label) {
     assert.ok(b[4] <= cover[2], `${label}: önceki satır örtünün altında ${JSON.stringify(b)} ${JSON.stringify(cover)}`);
   }
 }
+
+// "Ekranı çevir" açıkken doğan ek alan gizlenir (resolveLayers rank); ekran kalkınca yeniden görünür ve o sırada
+// ekranda duran altyazıdan uzağa kaymalı. Ekran yazısı da kısmen örtüştüğü ek alandan uzağa kaymalı.
+// İkisi de hideRegion/hideRegions gibi avoidRegions() ister; showScreen/hideScreen çağırmıyordu.
+const screenItem = { text: 'Görevi tamamla', box: { left: 0.3, top: 0.6, right: 0.7, bottom: 0.66 }, line: 0.03 };
+const coveredItem = { text: 'Görevi tamamla', box: { left: 0.32, top: 0.8, right: 0.68, bottom: 0.84 }, line: 0.03 };
+function screenScene() {
+  const send = (at, name, data) => `setTimeout(function () { __send('${name}', ${JSON.stringify(data)}); }, ${at});`;
+  return [
+    send(2000, 'style', { placement: 'cover', background: 80 }),
+    // Ekran yazısıyla kısmen örtüşen ek alan (gizlenme eşiğinin altında): ikisi kaydırılmalı.
+    send(2200, 'region', { id: 'auto-beside', text: 'Yeni mesaj', box: { left: 0.62, top: 0.64, right: 0.92, bottom: 0.7 }, line: 0.03 }),
+    // Ekran yazısının tamamen örttüğü ek alan: gizlenir, ekran kalkınca yeniden görünür.
+    send(2400, 'region', { id: 'auto-under', text: 'Yeni mesaj', box: { left: 0.32, top: 0.8, right: 0.68, bottom: 0.84 }, line: 0.03 }),
+    send(2600, 'screen', { items: [screenItem, coveredItem], duration: 20000 }),
+    `setTimeout(function () { window.__screen = __measure(); }, 3200);`,
+    // Ekran açıkken yeni bir replik gelir: altyazı ekran yazısıyla birlikte ekranda.
+    send(3400, 'subtitle', { text: 'Konuşma sürüyor.', box: { left: 0.3, top: 0.78, right: 0.7, bottom: 0.86 }, duration: 8000 }),
+    `setTimeout(function () { window.__dialogue = __measure(); }, 3800);`,
+    send(4000, 'screen-clear', {}),
+    `setTimeout(function () { window.__clear = __measure(); }, 4400);`,
+    `setTimeout(function () { document.getElementById('__result').textContent =
+      JSON.stringify({ screen: window.__screen, dialogue: window.__dialogue, clear: window.__clear }); }, 4500);`,
+  ].join('\n');
+}
+
+test('"Ekranı çevir" açılınca ve kapanınca hiçbir kutu altyazıya binmez', { skip: !browser && 'Chrome/Edge bulunamadı' }, (t) => {
+  for (const [width, height] of [[1920, 1080], [1280, 720]]) {
+    const r = render('cover', width, height, false, null, screenScene);
+    t.diagnostic(`${width}: ${JSON.stringify(r)}`);
+    // Ekran açıkken: ekran yazısı ile kısmen örtüşen ek alan birbirinden kaydırılır (showScreen).
+    assert.equal(r.screen.boxes.filter(b => b[0] === 'screen').length, 2, `${width}: ekran yazısı ölçülmedi ${JSON.stringify(r.screen)}`);
+    assertApart(r.screen, `${width} ekran açık`);
+    assert.ok(r.dialogue.boxes.some(b => b[0] === 'sub'), `${width}: ekran açıkken altyazı görünmedi ${JSON.stringify(r.dialogue)}`);
+    assertApart(r.dialogue, `${width} ekran açık, altyazı geldi`);
+    // Ekran kalkınca gizlenen ek alan görünür olur ve altyazıdan uzağa kayar (hideScreen).
+    assert.ok(r.clear.boxes.some(b => b[0].indexOf('region') === 0), `${width}: ek alan ekran kalkınca görünmedi ${JSON.stringify(r.clear)}`);
+    assert.ok(r.clear.boxes.some(b => b[0] === 'sub'), `${width}: altyazı ekran kalkınca kalkmamalı ${JSON.stringify(r.clear)}`);
+    assertApart(r.clear, `${width} ekran kapalı`);
+  }
+});
 
 for (const [width, height] of [[1920, 1080], [1280, 720], [3840, 2160]]) {
   test(`"Örtsün": çok satırlı İngilizcede önceki satırlar örtüye binmez (burakgr0), ${width}×${height}`,

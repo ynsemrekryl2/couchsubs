@@ -360,4 +360,33 @@ public class DeepLTranslatorTests
         await Assert.ThrowsAsync<TranslatorException>(() => translator.TranslateAsync("Hide!"));
         Assert.Single(deepL.Requests);
     }
+
+    /// <summary>
+    /// #1713: sözlükte tam satır karşılığı olan satır ("BONFIRE LIT" → "KAMP ATEŞİ YAKILDI") DeepL'e gitmez; ücretsiz
+    /// çeviriyle aynı Türkçe gelir, önbellekte duran eski DeepL çevirisi de kullanılmaz. Karışık satırda yalnız karşılığı
+    /// olmayan cümle gider. Mac/iPhone (GlossaryLinesTests) ve Android (GlossaryLinesTest) aynı.
+    /// </summary>
+    [Fact]
+    public async Task GlossaryLinesAreNotSentToDeepL()
+    {
+        var deepL = new FakeDeepL(Echo);
+        var glossary = new GlossaryStore(null);
+        var cache = new TranslationCache();
+        cache.Store("BONFIRE LIT", "ŞENLİK ATEŞİ YAKILDI");
+        cache.Store(DeepLMarkup.CacheKey("BONFIRE LIT", glossary.Current), "ŞENLİK ATEŞİ YAKILDI");
+        var translator = new DeepLTranslator("abc:fx", new FakeLocal(), new HttpClient(deepL), cache, glossary);
+
+        Assert.Equal("KAMP ATEŞİ YAKILDI", await translator.TranslateAsync("BONFIRE LIT"));
+        Assert.Equal("ANDRE: Şarjör değiştiriyorum!", await translator.TranslateAsync("ANDRE: Reloading!"));
+        Assert.Equal("Şarjör değiştiriyorum!", Assert.Single(translator.SpokenLines("ANDRE: Reloading!")).Turkish);
+        Assert.Empty(deepL.Requests);
+
+        Assert.Equal("Şarjör değiştiriyorum! [tr] Stay close.", await translator.TranslateAsync("Reloading! Stay close."));
+        var texts = JsonDocument.Parse(Assert.Single(deepL.Requests).Body).RootElement.GetProperty("text").EnumerateArray()
+            .Select(t => t.GetString()).ToList();
+        Assert.Equal(["Stay close."], texts);
+        // Karışık satır bütünüyle önbelleğe yazılmaz; yeniden okununca DeepL'e yine gitmez (cümle kaydından gelir).
+        Assert.Equal("Şarjör değiştiriyorum! [tr] Stay close.", await translator.TranslateAsync("Reloading! Stay close."));
+        Assert.Single(deepL.Requests);
+    }
 }

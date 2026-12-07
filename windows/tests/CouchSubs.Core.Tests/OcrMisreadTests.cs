@@ -42,6 +42,22 @@ public class OcrMisreadTests
         Assert.Equal("Watch your hands'", OcrLetters.RepairCaps("Watch your hands'"));
     }
 
+    /// <summary>
+    /// Eşya alma bildirimi altyazının başına yapışınca atılır (#1713 Dark Souls Remastered); tek başına bildirim, üç noktasız
+    /// ya da küçük harfli sayı satırı dokunulmaz.
+    /// </summary>
+    [Fact]
+    public void PickupNoticeIsCutFromSpeech()
+    {
+        Assert.Equal("...I would hate to harm you after death...So, go now...",
+            OcrNoise.WithoutLeadingMark("5 Estus Flask...I would hate to harm you after death...So, go now..."));
+        Assert.Equal("...Oh, and take this, too.", OcrNoise.WithoutLeadingMark("1 Undead Asylum F2 East Key ...Oh, and take this, too."));
+        Assert.Equal("5 Estus Flask", OcrNoise.WithoutLeadingMark("5 Estus Flask"));
+        Assert.Equal("3 men came...They took it all.", OcrNoise.WithoutLeadingMark("3 men came...They took it all."));
+        Assert.Equal("2 Days Later. We found him.", OcrNoise.WithoutLeadingMark("2 Days Later. We found him."));
+        Assert.Equal("5 Estus Flask...OK", OcrNoise.WithoutLeadingMark("5 Estus Flask...OK"));
+    }
+
     [Fact]
     public void RepeatedSpeakerNameIsCollapsed()
     {

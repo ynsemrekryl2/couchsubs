@@ -192,18 +192,59 @@ internal sealed class PhoneRowsLog
     private string? last;
     private long? at;
 
-    /// <summary>Yazılacak satır; okuma boşsa, özet aynıysa ya da son satırdan bu yana <see cref="IntervalMs"/> geçmediyse null.</summary>
-    internal string? Line(IReadOnlyCollection<ScreenTranslation.Group> groups, long now)
+    /// <summary>En alttaki grubun ve altında gruba girmeyen satırların günlüğe yazılan en çok karakteri.</summary>
+    internal const int BottomExcerpt = 160, BelowExcerpt = 40;
+    /// <summary>Altında gruba girmeyen satırlardan en çok bu kadarı yazılır.</summary>
+    internal const int BelowLines = 3;
+
+    /// <summary>
+    /// Yazılacak satır; okuma boşsa, özet aynıysa ya da son satırdan bu yana <see cref="IntervalMs"/> geçmediyse null.
+    /// <paramref name="lines"/>: okumanın satırları (telefonun düz ekranındaki yerleriyle); en alttaki grubun altında okunup
+    /// gruba girmeyen satırlar için (<see cref="BottomRead"/>).
+    /// </summary>
+    internal string? Line(IReadOnlyCollection<ScreenTranslation.Group> groups, long now, IReadOnlyList<TextLine>? lines = null)
     {
         if (groups.Count == 0) return null;
         var summary = PhoneChat.RowSummary(groups);
-        if (summary == last) return null;
+        var bottom = BottomRead([.. groups], lines);
+        if (summary + bottom == last) return null;
         if (at is { } previous && now >= previous && now - previous < IntervalMs) return null;
-        last = summary;
+        last = summary + bottom;
         at = now;
         var shown = summary.Length > MaxLength ? summary[..MaxLength] + "…" : summary;
-        return $"telefon satırları: {shown}";
+        return $"telefon satırları: {shown}{bottom}";
     }
+
+    /// <summary>
+    /// En alttaki grubun tam metni, türü ve düz ekrandaki alt kenarı; telefon ekranının alt kenarına değiyorsa (kesik olabilir)
+    /// belirtilir. Altında okunup hiçbir gruba girmeyen satırlar (süzgeçte atılan, kesik ya da ekranın dışında kalan) ilk
+    /// <see cref="BelowLines"/> tanesiyle (X @ErgencMehdi, CS-Q4QVHN: "en alttaki mesajı çevirmiyor"; özette yalnız ilk dört
+    /// sözcük vardı, alttaki balonun okunup okunmadığı görünmüyordu). Mac/iPhone ve Android aynı metin.
+    /// </summary>
+    internal static string BottomRead(IReadOnlyList<ScreenTranslation.Group> groups, IReadOnlyList<TextLine>? lines)
+    {
+        ScreenTranslation.Group? last = null;
+        foreach (var group in groups)
+            if (group.Phone is { } phone && (last is null || phone.Spot.Bottom >= last.Phone!.Spot.Bottom)) last = group;
+        if (last?.Phone is not { } placed) return "";
+        var spot = placed.Spot;
+        var text = new System.Text.StringBuilder(" || en alttaki: ").Append(PhoneChat.RowKind(placed.Role)).Append(' ')
+            .Append(PhoneCardLog.Quote(string.Join(' ', last.Paragraphs), BottomExcerpt))
+            .Append(" (alt ").Append(spot.Bottom.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+        if (spot.Bottom >= 1 - PhoneChat.EdgeCut) text.Append(", telefon ekranının alt kenarında");
+        text.Append(')');
+        var grouped = groups.SelectMany(group => group.Paragraphs).ToList();
+        var below = (lines ?? []).Where(line => line.PhoneBox is { } box && box.Top >= spot.Bottom - BelowSlack
+                && line.Text.Count(char.IsLetter) >= 2 && !grouped.Any(paragraph => paragraph.Contains(line.Text.Trim(), StringComparison.Ordinal)))
+            .ToList();
+        if (below.Count > 0)
+            text.Append($"; altında gruba girmeyen {below.Count} satır: ").Append(string.Join(" / ", below.Take(BelowLines).Select(line =>
+                PhoneCardLog.Quote(line.Text, BelowExcerpt) + (line.PhoneBox!.Value.Bottom > 1 + PhoneChat.EdgeCut ? " ekranın dışında" : ""))));
+        return text.ToString();
+    }
+
+    /// <summary>En alttaki grubun alt kenarına bu kadar (düz ekrana oranla) binen satır da "altında" sayılır.</summary>
+    internal const double BelowSlack = 0.005;
 }
 
 /// <summary>
@@ -226,18 +267,60 @@ internal sealed class PhoneCardLog
     private long? at;
     private readonly Dictionary<string, long> splitsSeen = [];
 
-    /// <summary>Düzen satırı; özet aynıysa ya da son satırdan bu yana <see cref="LayoutIntervalMs"/> geçmediyse null.</summary>
-    internal string? Layout(IReadOnlyList<ScreenTranslation.Item> shown, bool panel, long now)
+    /// <summary>
+    /// Düzen satırı; özet aynıysa ya da son satırdan bu yana <see cref="LayoutIntervalMs"/> geçmediyse null.
+    /// <paramref name="pending"/>: okunan ama çevirisi henüz gelmediği için bu gönderide olmayan balon sayısı (kısmi gönderi).
+    /// Kısmi gönderiden sonraki ilk tam gönderi aralığa ve yinelenme kuralına bakılmadan yazılır ("kısmi gönderiden sonra"):
+    /// önceden son düzen 5 sn sınırına takılıyor, alttaki balonun sonunda çizilip çizilmediği günlükte görünmüyordu (X
+    /// @ErgencMehdi, CS-Q4QVHN). Satır en alttaki öğenin rolünü ve özgün metnini de verir (<see cref="BottomShown"/>).
+    /// </summary>
+    internal string? Layout(IReadOnlyList<ScreenTranslation.Item> shown, bool panel, long now, int pending = 0)
     {
-        var line = LayoutLine(shown, panel);
         lock (gate)
         {
-            if (line == last) return null;
-            if (at is { } previous && now >= previous && now - previous < LayoutIntervalMs) return null;
+            var after = pending == 0 && partialSeen;
+            if (pending > 0) partialSeen = true;
+            var line = LayoutText(shown, panel, pending, after);
+            if (!after)
+            {
+                if (line == last) return null;
+                if (at is { } previous && now >= previous && now - previous < LayoutIntervalMs) return null;
+            }
+            partialSeen = pending > 0;
             last = line;
             at = now;
             return line;
         }
+    }
+
+    private bool partialSeen;
+
+    /// <summary>En alttaki öğenin günlüğe yazılan en çok karakteri.</summary>
+    internal const int BottomExcerpt = 160;
+
+    /// <summary>
+    /// Düzen satırının tamamı: <see cref="LayoutLine"/>, en alttaki öğe, kısmi gönderide bekleyen balon sayısı; görünümün yanında
+    /// "kısmi" ya da "kısmi gönderiden sonra" (Android'in seyreltmesi satırın başına baktığı için orada).
+    /// </summary>
+    internal static string LayoutText(IReadOnlyList<ScreenTranslation.Item> shown, bool panel, int pending, bool afterPartial)
+    {
+        var line = LayoutLine(shown, panel);
+        var view = panel ? "Yanda Panel" : "Balonların Üstünde";
+        var tag = pending > 0 ? "kısmi" : afterPartial ? "kısmi gönderiden sonra" : null;
+        if (tag is not null) line = line.Replace($"({view})", $"({view}, {tag})");
+        line += BottomShown(shown);
+        if (pending > 0) line += $"; çevirisi bekleyen {pending} balon";
+        return line;
+    }
+
+    /// <summary>Gönderilen düzende telefonda en altta duran sohbet öğesi (balon, seçenek, not): rolü ve özgün metni.</summary>
+    internal static string BottomShown(IReadOnlyList<ScreenTranslation.Item> shown)
+    {
+        ScreenTranslation.Item? last = null;
+        foreach (var item in shown)
+            if (!ScreenPhoneCard.IsBackdrop(item) && item.Phone is { } phone && (phone.Role.IsBubble() || phone.Role == ScreenPhoneCard.Role.Note)
+                && (last is null || phone.Spot.Bottom >= last.Phone!.Spot.Bottom)) last = item;
+        return last is null ? "" : $"; en alttaki: {Wire(last.Phone!.Role)} {Quote(last.Source, BottomExcerpt)}";
     }
 
     /// <summary>Yazılacak bölünme satırları (aynı bölünme <see cref="SplitRepeatMs"/> içinde yinelenmez).</summary>

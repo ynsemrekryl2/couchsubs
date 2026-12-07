@@ -78,6 +78,16 @@ public enum ScreenTextKind: String, CaseIterable, Sendable {
         return kept.count == reading.lines.count ? reading : Reading(lines: kept)
     }
 
+    /// Hazır mesaj alanı (sağ alt, y 0,45-0,98) haritanın tuş çubuğunu okudu mu (#1717, beta.125 Windows + Xbox, CS-YE6CTV):
+    /// harita açıkken bu alanın okuması hiç çizilmez. #1738 alanı y 0,98'e uzatınca tuş çubuğunu ("RECENTER … EXIT") da
+    /// okuyordu; yazı tanıma çubuğu üstündeki yer adlarıyla ("STREETWEAR", "Bayside", kartın "DONKS" etiketi) tek blokta
+    /// birleştiriyor, Türkçe örtüler iki kat boyda (5,6-6,3) çizilip komşu tuşları ve haritayı kapatıyordu. #1762'deki
+    /// "tuş çubuğu otomatik alanda okunsun" kuralı yalnız o turda otomatik alan önerildiyse işliyordu. Artık tuş çubuğu yalnız
+    /// otomatik alandan gelir; o tur otomatik alan önerilmediyse tuş çubuğu o tur çizilmez. Windows ve Android aynı.
+    public static func dropsMapBar(_ area: ExtraArea, lines: [String]) -> Bool {
+        area.id == GameAreaPresets.phoneId && UiCommands.mentionsMapBar(lines)
+    }
+
     /// Bu alanın okumasından tuş çubuğu atılır mı (`withoutButtonBar`): yardım türü kapalı, alan hazır alan ya da menü dışı
     /// otomatik alan.
     public static func dropsButtonBar(_ area: ExtraArea, allows: (ScreenTextKind) -> Bool) -> Bool {

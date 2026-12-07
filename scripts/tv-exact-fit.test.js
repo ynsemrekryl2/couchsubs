@@ -109,6 +109,7 @@ function render(extraCss = '', list = items) {
       function $(id) { return document.getElementById(id); }
       function hideSubtitle() {}
       function resolveLayers() {}
+      function avoidRegions() {}
       var diag = { regions: 0, big: 0 };
       var setApart = true;
       var fontBase = 46;

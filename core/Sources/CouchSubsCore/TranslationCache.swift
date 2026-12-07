@@ -209,6 +209,7 @@ public final class TranslationProbe: @unchecked Sendable {
 
     private let lock = NSLock()
     private var hitCount = 0
+    private var glossaryCount = 0
     private var fresh: [String] = []
     private var fallbackReason: String?
 
@@ -219,6 +220,20 @@ public final class TranslationProbe: @unchecked Sendable {
     func noteFresh(engine: String?) { lock.withLock { fresh.append(engine ?? "") } }
 
     func noteFallback(_ reason: String) { lock.withLock { fallbackReason = reason } }
+
+    /// Sözlüğün tam satır karşılığı kullanıldı (`GlossaryLines`, ücretsiz çeviride `glossary.line`).
+    func noteGlossary() { lock.withLock { glossaryCount += 1 } }
+
+    /// Satırın kaynak özeti için kökeni (`TranslationSources`): motor yeni çevirdiyse "motor" (son motorun adıyla), yoksa
+    /// sözlük, önbellek; hiçbiri sayılmadıysa adsız motor. Android (TranslationProbe.origin) ve Windows (Origin) aynı.
+    public func origin() -> (origin: String, engine: String?) {
+        lock.withLock {
+            if let engine = fresh.last { return (TranslationSources.engine, engine.isEmpty ? nil : engine) }
+            if glossaryCount > 0 { return (TranslationSources.glossary, nil) }
+            if hitCount > 0 { return (TranslationSources.cache, nil) }
+            return (TranslationSources.engine, nil)
+        }
+    }
 
     public var hits: Int { lock.withLock { hitCount } }
 

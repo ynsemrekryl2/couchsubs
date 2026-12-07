@@ -113,6 +113,11 @@ public struct Reading: Equatable, Sendable {
 
     public var text: String { lines.map(\.text).joined(separator: "\n") }
 
+    /// Yazı okundu ama hiçbir satırın yeri bilinmiyor: okuma satır yeri vermeyen yedekten geldi (iPhone'da Vision
+    /// kilitlenince sistemin Canlı Metin hizmeti, `LiveTextRescuer`). "Ekranı çevir" ve ekran yazısı satırları kendi
+    /// yerlerine çizer; yersiz okumada çizecek yer yoktur (#1731).
+    public var lacksPlaces: Bool { !lines.isEmpty && lines.allSatisfy { $0.box == nil } }
+
     /// Bütün satırları içine alan kutu; hiçbir satırın yeri bilinmiyorsa nil.
     public var box: TextBox? {
         lines.compactMap(\.box).reduce(nil) { total, box in total?.union(box) ?? box }
@@ -135,22 +140,34 @@ public struct Reading: Equatable, Sendable {
     /// gibi taşıyıp TV'de anlamsız harfler gösteriyordu.
     public func withoutOcrNoise(keepIdentifiers: Bool = false) -> Reading {
         // Sözcük ve simge yerleri korunur (simgenin imi çöp sayılmaz, bkz. `OcrNoise.clean`).
-        Reading(lines: lines.map { line in
+        let cleaned = Reading(lines: lines.map { line in
             var cleaned = line
             cleaned.text = OcrNoise.clean(line.text, keepIdentifiers: keepIdentifiers)
+            return cleaned
+        })
+        return keepIdentifiers ? cleaned : cleaned.withoutTrailingMarks()
+    }
+
+    /// Satır sonundaki eşsiz kapanış imi atılmış hali (`OcrNoise.withoutTrailingMark`; #1735).
+    private func withoutTrailingMarks() -> Reading {
+        Reading(lines: lines.enumerated().map { index, line in
+            var cleaned = line
+            let others = lines.enumerated().filter { $0.offset != index }.map(\.element.text).joined(separator: " ")
+            cleaned.text = OcrNoise.withoutTrailingMark(line.text, others: others)
             return cleaned
         })
     }
 
     /// Satır başındaki konuşma işaretinin okunuşu atılmış hali (`OcrNoise.withoutLeadingMark`). İşaret ayrı bir parça
     /// okununca `joiningRows` onu cümlenin başına yapıştırır; altyazı hattı birleşmiş satırlara uygular (Windows:
-    /// Reading.WithoutLeadingMarks, Android: Reading.withoutLeadingMarks).
+    /// Reading.WithoutLeadingMarks, Android: Reading.withoutLeadingMarks). Sondaki eşsiz kapanış imi de
+    /// (`OcrNoise.withoutTrailingMark`; ayrı okunan ")" birleşince "You in? )") atılır.
     public func withoutLeadingMarks() -> Reading {
         Reading(lines: lines.map { line in
             var cleaned = line
             cleaned.text = OcrNoise.withoutLeadingMark(line.text)
             return cleaned
-        })
+        }).withoutTrailingMarks()
     }
 
     /// Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler (`LatinLookalikes.fold`) ve yazı tanımanın harf hataları
@@ -453,7 +470,28 @@ public struct Reading: Equatable, Sendable {
         // üstteki bloktur; görev uzun diye konuşmayı yutmaz.
         if let upper = above.lines.last?.box?.placed(in: area),
            isSmallerObjective(lowest.text, height: height, below: upper.bottom - upper.top, under: above.lines.last!.text) { return above }
+        // Konuşma cümleyi bitiremeyen sözcükle bitiyorsa (`endsMidSentence`) alttaki satır görev değil cümlenin devamıdır.
+        if endsMidSentence(above.lines.last!.text), SpeakerPrefix.split(lowest.text) == nil {
+            return Reading(lines: above.lines + lowest.lines)
+        }
         return Double(letters(lowest.text)) <= StickyRows.joinedShare * Double(letters(above.text)) ? above : nil
+    }
+
+    /// Cümleyi bitiremeyen satır sonu sözcükleri (tanımlık, iyelik, bağlaç, ilgeç; `endsMidSentence`).
+    static let danglingWords: Set<String> = [
+        "the", "a", "an", "of", "my", "your", "our", "their", "its", "thy", "thine", "and", "or", "with", "from", "into",
+    ]
+
+    /// Satır cümleyi bitiremeyen küçük harfli sözcükle (`danglingWords`: "…the fate of the") bitiyor: altındaki satır, büyük
+    /// harfle başlasa ve yazı boyu biraz farklı olsa da cümlenin devamıdır, görev satırı değil (`objectiveBelow`). Kullanıcı
+    /// bildirimi (GitHub #1713, Dark Souls Remastered, mobil): iki satırlı altyazının yalnız üst satırı (".When thou ringeth
+    /// the Bell of Awakening, the fate of the") çevrildi, cümle yarım kaldı; büyük harfle başlayan, üç sözcükten uzun ikinci
+    /// satır devam sayılmayınca (`continues`) yazı boyu farkıyla ayrı blok olup üstteki konuşmadan kısa diye görev satırı
+    /// gibi atılabiliyordu. Blok bölmesi (`blocks`) değişmez: telefon sohbeti gibi sahne yazısı bloklarına dokunulmaz.
+    /// Windows (Reading.EndsMidSentence) ve Android (Reading.endsMidSentence) aynı.
+    static func endsMidSentence(_ line: String) -> Bool {
+        guard let last = line.split(whereSeparator: \.isWhitespace).last else { return false }
+        return danglingWords.contains(String(last))
     }
 
     /// Konuşma satırı, altındaki görev/hedef satırının yazısından en az bu kat büyükse görev ayrı bloktur

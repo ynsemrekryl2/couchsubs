@@ -1,0 +1,113 @@
+{
+ "_": "Harita kartının tanı satırı (MissionCard.Trace, #1717). Bloklar: bulunan kartların MissionCard.Groups grupları. Windows MissionCardTraceTests.cs, Mac MissionCardTraceTests.swift ve Android MissionCardTraceTest.kt aynı dosyayı okur.",
+ "cases": [
+  {
+   "name": "tanınan kart: başlık, alt başlık, açıklama",
+   "lines": [
+    {
+     "text": "STEAL THE CAR FOR RAUL",
+     "box": [
+      0.35,
+      0.27,
+      0.516,
+      0.312
+     ]
+    },
+    {
+     "text": "Lucia only",
+     "box": [
+      0.35,
+      0.325,
+      0.43,
+      0.352
+     ]
+    },
+    {
+     "text": "Brian's contact wants a car stolen from a",
+     "box": [
+      0.35,
+      0.362,
+      0.6,
+      0.389
+     ]
+    },
+    {
+     "text": "chop shop in Salton before he'll agree to meet.",
+     "box": [
+      0.35,
+      0.394,
+      0.61,
+      0.421
+     ]
+    }
+   ],
+   "expected": "kart izi \"STEAL THE CAR FOR RA\": kart tanındı ×1; satırlar 4: B \"STEAL THE CAR FOR RA\" 0.350,0.270 0.166×0.042 | A \"Lucia only\" 0.350,0.325 0.080×0.027 | G \"Brian's contact want\" 0.350,0.362 0.250×0.027 | G \"chop shop in Salton\" 0.350,0.394 0.260×0.027; bloklar 3: 0.350,0.270 0.166×0.042 | 0.350,0.325 0.080×0.027 | 0.350,0.362 0.260×0.059"
+  },
+  {
+   "name": "tanınmayan kart: açıklamanın satırı kartın solundan taşıyor (#1717)",
+   "lines": [
+    {
+     "text": "STEAL THE CAR FOR RAUL",
+     "box": [
+      0.35,
+      0.27,
+      0.516,
+      0.312
+     ]
+    },
+    {
+     "text": "Lucia only",
+     "box": [
+      0.35,
+      0.325,
+      0.43,
+      0.352
+     ]
+    },
+    {
+     "text": "Brian's contact wants a car stolen from a",
+     "box": [
+      0.23,
+      0.362,
+      0.6,
+      0.389
+     ]
+    },
+    {
+     "text": "chop shop in Salton before he'll agree to meet.",
+     "box": [
+      0.35,
+      0.394,
+      0.61,
+      0.421
+     ]
+    }
+   ],
+   "expected": "kart izi \"STEAL THE CAR FOR RA\": kart tanınmadı; satırlar 4: - \"STEAL THE CAR FOR RA\" 0.350,0.270 0.166×0.042 | - \"Lucia only\" 0.350,0.325 0.080×0.027 | - \"Brian's contact want\" 0.230,0.362 0.370×0.027 | - \"chop shop in Salton\" 0.350,0.394 0.260×0.027; bloklar 0"
+  },
+  {
+   "name": "kart ya da kart adayı yok",
+   "lines": [
+    {
+     "text": "RECENTER",
+     "box": [
+      0.86,
+      0.7,
+      0.95,
+      0.73
+     ]
+    },
+    {
+     "text": "2D VIEW",
+     "box": [
+      0.87,
+      0.76,
+      0.95,
+      0.79
+     ]
+    }
+   ],
+   "expected": null
+  }
+ ]
+}

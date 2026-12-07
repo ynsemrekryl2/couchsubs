@@ -230,6 +230,10 @@ public final class SubtitlePipeline {
     private var loggedOwn: String?
     /// Günlüğe yazılmış son telefon yazısı (her karede yeniden yazılmasın).
     private var loggedPhone: String?
+    /// Satır yeri vermeyen yedekte telefonun yerinin kapatıldığı günlüğe yazıldı (oturumda bir kez, #1704).
+    private var loggedPhoneMask = false
+    /// Yersiz okumada atılan son satırlar (günlüğe değişince bir kez).
+    private var loggedPlaceless = ""
     /// Sessizlik bekçisi (`watchSilence`).
     private var silence = SilenceWatch()
     /// Günlüğe yazılmış son "altyazı sayılmadı" kümesi (`logLeftOut`).
@@ -465,11 +469,23 @@ public final class SubtitlePipeline {
         let plan = scheduler.plan(signature: signature)
         if case .read(let deep) = plan {
             let started = now()
+            // Asıl okuyucu kilitli, okumalar satır yeri vermeyen yedekte (Canlı Metin): telefonun satırları yerine bakılarak
+            // ayıklanamaz, telefonun yeri okumadan önce kapatılır (#1704; CS-F85PQA'da mesaj listesi altyazıya karışıyordu).
+            var input = area
+            if let phone = handset, readQueue.readsWithoutPlaces,
+               let mask = Self.phoneMask(phone, in: TextBox(left: region.left, top: region.top, right: region.right, bottom: region.bottom)) {
+                input = RegionCropper.masking(area, out: mask)
+                if !loggedPhoneMask {
+                    loggedPhoneMask = true
+                    log("telefon yedek okuyucuda: okuma satır yeri vermiyor, telefonun yeri okumadan önce kapatıldı")
+                }
+            }
+            let readImage = input
             // Okuma kendi sırasında (`ReadQueue`) yapılır, Swift havuzunu tutmaz; takılırsa süre dolunca kare atlanır (#507).
             let result: Result<Reading, Error>
             do {
                 result = .success(try await readQueue.run(priority: .subtitle, detail: ReadQueue.detail("altyazı", area, deep: deep)) {
-                    try reader.readLines(area, deep: deep)
+                    try reader.readLines(readImage, deep: deep)
                 })
             } catch {
                 result = .failure(error)
@@ -500,6 +516,21 @@ public final class SubtitlePipeline {
         // Konuşma değişirken sabit duran görev/HUD satırı ("Get in the sea plane", GTA 6) altyazı bloğuna katılmaz.
         // Karede kendi altyazımız (OBS Program projektörü, CouchSubs'ın OBS katmanı) varsa okunmaz (bkz. `OwnSubtitles`).
         var (seen, ownLines) = own.split(visible, place: place)
+        // Satır yeri vermeyen okumada (Canlı Metin yedeği) altyazı bloğu yerinden bulunamaz: yalnız altyazıya benzeyen
+        // satırlar kalır; menü, silah çarkı ve harita yazıları altyazı sayılmaz (#1737, #1731). Yalnız okuma gerçekten
+        // yedekten geliyorsa: satır yeri vermeyen eski/sahte okuyucularda (`TextReader.read`) seçim yapılmaz.
+        if seen.lacksPlaces, readQueue.readsWithoutPlaces {
+            let picked = PlacelessSubtitle.pick(seen)
+            if picked.lines.count < seen.lines.count {
+                let dropped = seen.lines.filter { !picked.lines.contains($0) }.map(\.text).joined(separator: " / ")
+                if dropped != loggedPlaceless {
+                    loggedPlaceless = dropped
+                    log("yersiz okuma: \(SubtitleLog.excerpt(dropped)) altyazıya benzemiyor, altyazı sayılmadı")
+                }
+                countReject("yersiz okumada altyazıya benzemiyor")
+            }
+            seen = picked
+        }
         if let phone = handset {
             let kept = seen.lines.filter { line in
                 line.box.map { box in
@@ -982,10 +1013,29 @@ public final class SubtitlePipeline {
             }
             return true
         }
+        // İki noktası okunmamış konuşan adı ("Andre, Hey easy, tiger." / "Hey easy, tiger. Easy, tiger."; GitHub #1735
+        // beta.124, GTA 6): tek, büyük harfli, sık sözcük olmayan ad parçası ve ardından büyük harfle süren aynı cümle.
+        if tokens.count > 2, isBareName(tokens[0]),
+           tokens[1].drop(while: { "\"'“‘".contains($0) }).first?.isUppercase == true,
+           sameSentence(tokens[1...].joined(separator: " "), body),
+           before.map({ TextMatch.isSimilar(TextMatch.normalize(tokens[0]), TextMatch.normalize($0.name), threshold: 0.6) }) ?? true {
+            return true
+        }
         // Konuşan adıyla okunan tek satır, az önce adsız çevrilen iki satırlık altyazının bir satırı (Hogwarts Legacy,
         // #1443 beta.114: "Yes. A powerful magic … that seems / to have been lost to time." ardından "Professor Fig: Yes. A
         // powerful-magic … that seems"): ad sonradan okunmuş, satırın biri kaçmış; yeni replik değildir.
         return isNamedRow(source, of: before, body: body)
+    }
+
+    /// İki noktası okunmamış konuşan adı olabilecek tek parça ("Andres", "Andre,"): 3-14 harf, büyük harfle başlar, küçük
+    /// harf taşır, yalnız harf, tire ve kesme; sık sözcük (`OcrNoise.commonWords`) ve ad olmayan başlık ("Okay", "Look",
+    /// "Wait"; SpeakerPrefix) değil (`isPrefixedReread`). Windows (IsBareName) ve Android (isBareName) aynı.
+    private static func isBareName(_ token: String) -> Bool {
+        var core = token
+        while core.hasSuffix(",") { core.removeLast() }
+        return (3...prefixedRereadChars).contains(core.count) && core.first?.isUppercase == true
+            && core.contains(where: \.isLowercase) && core.allSatisfy({ $0.isLetter || "-'’".contains($0) })
+            && !OcrNoise.commonWords.contains(core.lowercased()) && SpeakerPrefix.nameOnly(core + ":") != nil
     }
 
     private static func isNamedRow(_ source: String, of before: SpeakerPrefix.Split?, body: String) -> Bool {
@@ -1219,6 +1269,14 @@ public final class SubtitlePipeline {
     }
 
     /// Paketteki Türkçe hemen gösterilir; süren çevirinin sonucu (eski satır) artık gösterilmez.
+    /// Satırların kaynağı (paket, önbellek, sözlük, aslı, motor) 30 sn'de bir tek satır (`TranslationSources`; CS-UPX35S).
+    private let sources = TranslationSources()
+
+    /// Gösterilen satırı kaynak özetine sayar; pencere dolduysa özet satırı günlüğe yazılır.
+    private func countSource(_ origin: String, engine: String? = nil, source: String) {
+        if let line = sources.record(origin: origin, engine: engine, source: source, at: now()) { log(line) }
+    }
+
     private func showPacked(_ request: Request, _ packed: PackMatch) {
         for old in waiting { log(old, "atıldı: sonraki satır paketten geldi (#\(request.number))") }
         waiting.removeAll()
@@ -1235,6 +1293,7 @@ public final class SubtitlePipeline {
         }
         let metrics = measure(request, translation: nil, origin: .pack)
         log(request, "\(SubtitleLog.excerpt(source)) → \(pack)")
+        countSource(TranslationSources.pack, source: source)
         lastShown = request.number
         let box = keptBox(request, packed)
         send(translated, source: source, durationMs: 15000, box: box, replaces: revisesShown(source))
@@ -1259,6 +1318,7 @@ public final class SubtitlePipeline {
         settled.settle(source, box: request.box, target: false, shown: true, at: now())
         let metrics = measure(request, translation: nil, origin: .pack)
         log(request, "\(SubtitleLog.excerpt(source)) → ünlem, aslı gösterildi")
+        countSource(TranslationSources.original, source: source)
         lastShown = request.number
         send(shown, source: source, durationMs: 15000, box: request.box, replaces: revisesShown(source))
         lastPair = (source, shown)
@@ -1376,6 +1436,8 @@ public final class SubtitlePipeline {
             }
             let metrics = measure(request, translation: (started, finished), origin: .engine)
             log(request, "\(result), gösterildi\(onScreen ? "" : " (satır kalkmıştı)")")
+            let origin = probe.origin()
+            countSource(origin.origin, engine: origin.engine, source: source)
             settled.settle(source, box: request.box, target: false, shown: true, at: now())
             lastShown = request.number
             // Satır hâlâ ekrandaysa kalkınca silinir; kalktıysa okunacak kadar gösterilir.
@@ -1516,6 +1578,23 @@ public final class SubtitlePipeline {
         return (weak, same && now >= since ? since : now)
     }
 
+    /// Satır yeri vermeyen yedekte (#1704) altyazı alanında kapatılacak telefon kutusu, alana oranla (0–1); telefon alana
+    /// değmiyorsa nil. Telefonun gövdesi (`Handset.bounds`) yanlardan `phoneMaskPad` kadar genişletilir; alttan kesik
+    /// telefonun ekranı alanın altına dek sürer.
+    nonisolated static func phoneMask(_ phone: ScreenPhoneCard.Handset, in area: TextBox) -> TextBox? {
+        let width = area.right - area.left, height = area.bottom - area.top
+        guard width > 0, height > 0 else { return nil }
+        let body = phone.bounds
+        let box = TextBox(left: max(0, (body.left - phoneMaskPad - area.left) / width),
+                          top: max(0, (body.top - phoneMaskPad - area.top) / height),
+                          right: min(1, (body.right + phoneMaskPad - area.left) / width),
+                          bottom: min(1, (body.bottom + phoneMaskPad - area.top) / height))
+        return box.right > box.left && box.bottom > box.top ? box : nil
+    }
+
+    /// Telefon kutusunun kapatılırken genişletildiği pay (karenin eni/boyuna oranla).
+    nonisolated static let phoneMaskPad = 0.01
+
     /// Doğrulanmamış adayın satırları hâlâ bekletilir mi (`candidateHoldMs`).
     static func holdsCandidate(_ candidate: ScreenPhoneCard.Handset?, since: Int, now: Int) -> Bool {
         candidate != nil && now >= since && now - since < candidateHoldMs
@@ -1560,6 +1639,7 @@ public final class SubtitlePipeline {
         loggedLeftOut = ""
         loggedStale = ""
         loggedPhone = nil
+        loggedPhoneMask = false
         silence = SilenceWatch()
         session += 1
         lineOnScreen = nil

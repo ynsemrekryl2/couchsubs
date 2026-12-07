@@ -26,6 +26,13 @@ public sealed class SettingsFile(string path, Action<string>? log = null)
     internal const int ReadAttempts = 5;
     internal static TimeSpan ReadRetryDelay = TimeSpan.FromMilliseconds(150);
 
+    /// <summary>
+    /// Başarısız okumadan sonra (deneme sırası verilir) bir sonraki denemeden önce çağrılır; varsayılanı
+    /// <see cref="ReadRetryDelay"/> kadar bekler. Testler burada kilidi bırakır: zamanlayıcıyla bırakılan kilit CI'de iş
+    /// parçacığı havuzu tıkanınca bütün denemeler bitene dek bırakılmıyor, test rastgele düşüyordu.
+    /// </summary>
+    internal Action<int> BeforeRetry { get; init; } = _ => Thread.Sleep(ReadRetryDelay);
+
     private readonly object gate = new();
     /// <summary>Asıl dosya okunup çözülebildi ya da bu süreç ona yazdı: yerine geçerken .bak olmaya layık.</summary>
     private bool mainIsGood;
@@ -133,7 +140,7 @@ public sealed class SettingsFile(string path, Action<string>? log = null)
         }
     }
 
-    private static string ReadWithRetry(string file)
+    private string ReadWithRetry(string file)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -144,7 +151,7 @@ public sealed class SettingsFile(string path, Action<string>? log = null)
             catch (IOException error) when (error is not FileNotFoundException and not DirectoryNotFoundException
                                             && attempt < ReadAttempts)
             {
-                Thread.Sleep(ReadRetryDelay);
+                BeforeRetry(attempt);
             }
         }
     }

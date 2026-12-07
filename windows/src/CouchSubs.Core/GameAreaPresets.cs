@@ -24,8 +24,10 @@ public static class GameAreaPresets
         [
             // Sol üstteki ipucu kutusu.
             new WatchedArea(HelpId, "Help", new CropRegion(0.02, 0.28, 0.01, 0.36)) { RequiresPanel = true },
-            // Sağ alttaki telefon mesajı kartı.
-            new WatchedArea(PhoneId, "Messages", new CropRegion(0.45, 0.80, 0.72, 0.99)) { RequiresPanel = true },
+            // Sağ alttaki telefon mesajı kartı. Gerçek GTA 6 karelerinde kart x 0,78-0,98, y 0,80-0,97 (#1717 Windows/Xbox,
+            // CS-6KK497 Mac/PS5); alan önce 0,80'de bitiyordu, kart hiç okunmuyor, yalnız seyrek bulunan kenar bildirimi
+            // yolu (1-2 sn) kalıyordu: mesajlar geç, yarım ya da hiç çevrilmiyordu. Mac ve Android aynı.
+            new WatchedArea(PhoneId, "Messages", new CropRegion(0.45, 0.98, 0.72, 0.99)) { RequiresPanel = true },
         ],
     };
 

@@ -26,6 +26,7 @@ object SamsungLogin {
     private const val STATE = "accountcheckdogeneratedstatetext"
     const val CALLBACK_PORT = 4794
     const val CALLBACK_PATH = "/signin/callback"
+    internal const val MAX_REQUEST_BYTES = 1024 * 1024
 
     val authorizeUrl: String
         get() = "$SIGN_IN_GATE?locale=&clientId=$CLIENT_ID" +
@@ -82,19 +83,26 @@ object SamsungLogin {
             headerEnd = indexOfHeaderEnd(received.toByteArray())
             if (headerEnd >= 0) break
             val n = input.read(buffer)
-            if (n <= 0 || received.size() > 1024 * 1024) return Triple("", "", "")
+            if (n <= 0 || received.size() + n > MAX_REQUEST_BYTES) return Triple("", "", "")
             received.write(buffer, 0, n)
         }
         val bytes = received.toByteArray()
         val head = String(bytes, 0, headerEnd, Charsets.US_ASCII)
         val lines = head.split("\r\n")
         val request = lines[0].split(' ')
-        val length = lines.firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
-            ?.substring(15)?.trim()?.toIntOrNull() ?: 0
+        // Content-Length yalnız rakam; başlıkla birlikte 1 MB'yi aşan, eksi ya da bozuk değerde gövde okunmaz.
+        var length = 0
+        for (line in lines) {
+            if (!line.startsWith("Content-Length:", ignoreCase = true)) continue
+            val value = line.substring(15).trim()
+            val parsed = if (value.isNotEmpty() && value.all { it in '0'..'9' }) value.toIntOrNull() else null
+            if (parsed == null || headerEnd + 4L + parsed > MAX_REQUEST_BYTES) return Triple("", "", "")
+            length = parsed
+        }
         val body = ByteArrayOutputStream()
-        body.write(bytes, headerEnd + 4, bytes.size - headerEnd - 4)
+        body.write(bytes, headerEnd + 4, minOf(bytes.size - headerEnd - 4, length))
         while (body.size() < length) {
-            val n = input.read(buffer)
+            val n = input.read(buffer, 0, minOf(buffer.size, length - body.size()))
             if (n <= 0) break
             body.write(buffer, 0, n)
         }

@@ -354,6 +354,53 @@ final class PhoneRegionSessionTests: XCTestCase {
         }
     }
 
+    /// #1385 (CS-3XU7G3, Android beta.123): telefon sabit izlenirken aynı haber makalesi bir okumada üç kart, sonrakinde tek
+    /// dev balon sayılıyordu; TV'deki düzen kartlarla tek balon arasında gidip geliyor, çeviri kaybolup geliyor, yazı büyüyüp
+    /// küçülüyordu. Kartlı sayfanın tek balon okunuşu `PhoneSteady.degradedTurns` okuma sürmeden düzeni değiştirmez.
+    func testArticleReadAsOneBubbleDoesNotReplaceItsCards() async throws {
+        func line(_ text: String, _ top: Double) -> TextLine {
+            TextLine(text, box: TextBox(left: 0.08, top: top, right: 0.92, bottom: top + 0.04))
+        }
+        let texts = ["Police are being accused of slow walking the case", "The robberies were carried out by a masked duo",
+                     "Members of the local community are worried"]
+        let cards = [line("Back", 0.04)] + texts.enumerated().map { line($1, 0.30 + Double($0) * 0.15) }
+        let bubble = texts.enumerated().map { line($1, 0.30 + Double($0) * 0.045) }
+        let reader = Reader(), translator = Translator(), server = Server()
+        var clock = 0
+        let watcher = RegionWatcher(reader: reader, translator: translator, server: server, clock: { clock })
+        watcher.phonePanel = { PhonePanelOptions(enabled: false) }
+        let a = GamePhoneTestFrame.phone(), b = GamePhoneTestFrame.phone(patch: edit)
+        let pose = try XCTUnwrap(GamePhoneGeometry.locate(a))
+        func turn(_ lines: [TextLine], _ index: Int) async throws {
+            reader.set(lines)
+            clock = 450 * index
+            watcher.offer(index % 2 == 0 ? a : b, areas: [], phone: pose)
+            try await wait { !watcher.isBusy }
+        }
+        func roles() -> Set<ScreenPhoneCard.Role?> { Set(server.sent.last?.items.map(\.phone?.role) ?? []) }
+        try await turn(cards, 0)
+        XCTAssertEqual(roles(), [.card])
+        // Kart / tek balon okumaları dönüşümlü: düzen kartlarda kalır.
+        for index in 1...8 {
+            try await turn(index % 2 == 1 ? bubble : cards, index)
+            XCTAssertEqual(roles(), [.card], "tur \(index)")
+        }
+        // Tek balon okuması `PhoneSteady.degradedTurns` okuma sürerse gerçek değişikliktir.
+        for index in 9..<(9 + PhoneSteady.degradedTurns) { try await turn(bubble, index) }
+        XCTAssertFalse(roles().contains(.card))
+    }
+
+    func testSamePageNeedsMostWordsOfTheShownPage() {
+        let shown = "Police are being accused of slow walking the case The robberies were carried out by a masked duo"
+        XCTAssertTrue(PhoneSteady.samePage(shown, "Police are being accused of slow walking the case robberies"))
+        XCTAssertFalse(PhoneSteady.samePage(shown, "Hey are you coming to the party tonight or not"))
+        XCTAssertEqual(PhoneSteady.kindTurns(.cards, .other, shownText: shown, currentText: "Police are being accused of slow walking the case"),
+                       PhoneSteady.degradedTurns)
+        XCTAssertEqual(PhoneSteady.kindTurns(.cards, .other, shownText: shown, currentText: "Hey are you coming to the party tonight"), 1)
+        XCTAssertEqual(PhoneSteady.kindTurns(.other, .cards, shownText: shown, currentText: shown), 1)
+        XCTAssertEqual(PhoneSteady.kindTurns(.list, .other, shownText: shown, currentText: shown), PhoneSteady.kindTurns)
+    }
+
     /// Yanda Panel (varsayılan; X'teki bildirim: monitörde balonların üstündeki çeviriler kayıyor, kimin ne dediği belli
     /// olmuyor): mesajlar telefonun yanındaki panelde, telefonun üstüne binmeden; üstte kişinin adı aslıyla (çevirmene
     /// gitmez), karşı tarafın mesajı solda açık zeminde, oyuncunun mesajı sağda amber zeminde, sırası telefondaki gibi.

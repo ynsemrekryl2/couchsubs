@@ -141,7 +141,8 @@ public class TextStyleSamplerTests
     /// <summary>
     /// GTA 6 duraklatma menüsü (#1339): otomatik alan sütunun yazısından yalnız bir karo geniştir. Yanına yazmanın boş alanı
     /// alanın karesinde ölçülünce en uzun satır ("Photo Studio") sağa sığmıyor, liste dağılıp satır örtülüyordu. Boş alan
-    /// bütün karede ölçülür: sütunun bütün satırları aynı yanda, Türkçeleri tek hizada (Mac ve Android aynı).
+    /// bütün karede ölçülür: sütunun bütün satırları aynı yanda; sağ kenarlar dağınık olduğu için her Türkçe kendi satırının
+    /// hemen sağında (#1735: "Yardım" en uzun satırın ucunda başlıyordu) (Mac ve Android aynı).
     /// </summary>
     [Fact]
     public void MenuColumnIsMeasuredOnTheWholeFrame()
@@ -167,15 +168,14 @@ public class TextStyleSamplerTests
                                                     kind: ScreenTextKind.Menu, screen: screen);
         var paints = candidate.Blocks!.Select(block => block.Paint).OfType<TextPaint>().ToList();
         Assert.Equal(rows.Length, paints.Count);
-        var left = paints[0].Spot!.Value.Left;
         for (var k = 0; k < rows.Length; k++)
         {
             Assert.Equal(PaintMode.Beside, paints[k].Mode);
             var spot = paints[k].Spot!.Value;
-            // Sağda, kendi satırının hizasında, ortak hizada.
+            // Sağda, kendi satırının hizasında, kendi satırının hemen yanında (en çok bir satır yüksekliği).
             Assert.True(spot.Left >= rows[k].Right / 640.0, rows[k].Text);
+            Assert.True(spot.Left - paints[k].Cover.Right <= 14.0 / 640, rows[k].Text);
             Assert.Equal(paints[k].Cover.Top, spot.Top, 9);
-            Assert.Equal(left, spot.Left, 9);
         }
     }
 

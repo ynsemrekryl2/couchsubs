@@ -88,6 +88,31 @@ object TvOpenRetry {
 }
 
 /**
+ * LG'de TV uygulaması kendiliğinden açılmadığında TV yanıt verdiği hâlde geliştirici modu kapısı (9922) kapalı mı (Mac/iPhone'daki
+ * LGDevModeExpiry ve Windows'taki LgDevModeExpiry ile aynı).
+ *
+ * LG Developer Mode oturumu uzatılmazsa (yaklaşık 50 saat) kapanır ve geliştirici moduyla kurulan uygulamalar TV'den silinir.
+ * #1725 (LG OLED55B7V-Z, Windows beta.123): TV ağda yanıt veriyordu ama 9922 kapalıydı; ana ekran yalnız genel "TV yanıt
+ * vermedi"yi söylüyor, kullanıcı sorunu yeni sürümde sanıyordu. Artık ana ekran nedeni ve yapılacağı söyler, günlüğe satır düşer.
+ */
+object LgDevModeExpiry {
+    /** TV adreste yanıt veriyor (kapı açık ya da reddediyor) ve geliştirici modu kapalıysa evet. */
+    fun detect(tvResponds: Boolean, devModeOn: Boolean): Boolean = tvResponds && !devModeOn
+
+    /** Yoklama (bloklar): önce geliştirici modu, kapalıysa TV'nin yanıt verip vermediği. */
+    fun check(host: String, devModeOn: (String) -> Boolean = { com.couchsubs.mobile.tv.lg.LgInstaller.isDevModeOn(it) },
+              responds: (String) -> Boolean = { TvReach.responds(it, TvBrand.LG) }): Boolean {
+        if (host.isBlank()) return false
+        if (devModeOn(host)) return false
+        return detect(responds(host), devModeOn = false)
+    }
+
+    /** ceviri.log satırı. */
+    fun logLine(host: String): String =
+        "LG: TV uygulaması kendiliğinden açılmadı; TV $host adresinde yanıt veriyor ama geliştirici modu kapalı (9922/9991 kapalı): Developer Mode süresi dolmuş, TV uygulaması TV'den silinmiş olabilir"
+}
+
+/**
  * Samsung'da TV uygulaması kendiliğinden açılmadığında TV'deki Host PC IP ile bu telefonun şimdiki adresi farklı mı
  * (Mac/iPhone ve Windows'taki SamsungHostPcDrift ile aynı).
  *

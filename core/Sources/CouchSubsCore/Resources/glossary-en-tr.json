@@ -26,7 +26,24 @@
     "headshot": "kafa atışı",
     "sniper rifle": "keskin nişancı tüfeği",
     "assault rifle": "taarruz tüfeği",
-    "ammo crate": "cephane sandığı"
+    "ammo crate": "cephane sandığı",
+    "Ashen One": "Küllü Olan",
+    "Chosen Undead": "Seçilmiş Ölümsüz",
+    "Estus Flask": "Estus Şişesi",
+    "Estus Flasks": "Estus Şişeleri",
+    "Tarnished": "Lekelenmiş",
+    "site of grace": "lütuf noktası",
+    "sites of grace": "lütuf noktaları",
+    "bonfire": "kamp ateşi",
+    "bonfires": "kamp ateşleri",
+    "primal bonfire": "ilkel kamp ateşi",
+    "primal bonfires": "ilkel kamp ateşleri",
+    "Sculptor's Idol": "Heykeltıraşın Putu",
+    "Sculptor's Idols": "Heykeltıraşın Putları",
+    "Sculptor’s Idol": "Heykeltıraşın Putu",
+    "Sculptor’s Idols": "Heykeltıraşın Putları",
+    "Stargazer": "Yıldız Gözcüsü",
+    "Stargazers": "Yıldız Gözcüleri"
   },
   "keep": [],
   "keepExact": ["Soul", "Arthur", "Dutch", "Hosea", "Micah", "Sadie", "Javier", "Lenny", "Abigail", "Kieran", "Tilly", "Strauss", "Pearson", "Swanson", "Grimshaw", "Trelawny", "Bill", "Charles", "Marston", "Van der Linde"],
@@ -109,6 +126,10 @@
     "copy that": "Anlaşıldı",
     "roger that": "Anlaşıldı",
     "headshot": "Kafadan",
-    "incoming": "Geliyor"
+    "incoming": "Geliyor",
+    "bonfire lit": "KAMP ATEŞİ YAKILDI",
+    "primal bonfire lit": "İLKEL KAMP ATEŞİ YAKILDI",
+    "sculptor's idol found": "HEYKELTIRAŞIN PUTU BULUNDU",
+    "stargazer activated": "YILDIZ GÖZCÜSÜ ETKİNLEŞTİRİLDİ"
   }
 }

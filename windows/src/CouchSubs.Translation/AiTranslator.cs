@@ -637,6 +637,8 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
     private OnlineKeyState? _failure;
     /// <summary>Kota doldu beklemesi (yalnız bulut; CS-5KWE5M); uygulama hizmet ve anahtar başına ortak olanı verir.</summary>
     private readonly QuotaHold? _quotaHold;
+    /// <summary>Tam satır karşılıkları (<see cref="GlossaryLines"/>; ücretsiz çeviri ve DeepL ile aynı sözlük).</summary>
+    private readonly GlossaryStore _glossary;
 
     /// <summary>Saat (testler ilerletir).</summary>
     internal Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.UtcNow;
@@ -657,10 +659,13 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
     /// Kota doldu beklemesi (<see cref="QuotaHold.Shared"/>: altyazı ve ek alan çevirmenleri paylaşır); verilmezse bu
     /// çevirmene özel. Yerel modelde kota yoktur.
     /// </param>
+    /// <param name="glossary">Verilmezse kullanıcının sözlük klasörü (ücretsiz çeviri ve DeepL ile aynı).</param>
     public AiTranslator(AiProvider provider, string key, string? model, ITextTranslator? fallback, HttpClient? http = null,
                         TranslationCache? cache = null, RequestBudget? budget = null, LocalAiServer? server = null,
-                        Func<string?>? game = null, string? instruction = null, bool paidTier = false, QuotaHold? quotaHold = null)
+                        Func<string?>? game = null, string? instruction = null, bool paidTier = false, QuotaHold? quotaHold = null,
+                        GlossaryStore? glossary = null)
     {
+        _glossary = glossary ?? new GlossaryStore(GlossaryStore.UserDirectory);
         _quotaHold = provider.IsLocal() ? null : quotaHold ?? new QuotaHold();
         _game = game;
         _instruction = AiRequest.Instruction(instruction);
@@ -714,14 +719,24 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
         var game = _game?.Invoke()?.Trim();
         // Bağlam, bu satırdan önce gösterilenlerdir; satırın kendisi bağlama girmez.
         var context = ContextBeforeShowing(text, game);
-        // Önbellekte eski sürümden kalmış bozuk kodlamalı çeviri de onarılarak gösterilir (#1551).
-        if (_cache.TryGet(CacheKey(text, game), out var cached)) return Remember(MojibakeRepair.Repair(cached), text, game);
-
+        // Sözlükte tam satır karşılığı olan cümle ("BONFIRE LIT") hizmete gitmez, önbellekten de okunmaz (GlossaryLines).
         var pieces = SubtitleSegmenter.Split(text);
+        var ready = GlossaryLines.Ready(pieces, _glossary.Current);
+        if (GlossaryLines.Covers(pieces, ready))
+        {
+            foreach (var name in pieces.Select(SubtitleSegmenter.LabelName).OfType<string>()) NoteSpeaker(name);
+            if (_speech.Count >= 512) _speech.Clear();
+            _speech[CacheKey(text, game)] = SpeechScript.Lines(pieces, ready);
+            return Remember(GlossaryLines.Join(pieces, ready), text, game);
+        }
+        var partlyReady = ready.Any(line => line is not null);
+        // Önbellekte eski sürümden kalmış bozuk kodlamalı çeviri de onarılarak gösterilir (#1551).
+        if (!partlyReady && _cache.TryGet(CacheKey(text, game), out var cached)) return Remember(MojibakeRepair.Repair(cached), text, game);
+
         foreach (var name in pieces.Select(SubtitleSegmenter.LabelName).OfType<string>()) NoteSpeaker(name);
         var names = _names.Keys.ToHashSet(StringComparer.Ordinal);
         // Önbellekte duran cümleler yeniden gönderilmez.
-        var translations = pieces.Select(p => p.Translate && _cache.TryGet(CacheKey(p.Text, game), out var known) ? MojibakeRepair.Repair(known) : null).ToList();
+        var translations = pieces.Select((p, i) => ready[i] ?? (p.Translate && _cache.TryGet(CacheKey(p.Text, game), out var known) ? MojibakeRepair.Repair(known) : null)).ToList();
         var missing = Enumerable.Range(0, pieces.Count).Where(i => pieces[i].Translate && translations[i] is null).ToList();
         var sources = missing.Select(i => SubtitleSegmenter.NormalizeCase(pieces[i].Text, names)).ToList();
         // Hizmetin beklemesi yalnız eksik çeviriler içindir; önbellekteki parçalar yerel motor istemez. Hata sonrası
@@ -814,7 +829,8 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
         if (_speech.Count >= 512) _speech.Clear();
         _speech[CacheKey(text, game)] = SpeechScript.Lines(pieces, translations);
         var result = builder.ToString();
-        if (!local) _cache.Store(CacheKey(text, game), result);
+        // Sözlük karşılığı içeren satır bütünüyle saklanmaz: karşılık sözlükten okunur, öbür cümleler kendi kaydıyla gelir.
+        if (!local && !partlyReady) _cache.Store(CacheKey(text, game), result);
         return Remember(result, text, game);
     }
 
@@ -844,9 +860,13 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
 
     public bool TranslatesTogether => true;
 
-    /// <summary>Önbellekteki çevirisi (<see cref="TranslateAllAsync"/> ile aynı anahtar: oynanan oyunla); istek göndermez.</summary>
+    /// <summary>
+    /// Önbellekteki çevirisi (<see cref="TranslateAllAsync"/> ile aynı anahtar: oynanan oyunla); istek göndermez. Sözlükte
+    /// tam satır karşılığı olan yazı önbellekten önce sözlükten gelir.
+    /// </summary>
     public string? CachedTranslation(string text) =>
-        _cache.TryGet(CacheKey(text, _game?.Invoke()?.Trim()), out var known) ? MojibakeRepair.Repair(known) : null;
+        GlossaryLines.Whole(text, _glossary.Current)
+        ?? (_cache.TryGet(CacheKey(text, _game?.Invoke()?.Trim()), out var known) ? MojibakeRepair.Repair(known) : null);
 
     /// <summary>
     /// "Ekranı çevir": birbirinden bağımsız parçalar (menü satırı, görev yazısı...) tek istekte, aynı sırada çevrilir.
@@ -859,7 +879,10 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
     {
         ArgumentNullException.ThrowIfNull(texts);
         var game = _game?.Invoke()?.Trim();
-        var results = texts.Select(text => _cache.TryGet(CacheKey(text, game), out var known) ? MojibakeRepair.Repair(known) : null).ToArray();
+        // Sözlükte tam satır karşılığı olan yazı ("BONFIRE LIT") hizmete gitmez.
+        var glossary = _glossary.Current;
+        var results = texts.Select(text => GlossaryLines.Whole(text, glossary)
+            ?? (_cache.TryGet(CacheKey(text, game), out var known) ? MojibakeRepair.Repair(known) : null)).ToArray();
         var missing = Enumerable.Range(0, texts.Count).Where(i => results[i] is null).ToList();
         var failed = Now() < RestingUntil();
         for (var start = 0; start < missing.Count && !failed; start += ScreenBatch)

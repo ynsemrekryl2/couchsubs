@@ -105,5 +105,21 @@ final class TwoLineSubtitleTests: XCTestCase {
     func testTyping1500ObjectiveBelow() async { await run(delay: 1500, objective: true, typing: true) }
     func testLate800ObjectiveAbove() async { await run(delay: 800, objective: false) }
     func testLate1500ObjectiveAbove() async { await run(delay: 1500, objective: false) }
+
+    /// GitHub #1713 (Dark Souls Remastered, mobil): "…the fate of the" ile biten satırın altındaki, büyük harfle başlayan ve
+    /// kutusu daha alçak ikinci satır cümlenin devamıdır; yazı boyu farkıyla ayrı blok sayılıp görev satırı gibi atılmamalı
+    /// (yalnız üst satır çevriliyordu). Windows ve Android aynı.
+    func testCapitalContinuationAfterDanglingWord() {
+        let upper = Self.row(".When thou ringeth the Bell of Awakening, the fate of the", 0.8, width: 0.7)
+        let lower = Self.row("Undead thou shalt know.", 0.8 + Self.line * 1.5, width: 0.3, height: Self.line * 0.75)
+        let area = TextBox(left: 0, top: 0, right: 1, bottom: 1)
+        XCTAssertEqual(Reading(lines: [upper, lower]).subtitleBlock(in: area).text, upper.text + "\n" + lower.text)
+        // Cümlesi bitmiş konuşmanın altındaki kısa satır eskisi gibi görev sayılır; adlı satır ayrı konuşmadır.
+        let done = Self.row("When thou ringeth the Bell of Awakening, thou shalt know.", 0.8, width: 0.7)
+        XCTAssertEqual(Reading(lines: [done, lower]).subtitleBlock(in: area).text, done.text)
+        XCTAssertTrue(Reading.endsMidSentence(upper.text))
+        XCTAssertFalse(Reading.endsMidSentence("Plan A"))
+        XCTAssertFalse(Reading.endsMidSentence("I saw the."))
+    }
 }
 #endif

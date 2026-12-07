@@ -1,0 +1,83 @@
+{
+  "_": "Altyazı satırlarının kaynak özeti (TranslationSources; CS-UPX35S). Android TranslationSourcesTest, Mac/iPhone TranslationSourcesTests ve Windows TranslationSourcesTests aynı dosyayı okur.",
+  "windowMs": 30000,
+  "records": [
+    {
+      "at": 0,
+      "origin": "paket",
+      "engine": null,
+      "source": "Get in the car.",
+      "line": null
+    },
+    {
+      "at": 5000,
+      "origin": "önbellek",
+      "engine": null,
+      "source": "Where are you going?",
+      "line": null
+    },
+    {
+      "at": 6000,
+      "origin": "motor",
+      "engine": "ücretsiz",
+      "source": "Okay, let me just figure out where. I'll text you.",
+      "line": null
+    },
+    {
+      "at": 7000,
+      "origin": "motor",
+      "engine": "ücretsiz",
+      "source": "Two\nlines \"quoted\"",
+      "line": null
+    },
+    {
+      "at": 8000,
+      "origin": "sözlük",
+      "engine": null,
+      "source": "BONFIRE LIT",
+      "line": null
+    },
+    {
+      "at": 9000,
+      "origin": "aslı",
+      "engine": null,
+      "source": "Hey!",
+      "line": null
+    },
+    {
+      "at": 10000,
+      "origin": "motor",
+      "engine": "deepl",
+      "source": "Third one",
+      "line": null
+    },
+    {
+      "at": 11000,
+      "origin": "motor",
+      "engine": "ücretsiz",
+      "source": "Fourth one is not sampled",
+      "line": null
+    },
+    {
+      "at": 31000,
+      "origin": "paket",
+      "engine": null,
+      "source": "Bet.",
+      "line": "çeviri kaynakları (31 sn): 9 satır; paket 2, önbellek 1, sözlük 1, aslı 1, motor 4 (ücretsiz 3, deepl 1); motora giden: \"Okay, let me just figure out where. I'll…\", \"Two lines 'quoted'\", \"Third one\""
+    },
+    {
+      "at": 40000,
+      "origin": "motor",
+      "engine": null,
+      "source": "No engine name here",
+      "line": null
+    },
+    {
+      "at": 71000,
+      "origin": "motor",
+      "engine": null,
+      "source": "Second window ends",
+      "line": "çeviri kaynakları (31 sn): 2 satır; paket 0, önbellek 0, sözlük 0, aslı 0, motor 2; motora giden: \"No engine name here\", \"Second window ends\""
+    }
+  ]
+}

@@ -74,6 +74,7 @@ public static class MojibakeRepair
     public static string Repair(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        text = Unescaped(text);
         if (!text.Any(c => c >= 0x80)) return text;
         var points = CodePoints(text);
         for (var round = 0; round < 3; round++)
@@ -83,6 +84,65 @@ public static class MojibakeRepair
             points = next;
         }
         return FromCodePoints(points);
+    }
+
+    /// <summary>
+    /// Çözülmemiş JSON kaçışları (X @bbzzcc85, CS-ZKMCM6, Gemini ekran çevirisi): model Türkçe harfleri <c>\u0131</c> (ı),
+    /// <c>\u00fc</c> (ü) diye yazıyor ya da kaçışı iki kez yapıyor (<c>\\u0131</c>); JSON çözümünden sonra metinde düz
+    /// <c>\u0131</c> kalıyor, ekranda "f\u0131rsat" görünüyordu. Bir ya da iki ters bölüyle gelen <c>\uXXXX</c> harfine
+    /// çevrilir; vekil çifti birleşir. Denetim karakterleri (U+0000–U+001F, U+007F) ve tek kalan vekil çözülmez.
+    /// Mac/iPhone (MojibakeRepair.swift) ve Android (MojibakeRepair.kt) aynı.
+    /// </summary>
+    public static string Unescaped(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!text.Contains("\\u", StringComparison.Ordinal)) return text;
+        int? Hex(int start)
+        {
+            if (start + 4 > text.Length) return null;
+            var value = 0;
+            for (var i = start; i < start + 4; i++)
+            {
+                var digit = Uri.IsHexDigit(text[i]) ? Convert.ToInt32(text[i].ToString(), 16) : -1;
+                if (digit < 0) return null;
+                value = value << 4 | digit;
+            }
+            return value;
+        }
+        // \uXXXX ya da \\uXXXX: kaçışın uzunluğu ve değeri.
+        (int Length, int Value)? Escape(int index)
+        {
+            var start = index;
+            if (start >= text.Length || text[start] != '\\') return null;
+            if (start + 1 < text.Length && text[start + 1] == '\\') start++;
+            if (start + 1 >= text.Length || text[start + 1] != 'u') return null;
+            var value = Hex(start + 2);
+            return value is null ? null : (start + 6 - index, value.Value);
+        }
+        var output = new System.Text.StringBuilder(text.Length);
+        var index = 0;
+        while (index < text.Length)
+        {
+            if (Escape(index) is { } first)
+            {
+                var value = first.Value;
+                if (value is >= 0xD800 and <= 0xDBFF && Escape(index + first.Length) is { } second && second.Value is >= 0xDC00 and <= 0xDFFF)
+                {
+                    output.Append((char)value).Append((char)second.Value);
+                    index += first.Length + second.Length;
+                    continue;
+                }
+                if (value >= 0x20 && value != 0x7F && value is not (>= 0xD800 and <= 0xDFFF))
+                {
+                    output.Append((char)value);
+                    index += first.Length;
+                    continue;
+                }
+            }
+            output.Append(text[index]);
+            index++;
+        }
+        return output.ToString();
     }
 
     private static int[] RepairOnce(int[] points)

@@ -18,7 +18,8 @@ final class MissionLineTests: XCTestCase {
     }
     private final class Sender: SubtitleSending {
         var objectives: [TextBox?] = []
-        func sendSubtitle(_ text: String, durationMs: Int, box: TextBox?, replaces: Bool) {}
+        var sent: [String] = []
+        func sendSubtitle(_ text: String, durationMs: Int, box: TextBox?, replaces: Bool) { sent.append(text) }
         func clear() {}
         func sendObjective(_ box: TextBox?) { objectives.append(box) }
     }
@@ -119,6 +120,64 @@ final class MissionLineTests: XCTestCase {
             TextLine("Go to the bank.", box: TextBox(left: 0.35, top: 0.74, right: 0.65, bottom: 0.80)),
         ])
         XCTAssertEqual(reading.subtitleBlock(in: TextBox(left: 0, top: 0, right: 1, bottom: 1)).text, "Lucia: Just drive the car.")
+    }
+
+    /// GitHub #1735 (Windows beta.123–125, GTA 6, günlük g1330): görev yazısı karanlıkta okumadan kaçıp ya da menüden/
+    /// konuşmadan sonra yeniden belirdikçe görev kutusu unutuluyor, satır her dönüşünde altyazı olarak yeniden gösteriliyordu.
+    /// Görev sayılan satır kalktıktan sonra da hatırlanır: aynı yerde geri gelince (yarım okunuşu da) altyazı olmaz, beklemeden
+    /// görev kutusunda gösterilir. Başka yerde okunan aynı yazı ve cümle sonu imli satır hatırlanmaz (Windows ve Android aynı).
+    func testObjectiveComingBackIsClaimedAtOnce() {
+        var mission = MissionLine()
+        let area = TextBox(left: 0, top: 0, right: 1, bottom: 1)
+        let place = TextBox(left: 0.38, top: 0.95, right: 0.62, bottom: 0.97)
+        let objective = TextLine("Find a way into the bunker", box: place)
+        for time in stride(from: 0, through: 3500, by: 500) { _ = mission.observe([objective], area: area, at: time) }
+        XCTAssertNotNil(mission.region)
+        _ = mission.observe([], area: area, at: 9000)
+        XCTAssertNil(mission.region)
+        let back = mission.claim(Reading(lines: [objective]), area: area)
+        XCTAssertEqual(back.claimed.count, 1)
+        XCTAssertTrue(back.kept.lines.isEmpty)
+        XCTAssertTrue(mission.observe(back.claimed, area: area, at: 99_000))
+        XCTAssertNotNil(mission.region)
+        XCTAssertEqual(mission.claim(Reading(lines: [TextLine("Fitld a way into the", box: place)]), area: area).claimed.count, 1)
+        let middle = TextBox(left: 0.3, top: 0.5, right: 0.7, bottom: 0.53)
+        XCTAssertTrue(mission.claim(Reading(lines: [TextLine("Find a way into the bunker", box: middle)]), area: area).claimed.isEmpty)
+        XCTAssertTrue(mission.claim(Reading(lines: [TextLine("Tail the bodybuilders", box: place)]), area: area).claimed.isEmpty)
+    }
+
+    func testSentenceSettledAsMissionIsNotRemembered() {
+        var mission = MissionLine()
+        let area = TextBox(left: 0, top: 0, right: 1, bottom: 1)
+        let line = TextLine("Okay, you know.", box: TextBox(left: 0.38, top: 0.9, right: 0.62, bottom: 0.93))
+        for time in stride(from: 0, through: 3500, by: 500) { _ = mission.observe([line], area: area, at: time) }
+        _ = mission.observe([], area: area, at: 9000)
+        XCTAssertTrue(mission.claim(Reading(lines: [line]), area: area).claimed.isEmpty)
+    }
+
+    /// #1735 hattın tamamında: görev konuşmanın altında görev sayıldı, kalktı, sonra tek başına iki kez geri geldi (menü
+    /// dönüşü, yarım okunuşla). Görevin Türkçesi TV'ye altyazı olarak yalnız ilk belirişinde gider.
+    func testObjectiveComingBackAloneIsNotSentAsSubtitleAgain() async {
+        let objective = "Find a way into the bunker"
+        func row(_ text: String, _ top: Double, _ width: Double = 0.6) -> TextLine {
+            TextLine(text, box: TextBox(left: 0.5 - width / 2, top: top, right: 0.5 + width / 2, bottom: top + 0.04))
+        }
+        let alone = Reading(lines: [row(objective, 0.9, 0.3)])
+        var frames = Array(repeating: alone, count: 6)
+        for said in ["Hey. I got a visual on your approach.", "Uh, yeah. I'm back to test your defenses again."] {
+            frames += Array(repeating: Reading(lines: [row(said, 0.82), row(objective, 0.9, 0.3)]), count: 6)
+        }
+        frames += Array(repeating: .empty, count: 16)
+        frames += Array(repeating: alone, count: 6)
+        frames += Array(repeating: .empty, count: 16)
+        frames += Array(repeating: Reading(lines: [row("Fitld a way into the", 0.9, 0.25)]), count: 3)
+        frames += Array(repeating: alone, count: 6)
+        frames += Array(repeating: .empty, count: 16)
+        let sender = Sender()
+        let (regions, _) = await run(frames, sender: sender)
+        let shown = sender.sent.filter { $0.contains("way into") }
+        XCTAssertEqual(shown.count, 1, "\(sender.sent)")
+        XCTAssertEqual(regions.compactMap { $0 }.count, 3, "\(regions)")
     }
 }
 #endif

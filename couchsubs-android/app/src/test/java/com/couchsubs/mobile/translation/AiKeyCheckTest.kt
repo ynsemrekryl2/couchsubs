@@ -36,6 +36,35 @@ class AiKeyCheckTest {
         assertEquals(0, calls)
     }
 
+    /**
+     * CS-HKNMZ6: yeni anahtarla "kota doldu" uyarısı; Android günlüğünde yalnız "QUOTA_EXCEEDED" vardı, hizmetin kodu ve
+     * hangi kota olduğu yoktu. Deneme yanıtı 4xx ise kod ve gövde özeti ceviri.log'a (anahtar yazılmaz), Mac/iPhone ve
+     * Windows ile aynı.
+     */
+    @Test
+    fun rejectedKeyTestWritesServiceResponseToLog() {
+        val file = java.io.File.createTempFile("ceviri", ".log")
+        try {
+            TranslationLog.file = file
+            TranslationLog.reset()
+            val gemini = "{\"error\":{\"code\":429,\"message\":\"Quota exceeded for metric: generate_content_free_tier_requests, limit: 0 key=$key\",\"status\":\"RESOURCE_EXHAUSTED\"," +
+                "\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"quotaId\":\"GenerateRequestsPerDayPerProjectPerModel-FreeTier\"}]}]}}"
+            assertEquals(OnlineKeyState.QUOTA_EXCEEDED, KeyCheck.ai(AiProvider.GEMINI, key, model, Http { _, _, _, _, _ -> 429 to gemini }))
+            val deepSeek = "{\"error\":{\"message\":\"Insufficient Balance\",\"type\":\"unknown_error\"}}"
+            assertEquals(OnlineKeyState.QUOTA_EXCEEDED,
+                KeyCheck.ai(AiProvider.DEEPSEEK, "fake-deepseek-test-key", AiModel("deepseek-flash", "Fast"), Http { _, _, _, _, _ -> 402 to deepSeek }))
+            TranslationLog.flush()
+            val text = file.readText()
+            org.junit.Assert.assertTrue(text, text.contains("çeviri: gemini hizmet yanıtı (anahtar denemesi): HTTP 429 RESOURCE_EXHAUSTED"))
+            org.junit.Assert.assertTrue(text, text.contains("PerDay"))
+            org.junit.Assert.assertTrue(text, text.contains("çeviri: deepseek hizmet yanıtı (anahtar denemesi): HTTP 402"))
+            org.junit.Assert.assertFalse(key in text)
+        } finally {
+            TranslationLog.file = null
+            file.delete()
+        }
+    }
+
     @Test
     fun translationRequestUsesCleanedKey() {
         val request = AiRequest.build(AiProvider.GEMINI, "​$key\r\n", model, listOf("Hi"), emptyList())

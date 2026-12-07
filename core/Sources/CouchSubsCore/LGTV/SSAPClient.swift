@@ -90,7 +90,12 @@ public final class SSAPClient: NSObject, TVControlling, URLSessionDelegate, @unc
     }
 
     /// Eşleşir ve client-key'i döner. Kullanıcı TV'de onay verene kadar bekler (en çok 60 sn).
+    /// `cannotConnect`te her adresin neden olmadığı ("wss:3001 …; ws:3000 …"); günlük içindir (#1725: LG webOS 3.5'te
+    /// eşleşme "TV yanıt vermedi" diyordu; TLS mi, ret mi, zaman aşımı mı görünmüyordu). Windows SsapException.Detail ile aynı.
+    public private(set) var connectFailures: [String] = []
+
     public func connect() async throws -> String {
+        connectFailures = []
         for url in endpoints {
             let task = session.webSocketTask(with: url)
             task.resume()
@@ -105,9 +110,19 @@ public final class SSAPClient: NSObject, TVControlling, URLSessionDelegate, @unc
                 throw SSAPError.rejected(reason)
             } catch {
                 task.cancel()
+                connectFailures.append("\(url.scheme ?? "?"):\(url.port.map(String.init) ?? "?") \(Self.describe(error))")
             }
         }
         throw SSAPError.cannotConnect
+    }
+
+    /// Bağlantı hatasının kısa adı: "zaman aşımı (5 sn)" ya da sistem hatası (alan ve kod; TLS hataları -12xx).
+    static func describe(_ error: Error) -> String {
+        // Süre dolunca görev iptal edilir; gönderme "iptal edildi" ile de dönebilir.
+        if case SSAPError.cannotConnect = error { return "zaman aşımı (5 sn)" }
+        if (error as? URLError)?.code == .cancelled { return "zaman aşımı (5 sn)" }
+        let ns = error as NSError
+        return "\(ns.domain) \(ns.code): \(ns.localizedDescription)"
     }
 
     public func close() {

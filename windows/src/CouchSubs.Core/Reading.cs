@@ -118,15 +118,26 @@ public sealed class Reading
     /// gibi taşıyıp TV'de anlamsız harfler gösteriyordu.
     /// </summary>
     public Reading WithoutOcrNoise() => WithoutOcrNoise(false);
-    internal Reading WithoutOcrNoise(bool keepIdentifiers) =>
-        new(Lines.Select(line => line with { Text = OcrNoise.Clean(line.Text, keepIdentifiers) }));
+    internal Reading WithoutOcrNoise(bool keepIdentifiers)
+    {
+        var cleaned = new Reading(Lines.Select(line => line with { Text = OcrNoise.Clean(line.Text, keepIdentifiers) }));
+        return keepIdentifiers ? cleaned : cleaned.WithoutTrailingMarks();
+    }
+
+    /// <summary>Satır sonundaki eşsiz kapanış imi atılmış hali (<see cref="OcrNoise.WithoutTrailingMark"/>; #1735).</summary>
+    private Reading WithoutTrailingMarks() =>
+        new(Lines.Select((line, index) => line with
+        {
+            Text = OcrNoise.WithoutTrailingMark(line.Text, string.Join(' ', Lines.Where((_, other) => other != index).Select(l => l.Text))),
+        }));
 
     /// <summary>
     /// Satır başındaki konuşma işaretinin okunuşu atılmış hali (<see cref="OcrNoise.WithoutLeadingMark"/>). İşaret ayrı bir
     /// parça okununca <see cref="JoiningRows"/> onu cümlenin başına yapıştırır; altyazı hattı birleşmiş satırlara uygular.
+    /// Sondaki eşsiz kapanış imi de (<see cref="OcrNoise.WithoutTrailingMark"/>; ayrı okunan ")" birleşince "You in? )") atılır.
     /// </summary>
     public Reading WithoutLeadingMarks() =>
-        new(Lines.Select(line => line with { Text = OcrNoise.WithoutLeadingMark(line.Text) }));
+        new Reading(Lines.Select(line => line with { Text = OcrNoise.WithoutLeadingMark(line.Text) })).WithoutTrailingMarks();
 
     /// <summary>
     /// Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler (<see cref="LatinLookalikes.Fold"/>) ve yazı tanımanın
@@ -377,7 +388,30 @@ public sealed class Reading
         // üstteki bloktur; görev uzun diye konuşmayı yutmaz.
         if (above.Lines[^1].Box is { } upperBox && upperBox.PlacedIn(area) is var upper
             && IsSmallerObjective(lowest.Text, height, upper.Bottom - upper.Top, above.Lines[^1].Text)) return above;
+        // Konuşma cümleyi bitiremeyen sözcükle bitiyorsa (EndsMidSentence) alttaki satır görev değil cümlenin devamıdır.
+        if (EndsMidSentence(above.Lines[^1].Text) && SpeakerPrefix.Parse(lowest.Text) is null)
+            return new Reading([.. above.Lines, .. lowest.Lines]);
         return Letters(lowest.Text) <= StickyRows.JoinedShare * Letters(above.Text) ? above : null;
+    }
+
+    /// <summary>Cümleyi bitiremeyen satır sonu sözcükleri (tanımlık, iyelik, bağlaç, ilgeç; <see cref="EndsMidSentence"/>).</summary>
+    internal static readonly HashSet<string> DanglingWords =
+    [
+        "the", "a", "an", "of", "my", "your", "our", "their", "its", "thy", "thine", "and", "or", "with", "from", "into",
+    ];
+
+    /// <summary>
+    /// Satır cümleyi bitiremeyen küçük harfli sözcükle (<see cref="DanglingWords"/>: "…the fate of the") bitiyor: altındaki
+    /// satır, büyük harfle başlasa ve yazı boyu biraz farklı olsa da cümlenin devamıdır, görev satırı değil
+    /// (<see cref="ObjectiveBelow"/>). Kullanıcı bildirimi (GitHub #1713, Dark Souls Remastered, mobil): iki satırlı altyazının
+    /// yalnız üst satırı (".When thou ringeth the Bell of Awakening, the fate of the") çevrildi, cümle yarım kaldı. Blok
+    /// bölmesi (Blocks) değişmez: telefon sohbeti gibi sahne yazısı bloklarına dokunulmaz. Mac/iPhone
+    /// (Reading.endsMidSentence) ve Android (Reading.endsMidSentence) aynı.
+    /// </summary>
+    internal static bool EndsMidSentence(string line)
+    {
+        var words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return words.Length > 0 && DanglingWords.Contains(words[^1]);
     }
 
     /// <summary>

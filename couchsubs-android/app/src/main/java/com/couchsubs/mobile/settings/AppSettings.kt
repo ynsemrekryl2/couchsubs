@@ -559,6 +559,9 @@ class AppSettings(context: Context) : AreaStore {
 
     fun rememberGame(console: String, name: String) = prefs.edit().putString("lastGame.$console", name).apply()
 
+    /** Bu konsolda hatırlanan oyun silinir ("Seçimi kaldır", #1731). */
+    fun forgetGame(console: String) = prefs.edit().remove("lastGame.$console").apply()
+
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keepScreenOn", true)
         set(value) = prefs.edit().putBoolean("keepScreenOn", value).apply()
@@ -863,6 +866,21 @@ class AppSettings(context: Context) : AreaStore {
     var console: RegisteredConsole?
         get() = secrets.get("console")?.let(RegisteredConsole::fromJson)
         set(value) = secrets.put("console", value?.toJson())
+
+    /**
+     * Girişten gelen hesap kimliği kaydedilir. Başka bir hesapla girildiyse eski hesabın PS5 eşleşmesi ve giriş şifresi
+     * silinir ([PsnAccountSwitch]); dönen true: eşleşme silindi, çağıran çeviriyi durdurur ve PS5 yeniden eşlenir
+     * (iPhone/Mac adoptAccountId, Windows AdoptAccountId ile aynı).
+     */
+    fun adoptAccountId(id: ByteArray): Boolean {
+        val drops = PsnAccountSwitch.dropsPairing(accountId, id, console != null, loginPasscode != null)
+        if (drops) {
+            console = null
+            loginPasscode = null
+        }
+        accountId = id
+        return drops
+    }
 
     /** Konsol türü; seçilmediyse null (kurulumda sorulur). Eski kurulumlar PlayStation sayılır. */
     var platformChoice: ConsolePlatform?

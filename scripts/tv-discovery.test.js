@@ -430,6 +430,67 @@ test('/22 ağda gönderici TV\'nin /24\'ü dışındaki blokta da bulunur', () =
   assert.ok(!tv.probed().some((url) => url.indexOf('192.168.8.') >= 0));
 });
 
+// #1709 (Samsung Q70, Mac, TP-Link Deco 192.168.68.0/22): TV uygulaması yeniden kurulunca kayıtlı adres ve kimlik
+// yoktu; TV /22'nin dört bloğunu (1016 adres, ~50 sn) bitirmeden seçim yapmıyordu. Bilgisayar 20-45 sn'de bir "açık ama
+// bağlanmadı" diye uygulamayı kapatıp açtığı için TV hiç bağlanamıyor, bekleme ekranında kalıyordu.
+test('ilk açılışta (kimlik yok) /22 ağda CouchSubs TV\'nin bloğunda bulununca öteki bloklar beklenmez', () => {
+  const mac = 'http://192.168.68.102:8787';
+  const tv = startTv({
+    alive: new Set([mac]), hello: { [mac]: { id: 'id-mac', tvs: 0, live: 1 } },
+    hasLocalAddress: true, localIp: '192.168.68.109', localMask: '255.255.252.0'
+  });
+  tv.clock.advance(20000);
+  assert.strictEqual(tv.lastOpened(), mac + '/events');
+  assert.strictEqual(tv.saved(), mac);
+  assert.strictEqual(tv.stored('serverId'), 'id-mac');
+  assert.ok(!tv.probed().some((url) => /192\.168\.(69|70|71)\./.test(url)), 'öteki /24 bloklarına sorulmadı');
+});
+
+// #1709 (tangoren, Mac): Mac'te başka bir uygulama 8787'yi tutuyordu (python3 -m http.server 8787); CouchSubs başka
+// porta geçiyor, adres verilmeden açılan Samsung TV ağı yalnız 8787'de aradığı için onu hiç bulamıyordu. CouchSubs artık
+// sabit yedek portlara (8790, 8791) geçiyor, TV 8787'de bulamayınca kendi bloğunda onları da soruyor.
+test('8787 başka uygulamadayken yedek portta (8790, 8791) dinleyen CouchSubs da bulunur', () => {
+  for (const port of [8790, 8791]) {
+    const mac = 'http://192.168.68.102:' + port;
+    const tv = startTv({
+      alive: new Set([mac]), hello: { [mac]: { id: 'id-mac', tvs: 0, live: 1 } },
+      hasLocalAddress: true, localIp: '192.168.68.109', localMask: '255.255.255.0'
+    });
+    tv.clock.advance(90000);
+    assert.strictEqual(tv.lastOpened(), mac + '/events');
+    assert.strictEqual(tv.saved(), mac);
+    assert.strictEqual(tv.stored('serverId'), 'id-mac');
+  }
+});
+
+test('8787\'de CouchSubs bulununca yedek portlar sorulmaz; tahminli ağlarda yedek port taranmaz', () => {
+  const mac = 'http://192.168.68.102:8787';
+  const tv = startTv({
+    alive: new Set([mac]), hello: { [mac]: { id: 'id-mac', tvs: 0, live: 1 } },
+    hasLocalAddress: true, localIp: '192.168.68.109', localMask: '255.255.255.0'
+  });
+  tv.clock.advance(20000);
+  assert.strictEqual(tv.lastOpened(), mac + '/events');
+  assert.ok(!tv.probed().some((url) => /:879[01]\//.test(url)), 'yedek portlar sorulmadı');
+
+  const guessed = startTv({ alive: new Set(), hasLocalAddress: true, localIp: null });
+  guessed.clock.advance(60000);
+  assert.ok(!guessed.probed().some((url) => /:879[01]\//.test(url)), 'tahminli ağda yedek port sorulmadı');
+});
+
+test('kayıtlı kimlik varken TV\'nin bloğunda yalnız yabancı CouchSubs bulunursa öteki bloklar da taranır', () => {
+  const foreign = 'http://192.168.68.20:8787';
+  const own = 'http://192.168.70.40:8787';
+  const tv = startTv({
+    saved: 'http://192.168.68.200:8787', savedId: 'id-own',
+    alive: new Set([foreign, own]), hello: { [foreign]: { id: 'id-x', tvs: 1, live: 1 }, [own]: { id: 'id-own', tvs: 0, live: 1 } },
+    hasLocalAddress: true, localIp: '192.168.68.109', localMask: '255.255.252.0'
+  });
+  tv.clock.advance(90000);
+  assert.strictEqual(tv.lastOpened(), own + '/events');
+  assert.strictEqual(tv.saved(), own);
+});
+
 test('TV başka ağa geçtiyse TV\'nin kendi ağı taranır', () => {
   const tv = startTv({
     saved: 'http://192.168.1.109:8787',

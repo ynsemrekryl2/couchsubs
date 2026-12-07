@@ -30,7 +30,8 @@ object OcrLetters {
 
     /** Kesmesi boşluk okunmuş büyük harfli kısaltma ("YOU RE", "DON T", "LET S", "I M"). */
     private val spacedContraction = Regex("""(?<![\p{L}'’])(?:(YOU|WE|THEY|WHO) (RE|VE|LL)|(DON|CAN|WON|ISN|AREN|DIDN|DOESN|WASN|WEREN|HAVEN|HASN|HADN|SHOULDN|WOULDN|COULDN|AIN) (T)|(IT|THAT|THERE|WHAT|LET|HE|SHE|WHO) (S)|(I) (M|LL|VE))(?![\p{L}'’])""")
-    private val splitYo = Regex("""^Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?!\p{L}))""")
+    /** "Y o", "Y up": satır başında ya da konuşan adının hemen ardında ("Freddie: Y o... listen up.", #1735). */
+    private val splitYo = Regex("""^((?:\p{Lu}\p{Ll}+: )?)Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?!\p{L}))""")
 
     /** Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You"). */
     private val closingMark = Regex("""(?<=[\p{L}.!?])['’](?=$|\s+["“]?\p{Lu})""")
@@ -47,10 +48,28 @@ object OcrLetters {
     /** Satırın harf hataları düzeltilmiş hali. */
     fun repair(line: String): String {
         var text = repairCaps(line)
-        if (text.startsWith("Y ")) text = splitYo.replace(text, "Y")
+        if (text.startsWith("Y ") || text.contains(": Y ")) text = splitYo.replace(text, "\$1Y")
         if ('\'' in text || '’' in text) text = exclamations(text)
+        if (';' in text) text = semicolonName.replace(text) { m ->
+            if (m.groupValues[1].lowercase() in notSpeakers) m.value else m.groupValues[1] + ": "
+        }
+        if (",.." in text || ".-." in text) text = mixedDots.replace(text, "...")
+        if (".." in text) text = twoDots.replace(text, "...")
         return text
     }
+
+    /** Konuşan adının iki noktası noktalı virgül okunur ("Jason; Here go.", "Tyrone; Y'all…", GitHub #1735 GTA 6): satırın başındaki tek büyük harfli sözcükten sonraki "; " iki nokta olur (sık sözcükler "Okay;", "Well;" dokunulmaz). Üç noktanın arasına virgül ya da tire karışır ("Hey,.. you", "Shit.-. who"): üç nokta olur. Windows ve Mac aynı. */
+    private val semicolonName = Regex("""^(\p{Lu}\p{Ll}+); (?=\p{L})""")
+    private val mixedDots = Regex("""(?<=\p{L}),\.\.(?!\.)|(?<=\p{L})\.-\.(?!\.)""")
+    /** Noktalı virgülle biten ama konuşan adı olmayan sık sözcükler. */
+    private val notSpeakers = setOf("okay", "ok", "well", "yes", "no", "now", "then", "and", "but", "so", "fine", "sure", "right", "look", "listen", "wait", "oh", "hey", "yeah", "however", "anyway", "first", "also", "note")
+
+    /**
+     * İki nokta: yazı tanıma üç noktanın birini kaçırıyor ("..Now I must bid farewell..", "So, go now.."). Aynı replik bir
+     * okunuşta "..." bir okunuşta ".." olunca çeviri belleği tutmuyor, tekrar eden replik yeniden ve başka türlü
+     * çevriliyordu (GitHub #1713, Dark Souls Remastered). Üç nokta olur; dört ve daha çok nokta dokunulmaz.
+     */
+    private val twoDots = Regex("""(?<!\.)\.\.(?!\.)""")
 
     /**
      * Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE", "site ot grace"): ekran yazısında da güvenli (ünlem ve "Y o"

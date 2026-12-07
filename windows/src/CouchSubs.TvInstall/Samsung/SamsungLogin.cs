@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Giriş akışı Apps2Samsung'dan (MIT, Patrick Stel) uyarlandı: https://github.com/Jellyfin2Samsung/Samsung-Jellyfin-Installer
 
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -21,6 +22,7 @@ public static class SamsungLogin
     private const string ClientId = "v285zxnl3h";
     private const string State = "accountcheckdogeneratedstatetext";
     public const int CallbackPort = 4794;
+    internal const int MaxRequestBytes = 1024 * 1024;
     private const string CallbackPath = "/signin/callback";
 
     public static string AuthorizeUrl =>
@@ -28,26 +30,33 @@ public static class SamsungLogin
         $"&redirect_uri={Uri.EscapeDataString($"http://localhost:{CallbackPort}{CallbackPath}")}" +
         $"&state={State}&tokenType=TOKEN";
 
-    /// <summary>Dinleyiciyi açar, <paramref name="openBrowser"/> ile sayfayı açtırır ve girişi bekler.</summary>
-    public static async Task<SamsungAccount> SignInAsync(Action<string> openBrowser, TimeSpan timeout,
-        CancellationToken cancellationToken = default)
-    {
-        // Tarayıcı localhost'u ::1'e çözebilir; iki yığını da dinle.
-        var listener = new TcpListener(IPAddress.IPv6Any, CallbackPort);
-        listener.Server.DualMode = true;
-        try { listener.Start(); }
-        catch (SocketException error) { throw new SamsungInstallException(SamsungInstallError.LoginFailed, $"giriş dönüşü için localhost:{CallbackPort} açılamadı (başka bir CouchSubs kurulumu açık olabilir): {error.Message}"); }
+    /// <summary>Dinleyiciyi açar, <paramref name="openBrowser"/> ile sayfayı açtırır ve girişi bekler.
+    /// <paramref name="loopbackOnly"/>: tarayıcı aynı bilgisayardaysa (Windows, Mac) yalnız 127.0.0.1 ve ::1 dinlenir.
+    /// Linux sunucusunda panel başka bir cihazdan açıldığı için eski davranış (tüm arayüzler) korunur.</summary>
+    public static Task<SamsungAccount> SignInAsync(Action<string> openBrowser, TimeSpan timeout,
+        CancellationToken cancellationToken = default, bool loopbackOnly = true) =>
+        SignInAsync((url, _) => openBrowser(url), timeout, cancellationToken, loopbackOnly);
 
+    internal static async Task<SamsungAccount> SignInAsync(Action<string, IReadOnlyList<EndPoint>> onListening, TimeSpan timeout,
+        CancellationToken cancellationToken = default, bool loopbackOnly = true)
+    {
+        var listeners = loopbackOnly ? StartListeners() : StartAnyListener();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(timeout);
         // Samsung geri döndü ama jeton yoksa (ör. hesap doğrulanmamış) zaman aşımında bu da söylenir.
         string? rejected = null;
+        var pending = new List<(TcpListener Listener, Task<TcpClient> Task)>(listeners.Count);
         try
         {
-            openBrowser(AuthorizeUrl);
+            onListening(AuthorizeUrl, [.. listeners.Select(l => l.LocalEndpoint)]);
+            foreach (var listener in listeners)
+                pending.Add((listener, listener.AcceptTcpClientAsync(limit.Token).AsTask()));
             while (true)
             {
-                using var client = await listener.AcceptTcpClientAsync(limit.Token);
+                var ready = await Task.WhenAny(pending.Select(entry => entry.Task));
+                var slot = pending.FindIndex(entry => entry.Task == ready);
+                using var client = await ready;
+                pending[slot] = (pending[slot].Listener, pending[slot].Listener.AcceptTcpClientAsync(limit.Token).AsTask());
                 await using var stream = client.GetStream();
                 var (method, path, body) = await ReadRequestAsync(stream, limit.Token);
                 var isCallback = method == "POST" && path.StartsWith(CallbackPath, StringComparison.Ordinal);
@@ -64,8 +73,62 @@ public static class SamsungLogin
         }
         finally
         {
-            listener.Stop();
+            foreach (var listener in listeners) listener.Stop();
+            foreach (var entry in pending)
+                _ = entry.Task.ContinueWith(task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
         }
+    }
+
+    /// <summary>Tüm arayüzler (eski davranış; Linux sunucusu). Tarayıcı localhost'u ::1'e çözebilir; iki yığın da dinlenir.</summary>
+    private static List<TcpListener> StartAnyListener()
+    {
+        var listener = new TcpListener(IPAddress.IPv6Any, CallbackPort);
+        listener.Server.DualMode = true;
+        try { listener.Start(); }
+        catch (SocketException error)
+        {
+            throw new SamsungInstallException(SamsungInstallError.LoginFailed,
+                $"giriş dönüşü için localhost:{CallbackPort} açılamadı (başka bir CouchSubs kurulumu açık olabilir): {error.Message}");
+        }
+        return [listener];
+    }
+
+    /// <summary>Yalnız bu bilgisayarın loopback arayüzleri (127.0.0.1 ve destekleniyorsa ::1); LAN'a açılmaz.</summary>
+    private static List<TcpListener> StartListeners()
+    {
+        var listeners = new List<TcpListener>(2);
+        var ipv4 = new TcpListener(IPAddress.Loopback, CallbackPort);
+        try
+        {
+            ipv4.Start();
+            listeners.Add(ipv4);
+        }
+        catch (SocketException error)
+        {
+            throw new SamsungInstallException(SamsungInstallError.LoginFailed,
+                $"giriş dönüşü için localhost:{CallbackPort} açılamadı (başka bir CouchSubs kurulumu açık olabilir): {error.Message}");
+        }
+
+        if (Socket.OSSupportsIPv6)
+        {
+            var ipv6 = new TcpListener(IPAddress.IPv6Loopback, CallbackPort);
+            try
+            {
+                ipv6.Start();
+                listeners.Add(ipv6);
+            }
+            catch (SocketException error) when (error.SocketErrorCode is SocketError.AddressFamilyNotSupported or SocketError.AddressNotAvailable)
+            {
+                // IPv6 devre dışıysa IPv4 loopback yeterli.
+            }
+            catch (SocketException error)
+            {
+                foreach (var listener in listeners) listener.Stop();
+                throw new SamsungInstallException(SamsungInstallError.LoginFailed,
+                    $"giriş dönüşü için localhost:{CallbackPort} açılamadı (başka bir CouchSubs kurulumu açık olabilir): {error.Message}");
+            }
+        }
+        return listeners;
     }
 
     /// <summary>Gövde: <c>code=&lt;JSON&gt;&amp;state=…</c>. JSON'da access_token, userId ve inputEmailID bulunur.</summary>
@@ -110,7 +173,7 @@ public static class SamsungLogin
         return text.Length <= 200 ? text : text[..200];
     }
 
-    private static async Task<(string Method, string Path, string Body)> ReadRequestAsync(NetworkStream stream, CancellationToken cancellationToken)
+    internal static async Task<(string Method, string Path, string Body)> ReadRequestAsync(Stream stream, CancellationToken cancellationToken)
     {
         var buffer = new byte[16384];
         var received = new MemoryStream();
@@ -118,7 +181,7 @@ public static class SamsungLogin
         while ((headerEnd = IndexOfHeaderEnd(received)) < 0)
         {
             var n = await stream.ReadAsync(buffer, cancellationToken);
-            if (n <= 0 || received.Length > 1024 * 1024) return ("", "", "");
+            if (n <= 0 || received.Length + n > MaxRequestBytes) return ("", "", "");
             received.Write(buffer, 0, n);
         }
         var bytes = received.ToArray();
@@ -127,12 +190,19 @@ public static class SamsungLogin
         var request = lines[0].Split(' ');
         var length = 0;
         foreach (var line in lines)
-            if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)) int.TryParse(line[15..].Trim(), out length);
-        var body = new MemoryStream();
-        body.Write(bytes, headerEnd + 4, bytes.Length - headerEnd - 4);
+        {
+            if (!line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!int.TryParse(line[15..].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out length)
+                || headerEnd + 4L + length > MaxRequestBytes)
+                return ("", "", "");
+        }
+        var initial = Math.Min(bytes.Length - headerEnd - 4, length);
+        var body = new MemoryStream(length);
+        if (initial > 0) body.Write(bytes, headerEnd + 4, initial);
         while (body.Length < length)
         {
-            var n = await stream.ReadAsync(buffer, cancellationToken);
+            var remaining = length - (int)body.Length;
+            var n = await stream.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, remaining)), cancellationToken);
             if (n <= 0) break;
             body.Write(buffer, 0, n);
         }

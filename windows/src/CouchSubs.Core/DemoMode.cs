@@ -76,6 +76,17 @@ public sealed class DemoFrameSource(Func<int?, int, Frame?> render, double lineS
 
     public bool IsRunning => running is not null;
 
+    /// <summary>Başlangıçtan beri geçen saniyeyi veren saat (her <see cref="Start"/>'ta yenisi). Testler elle ilerletir.</summary>
+    internal Func<Func<double>> NewClock { get; init; } = () =>
+    {
+        var clock = Stopwatch.StartNew();
+        return () => clock.Elapsed.TotalSeconds;
+    };
+
+    /// <summary>Kareler arası bekleme. Testler gerçek saat yerine kendi saatini ilerletir (CI'de iş parçacığı havuzu
+    /// tıkanınca gerçek bekleme satır süresini aşıyor, satır atlanıyordu).</summary>
+    internal Func<TimeSpan, CancellationToken, Task> Wait { get; init; } = Task.Delay;
+
     /// <summary>
     /// Başlangıçtan <paramref name="elapsed"/> saniye sonra gösterilen satırın sırası (altyazısız aralıkta null). İlk satır
     /// kısa bir boş karenin ardından gelir.
@@ -96,15 +107,16 @@ public sealed class DemoFrameSource(Func<int?, int, Frame?> render, double lineS
         running = cancel;
         var token = cancel.Token;
         var interval = TimeSpan.FromSeconds(1 / Math.Max(1, FramesPerSecond));
+        var elapsed = NewClock();
+        var wait = Wait;
         _ = Task.Run(async () =>
         {
-            var clock = Stopwatch.StartNew();
             var drawn = false;
             int? shown = null;
             Frame? frame = null;
             while (!token.IsCancellationRequested)
             {
-                var line = LineIndex(clock.Elapsed.TotalSeconds);
+                var line = LineIndex(elapsed());
                 if (!drawn || shown != line)
                 {
                     // Çizim tek bir karede başarısız olsa da akış sürer; önceki kare gösterilmeye devam eder.
@@ -113,7 +125,7 @@ public sealed class DemoFrameSource(Func<int?, int, Frame?> render, double lineS
                     (drawn, shown) = (true, line);
                 }
                 if (frame is not null && !token.IsCancellationRequested) FrameReady?.Invoke(frame);
-                try { await Task.Delay(interval, token).ConfigureAwait(false); }
+                try { await wait(interval, token).ConfigureAwait(false); }
                 catch (OperationCanceledException) { return; }
             }
         }, CancellationToken.None);

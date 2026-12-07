@@ -1,0 +1,1 @@
+0.9.140: Bilgisayarda 8787 başka bir uygulamadaysa CouchSubs yedek portta (8790, 8791) da bulunuyor.

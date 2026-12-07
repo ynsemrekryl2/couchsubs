@@ -1,0 +1,1 @@
+0.9.138: Tuş çubuğundaki simgeli Türkçe yanındaki İngilizcenin üstüne binmiyor.

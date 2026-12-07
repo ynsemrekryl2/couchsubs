@@ -144,6 +144,9 @@ public sealed class LinuxServices : IAppServices
 
     public Task<bool> IsDevModeOnAsync(string host) => DevModeInstaller.IsDevModeOnAsync(host);
 
+    /// <summary>Kayıtlı TV adresinde bir şey yanıt veriyor mu (Windows ile aynı; LG Developer Mode süresi uyarısı #1725 buna bakar).</summary>
+    public Task<bool> TvRespondsAsync(string host, TvBrand brand) => TvReach.RespondsAsync(host, brand);
+
     public Task<string> FetchDevKeyAsync(string host, string passphrase) =>
         DevModeInstaller.FetchKeyAsync(host, passphrase, new ProcessRunner(), DevModeTools.ForThisSystem());
 
@@ -209,7 +212,9 @@ public sealed class LinuxServices : IAppServices
             OpenIfInstalled = openIfInstalled,
             Progress = step => onEvent(new TvInstallEvent(TvInstallEventKind.Progress, Step: step)),
             SignIn = token => SamsungLogin.SignInAsync(url => onEvent(new TvInstallEvent(TvInstallEventKind.SignIn, new Uri(url))),
-                TimeSpan.FromMinutes(10), token),
+                TimeSpan.FromMinutes(10), token,
+                // Panel başka bir cihazdan açılıyor; giriş dönüşünün LAN'dan gelme olasılığı için eski dinleme korunur.
+                loopbackOnly: false),
         };
         try
         {

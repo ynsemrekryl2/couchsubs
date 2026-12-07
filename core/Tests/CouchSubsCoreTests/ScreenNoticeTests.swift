@@ -63,6 +63,24 @@ final class ScreenNoticeTests: XCTestCase {
         XCTAssertFalse(ScreenNotices.isNotice(id: "auto-3"))
     }
 
+    /// Telefon varken kenar bildirimi toptan kesilmez: yalnız telefona (payıyla) değen düşer, öbür yandaki
+    /// çevrilir; telefonun yeri henüz bilinmiyorsa hiçbiri okunmaz (Windows ScreenNoticeTests ve Android aynı).
+    func testAreasToReadDropsOnlyNoticesTouchingThePhone() {
+        let under = ExtraArea(id: "auto-notice-1", name: "Notice",
+                              region: CropRegion(top: 0.86, bottom: 0.92, left: 0.70, right: 0.96), auto: true)
+        let beside = ExtraArea(id: "auto-notice-2", name: "Notice",
+                               region: CropRegion(top: 0.40, bottom: 0.43, left: 0.02, right: 0.28), auto: true)
+        let all = [under, beside]
+        let phone = CropRegion(top: 0.45, bottom: 0.86, left: 0.55, right: 0.98)
+        // Telefon yoksa hepsi okunur.
+        XCTAssertEqual(ScreenNotices.areasToRead(all, phonePresent: false, phone: nil).map(\.id),
+                       ["auto-notice-1", "auto-notice-2"])
+        // Telefon var: yalnız telefona (payıyla) değen düşer, öbür yandaki çevrilir.
+        XCTAssertEqual(ScreenNotices.areasToRead(all, phonePresent: true, phone: phone).map(\.id), ["auto-notice-2"])
+        // Telefon var ama yeri henüz bilinmiyorsa üstüne çizilmesin: hiçbiri okunmaz.
+        XCTAssertEqual(ScreenNotices.areasToRead(all, phonePresent: true, phone: nil).map(\.id), [])
+    }
+
     /// Uçtan uca: "Tam ekran" alanda yalnız kenar bildirimleri okunur; hiçbiri altyazı olarak TV'ye (ortaya) gitmez,
     /// alanları kendi yerinde okunmak üzere bildirilir.
     @MainActor

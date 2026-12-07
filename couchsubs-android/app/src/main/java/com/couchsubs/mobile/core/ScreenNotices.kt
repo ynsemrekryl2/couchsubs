@@ -43,6 +43,19 @@ class ScreenNotices {
         /** Ek alan bir bildirim bölgesi mi. */
         fun isNotice(id: String) = id.startsWith(ID_PREFIX)
 
+        /**
+         * Bu karede okunacak bildirim alanları. Telefon yoksa hepsi okunur; varsa yalnız (paylı) dikdörtgeniyle
+         * kesişen alan düşer ([ScreenTextDetector.outsidePhone]): önceden toptan kesiliyordu ve telefon elde/ekranda
+         * dururken gelen kenar bildirimi hiç çevrilmiyordu; otomatik ekran yazısı ise #1379'dan beri böyle davranıyor.
+         * Telefon var ama yeri henüz bilinmiyorsa hiçbiri okunmaz: bilinmeyen yere çizilmesindense okunmaması yeğdir.
+         * Windows (ScreenNotices.AreasToRead) ve Mac/iPhone aynı kuralı uygular.
+         */
+        fun areasToRead(areas: List<ExtraArea>, phonePresent: Boolean, phone: CropRegion?): List<ExtraArea> = when {
+            !phonePresent -> areas
+            phone == null -> emptyList()
+            else -> ScreenTextDetector.outsidePhone(areas, phone)
+        }
+
         /** Bölge: kutu ve her yanında pay (dikeyde satır boyunun %35'i, yatayda karenin %1'i), 0…1'e kırpılmış. */
         internal fun region(box: TextBox, line: Double) = CropRegion(
             top = max(0.0, box.top - 0.35 * line), bottom = min(1.0, box.bottom + 0.35 * line),
@@ -130,9 +143,16 @@ class ScreenNotices {
             if (current != null && close(current, next)) continue
             track.region = next
         }
-        val next = tracks.mapNotNull { track ->
+        // Yuvalar en güncel bildirimlere verilir: ekrandan kalkan eski iz ([FORGET_MS] dolmadan) yuvayı tutup yeni gelen
+        // bildirimi hiç çevirtmesin. Sonuç yine eskiden yeniye sıralı ki kutu kimlikleri ve değişiklik algısı kararlı kalsın.
+        var ready = tracks.filter { it.region != null }
+        if (ready.size > MAX_COUNT) {
+            ready = ready.sortedWith(compareByDescending<Track> { it.lastSeen }.thenByDescending { it.number })
+                .take(MAX_COUNT).sortedBy { it.number }
+        }
+        val next = ready.mapNotNull { track ->
             track.region?.let { ExtraArea(id = ID_PREFIX + track.number, name = "Notice", region = it, auto = true) }
-        }.take(MAX_COUNT)
+        }
         if (next == areas) return false
         areas = next
         return true

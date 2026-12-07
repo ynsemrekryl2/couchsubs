@@ -45,6 +45,7 @@
     <string name="error_not_paired">Sign in to PSN and pair your PS5 first.</string>
     <string name="error_native">The Remote Play library could not be loaded on this device.</string>
     <string name="error_port">The subtitle server could not start (port 8787 is in use).</string>
+    <string name="server_port_busy">Port 8787 is being used by another app (the TV may not find you); close that app and reopen CouchSubs.</string>
     <string name="error_translation">Translation is unavailable right now; retrying.</string>
     <string name="error_model">The free translation model could not be downloaded. Try again and share the error log if it persists.</string>
     <string name="error_model_network">The translation model download failed due to a network issue. Check your connection and DNS/VPN settings, then try again.</string>
@@ -318,6 +319,7 @@
     <string name="game_ask_search">Search games</string>
     <string name="game_ask_not_listed">Not listed: use “%1$s”</string>
     <string name="game_ask_dont_ask">Don\'t ask</string>
+    <string name="game_ask_clear">Clear selection (game is detected automatically)</string>
     <string name="game_played">Played game</string>
     <string name="game_unknown">Not known</string>
     <string name="game_xbox_unknown_note">Xbox doesn\'t report the game being played; choose the game to turn on game-specific translation and the GTA 6 phone.</string>
@@ -611,6 +613,10 @@
     <string name="settings_key_remove">Remove key</string>
     <string name="settings_key_rejected">The key did not work. Check it and try again.</string>
     <string name="settings_key_not_stored">The API key could not be saved to this phone\'s secure storage.</string>
+    <string name="settings_key_note_quota_gemini">Google returned a quota error for this key. The daily free limit may be used up, or free use may not be enabled for this project; check the key\'s project in Google AI Studio.</string>
+    <string name="settings_key_note_quota">The account has no credit left or has reached its limit.</string>
+    <string name="settings_key_note_model">The selected model can\'t be used with this key; try the other model.</string>
+    <string name="settings_key_note_busy">The service is busy right now; it will be tried again shortly.</string>
     <string name="deepl_usage">This month: %1$s of %2$s characters used.</string>
     <string name="deepl_quota_used_up">This month\'s DeepL limit is used up. Until it renews, the free translation on this phone translates.</string>
     <string name="deepl_key_not_accepted">DeepL did not accept this key. Copy it again from your DeepL account page.</string>
@@ -742,6 +748,7 @@
     <string name="tv_open_debug_not_approved">Couldn\'t open it automatically: the TV hasn\'t allowed debugging from this device. Reinstall the TV app and allow it on the TV.</string>
     <string name="tv_open_not_opened">Couldn\'t open it automatically: the TV got the open command but didn\'t open CouchSubs. Open it on the TV with the remote.</string>
     <string name="tv_open_host_pc_changed">Couldn\'t open it automatically: this phone\'s address is now %1$s, but the TV\'s Host PC IP is still %2$s, so the TV refuses the phone. Set Host PC IP on the TV to %1$s and restart the TV, or give this phone a fixed IP in the modem so the address doesn\'t change (also turn off the random MAC address for this Wi-Fi on the phone). Until then, open CouchSubs on the TV with the remote.</string>
+    <string name="tv_open_lg_dev_mode_expired">Couldn\'t open it automatically: the TV answers, but its Developer Mode is off. LG Developer Mode may have expired; when it expires, the TV removes the CouchSubs TV app. On the TV, open the Developer Mode app and sign in (turn Dev Mode Status on if it\'s off), press Extend to extend the session, then reinstall the TV app.</string>
     <string name="tvinstall_host_pc_fixed">If this phone\'s address keeps changing, give it a fixed IP in the modem (DHCP reservation); on the phone, also turn off the random (private) MAC address for this Wi-Fi network. Then Host PC IP doesn\'t need changing again.</string>
     <string name="tv_open_not_installed">Couldn\'t open it automatically: the TV didn\'t confirm that the CouchSubs TV app is installed, so no open command was sent. Install the TV app, then try again. If the TV shows “Unable to connect to Samsung server” (AS400), the TV can\'t reach Samsung\'s servers: check its internet connection and unplug it for 30 seconds.</string>
     <string name="tv_open_try">Try opening automatically</string>

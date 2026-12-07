@@ -4,6 +4,20 @@ import XCTest
 @testable import CouchSubsCore
 
 final class SubtitleServerTests: XCTestCase {
+    /// #1709: eşleştirme onayını bekleyen TV, Samsung bekçisine bağlı görünür (kapatılıp açılmaz); onay ya da ret
+    /// sonrası akış açılmadıysa bağlı sayılmaz.
+    func testTVWaitingForPairingApprovalCountsAsConnected() {
+        let pairing = SubtitlePairing()
+        let server = SubtitleServer(port: 0, pairing: pairing)
+        XCTAssertFalse(server.tvConnectedOrPairing)
+        pairing.setSession(true)
+        let ticket = pairing.begin(host: "192.168.68.109")
+        XCTAssertNotNil(ticket)
+        XCTAssertTrue(server.tvConnectedOrPairing)
+        XCTAssertTrue(pairing.resolve(ticket?.id ?? "", accept: true))
+        XCTAssertFalse(server.tvConnectedOrPairing)
+    }
+
     private func waitUntil(timeout: TimeInterval = 3, _ condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() {
@@ -213,6 +227,37 @@ final class SubtitleServerTests: XCTestCase {
         XCTAssertEqual(again, port)
         let (_, response) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/hello")!)
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+    }
+
+    /// #1709: istenen port başka bir uygulamadaysa (Mac'te `python3 -m http.server 8787`) sabit yedek porta geçilir ve
+    /// dolu port bildirilir; eskiden rastgele porta düşülüyor, adres verilmeden açılan TV onu bulamıyordu.
+    func testBusyPortFallsBackToFixedBackupPort() async throws {
+        let holder = SubtitleServer(port: 0)
+        let busy = try await holder.start()
+        defer { holder.stop() }
+        let probe = SubtitleServer(port: 0)
+        let backup = try await probe.start()
+        probe.stop()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        let server = SubtitleServer(port: busy, fallbackPorts: [backup])
+        defer { server.stop() }
+        let started = try await server.start()
+        XCTAssertEqual(started, backup)
+        XCTAssertEqual(server.busyPort, busy)
+        let (_, response) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(backup)/hello")!)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+
+        let free = SubtitleServer(port: 0)
+        _ = try await free.start()
+        defer { free.stop() }
+        XCTAssertNil(free.busyPort)
+    }
+
+    func testFixedBackupPortsAndPortLogLine() {
+        XCTAssertEqual(AppIdentity.serverFallbackPorts, [8790, 8791])
+        XCTAssertEqual(SubtitleServer.portLogLine(listening: 8787, busy: nil), "Altyazı sunucusu 8787 portunda dinliyor")
+        XCTAssertEqual(SubtitleServer.portLogLine(listening: 8790, busy: 8787),
+                       "Altyazı sunucusu 8790 portunda dinliyor; 8787 başka bir uygulamada (TV adres verilmeden bulamayabilir)")
     }
 
     /// TV yarı açık bağlantıyı adlı "ping" olayının gelmemesinden anlar; yorum satırını EventSource görmez.

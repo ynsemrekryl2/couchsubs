@@ -22,7 +22,17 @@ public class CoverInPlaceTests
         return new TextBox(b[0], b[1], b[2], b[3]);
     }
 
-    private sealed record Shot(string Id, Frame Image, List<TextBox> Clear, List<(CropRegion Region, Reading Reading, bool Menu)> Areas);
+    /// <summary><c>Within</c>: denetlenen yer (harita kartı karesinde kartın çevresi); yalnız ortası burada olan bloklar.</summary>
+    private sealed record Shot(string Id, Frame Image, List<TextBox> Clear, List<(CropRegion Region, Reading Reading, bool Menu)> Areas,
+                               TextBox? Within = null)
+    {
+        public bool Holds(TextBox box)
+        {
+            if (Within is not { } w) return true;
+            double x = (box.Left + box.Right) / 2, y = (box.Top + box.Bottom) / 2;
+            return x >= w.Left && x <= w.Right && y >= w.Top && y <= w.Bottom;
+        }
+    }
 
     private static List<Shot> Shots()
     {
@@ -49,7 +59,8 @@ public class CoverInPlaceTests
                 areas.Add((new CropRegion(r[1], r[3], r[0], r[2]), new Reading(lines),
                            area.TryGetProperty("menu", out var menu) && menu.GetBoolean()));
             }
-            shots.Add(new Shot(id, Jpeg.Load(Path.Combine(directory, frame.GetProperty("file").GetString()!)), clear, areas));
+            shots.Add(new Shot(id, Jpeg.Load(Path.Combine(directory, frame.GetProperty("file").GetString()!)), clear, areas,
+                               screen.TryGetProperty("within", out var within) ? Box(within) : null));
         }
         return shots;
     }
@@ -66,7 +77,9 @@ public class CoverInPlaceTests
     public void MenusCardsAndPromptsAreCoveredInPlaceByDefault()
     {
         var shots = Shots();
-        Assert.Equal(3, shots.Count);
+        // #1717: dört portreli harita kartı karesi ve simgeli alt başlıklı etkinlik kartı (Xbox); yalnız kartın çevresi
+        // denetlenir (Within).
+        Assert.Equal(8, shots.Count);
         foreach (var shot in shots)
         {
             var first = Blocks(shot, false);
@@ -75,7 +88,7 @@ public class CoverInPlaceTests
             var painted = 0;
             foreach (var block in first)
             {
-                if (block.Paint is not { } paint) continue;
+                if (block.Paint is not { } paint || !shot.Holds(block.Box)) continue;
                 painted++;
                 Assert.Equal(PaintMode.Cover, paint.Mode);
                 Assert.Null(paint.Twin);
@@ -86,7 +99,8 @@ public class CoverInPlaceTests
                 Assert.True(Math.Abs(paint.Cover.Bottom - block.Box.Bottom) / line <= 0.5, shot.Id);
                 foreach (var zone in shot.Clear) Assert.False(Intersects(paint.Cover, zone), $"{shot.Id}: {zone}");
             }
-            Assert.True(painted > 3, shot.Id);
+            // Kart karesinde yalnız kartın parçaları sayılır (başlık ve açıklama en az).
+            Assert.True(painted > (shot.Within == null ? 3 : 1), shot.Id);
         }
     }
 

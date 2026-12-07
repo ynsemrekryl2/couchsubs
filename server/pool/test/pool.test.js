@@ -738,3 +738,24 @@ test("GET /v1/stats answers 200 with zeros when R2 fails", async () => {
   assert.equal(res.status, 200);
   assert.equal((await res.json()).lines, 0);
 });
+
+test("admin routes reject empty, missing, wrong-length or mismatched ADMIN_TOKEN", async () => {
+  const DB = fakeDB();
+  for (const [token, auth] of [
+    ["", "Bearer "],
+    [undefined, "Bearer anything"],
+    ["secret", undefined],
+    ["secret", "Bearer secre"],
+    ["secret", "Bearer secret!"],
+    ["secret", "Bearer secrex"],
+  ]) {
+    const res = await worker.fetch(new Request("https://pool.test/v1/export", {
+      headers: auth ? { authorization: auth } : {},
+    }), { DB, ADMIN_TOKEN: token });
+    assert.equal(res.status, 401);
+  }
+  const ok = await worker.fetch(new Request("https://pool.test/v1/export", {
+    headers: { authorization: "Bearer secret" },
+  }), { DB, ADMIN_TOKEN: "secret" });
+  assert.equal(ok.status, 200);
+});

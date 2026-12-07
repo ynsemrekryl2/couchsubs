@@ -85,7 +85,9 @@ final class ButtonBarSwitchTests: XCTestCase {
         var drawn: [String: [String]] = [:]
         for (area, original) in areas {
             guard ScreenTextKind.reads(area, allows: allows) else { continue }
-            let reading = ScreenTextKind.dropsButtonBar(area, allows: allows) ? ScreenTextKind.withoutButtonBar(original) : original
+            // Harita açıkken hazır mesaj alanı tuş çubuğunu okumaz (#1717, CS-YE6CTV); RegionWatcher ile aynı.
+            let source = ScreenTextKind.dropsMapBar(area, lines: original.lines.map(\.text)) ? Reading(lines: []) : original
+            let reading = ScreenTextKind.dropsButtonBar(area, allows: allows) ? ScreenTextKind.withoutButtonBar(source) : source
             let crop = RegionCropper.crop(image, to: area.region)
             let made = RegionWatcher.candidate(reading, in: area.region, frame: crop, auto: area.auto, menu: area.menu,
                                                styled: true, kind: ScreenTextKind.of(area), screen: screen, beside: false)
@@ -115,5 +117,27 @@ final class ButtonBarSwitchTests: XCTestCase {
         let bar = try XCTUnwrap(drawn["auto-bar"], "\(drawn.keys)")
         XCTAssertTrue(bar.contains { $0.contains("MARKER") }, "\(bar)")
         XCTAssertNotNil(drawn["auto-2"])
+        // Gerçek karede mesaj alanı tuş çubuğunu ("RECENTER L3", "2D VIEW") ve kartın kesik satırlarını okuyor; çizilmez,
+        // tuş çubuğu yalnız otomatik alandan (#1717, CS-YE6CTV).
+        XCTAssertNil(drawn[GameAreaPresets.phoneId])
+    }
+
+    private struct MapBarMessages: Decodable { let dropped: [[String]]; let kept: [[String]] }
+
+    /// #1717 (CS-YE6CTV, Windows beta.125, Xbox): harita açıkken hazır mesaj alanı tuş çubuğunu okuyunca yer adları
+    /// ("STREETWEAR", "Bayside", kartın "DONKS" etiketi) satıra katılıyor, örtüler 5,6-6,3 boyda çiziliyordu. Günlükteki 5
+    /// okuma mesaj alanında çizilmez; otomatik alanda ve gerçek mesaj kartında okuma sürer. Ortak veri
+    /// (testdata/frames/ocr/map-bar-messages.json): Windows ve Android aynı dosyayı okur.
+    func testMessagesAreaLeavesTheMapButtonBarToTheAutoArea() throws {
+        let url = FrameReplayTests.directory.appendingPathComponent("ocr/map-bar-messages.json")
+        let data = try JSONDecoder().decode(MapBarMessages.self, from: Data(contentsOf: url))
+        let messages = try XCTUnwrap(GameAreaPresets.areas("GTA 6").first { $0.id == GameAreaPresets.phoneId })
+        let auto = ExtraArea(id: "auto-2", name: ScreenTextDetector.areaName,
+                             region: CropRegion(top: 0.69, bottom: 1.0, left: 0.84, right: 1.0), auto: true)
+        for lines in data.dropped {
+            XCTAssertTrue(ScreenTextKind.dropsMapBar(messages, lines: lines), "\(lines)")
+            XCTAssertFalse(ScreenTextKind.dropsMapBar(auto, lines: lines), "\(lines)")
+        }
+        for lines in data.kept { XCTAssertFalse(ScreenTextKind.dropsMapBar(messages, lines: lines), "\(lines)") }
     }
 }

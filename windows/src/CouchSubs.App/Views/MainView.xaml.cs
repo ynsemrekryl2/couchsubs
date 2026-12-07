@@ -548,8 +548,7 @@ public partial class MainView : UserControl
     /// </summary>
     private async void OnInstallOcr(object sender, RoutedEventArgs e)
     {
-        var language = controller.Settings.SourceLanguage;
-        var script = $"Get-WindowsCapability -Online | Where-Object {{ $_.Name -like 'Language.OCR~~~{language}-*' -and $_.State -ne 'Installed' }} | Select-Object -First 1 | Add-WindowsCapability -Online";
+        if (OcrCapability.InstallScript(controller.Settings.SourceLanguage) is not { } script) return;
         InstallOcr.IsEnabled = false;
         try
         {
@@ -650,6 +649,9 @@ public partial class MainView : UserControl
     private void OnChangeGame(object sender, RoutedEventArgs e) => controller.AskGame();
 
     private void OnDontAskGame(object sender, RoutedEventArgs e) => controller.DismissGame();
+
+    /// <summary>"Seçimi Kaldır": seçilen oyun bırakılır, oyun paketten ya da konsoldan tanınır (#1731).</summary>
+    private void OnClearGame(object sender, RoutedEventArgs e) => controller.ClearGame();
 
     private void OnGameSearch(object sender, TextChangedEventArgs e) => ShowGameSuggestions();
 

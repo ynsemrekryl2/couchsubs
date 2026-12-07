@@ -25,7 +25,7 @@ class DiagnosticThrottle {
     fun accept(line: String, nowMs: Long): String? {
         val key = keyOf(line)
         seen[key]?.let { if (nowMs >= it && nowMs - it < REPEAT_MS) return null }
-        if (PRIORITY.none { line.startsWith(it) }) {
+        if (PRIORITY.none { line.startsWith(it) } && !line.contains(CARD_TRACE)) {
             val start = windowStart
             if (start != null && nowMs >= start && nowMs - start < 60_000) {
                 if (written >= PER_MINUTE) {
@@ -43,7 +43,12 @@ class DiagnosticThrottle {
             seen.entries.removeAll { nowMs - it.value >= REPEAT_MS }
             if (seen.size > MEMORY) seen.clear()
         }
-        var out = if (line.length > MAX_LENGTH) line.take(MAX_LENGTH) + "…" else line
+        val max = when {
+            line.contains(CARD_TRACE) -> CARD_TRACE_LENGTH
+            PHONE_LINES.any { line.startsWith(it) } -> PHONE_LENGTH
+            else -> MAX_LENGTH
+        }
+        var out = if (line.length > max) line.take(max) + "…" else line
         if (suppressed > 0) {
             out += " (+$suppressed tanı satırı sınır yüzünden yazılmadı)"
             suppressed = 0
@@ -56,6 +61,18 @@ class DiagnosticThrottle {
         const val PER_MINUTE = 20
         const val MAX_LENGTH = 300
         const val KEY_LENGTH = 48
+        /**
+         * Harita kartının tanı satırı (#1717, "ek alan …: kart izi …"): satırların ve blokların kutuları sığsın diye daha
+         * uzun olabilir; dakikalık sınıra takılmaz (kartın kendi seyreltmesi var, RegionWatcher.CARD_TRACE_MS).
+         */
+        const val CARD_TRACE = ": kart izi \""
+        const val CARD_TRACE_LENGTH = 1200
+        /**
+         * Telefonun okunan satırları ve gönderilen düzeni en alttaki grubun tam metnini taşır (X @ErgencMehdi, CS-Q4QVHN):
+         * 300 karakterde kesilmesin.
+         */
+        val PHONE_LINES = listOf("telefon satırları:", "telefon düzeni (")
+        const val PHONE_LENGTH = 900
         private const val MEMORY = 256
         private val digits = Regex("""\d+""")
         /** Dakikalık sınıra takılmayan satırların başı. */

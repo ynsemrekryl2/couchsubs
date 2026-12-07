@@ -85,35 +85,51 @@ public class DemoModeTests
         Assert.Equal(0, source.LineIndex(1 + (4 * DemoScript.Lines.Count) + 0.5));
     }
 
+    /// <summary>
+    /// Kaynak kendi saatiyle kare üretir. Saat elle ilerletilir (her bekleme bir kare aralığı): gerçek saatle CI'de iş
+    /// parçacığı havuzu tıkanınca bekleme 0,2 sn'lik satırı aşıyor, ilk satır atlanıyor ya da 12 kare 5 sn'de gelmiyordu.
+    /// </summary>
     [Fact]
     public async Task SourceDeliversFramesAndAsksForEachLineOnce()
     {
         var asked = new List<(int? Line, int Scene)>();
+        var now = 0.0;
+        var waits = 0;
+        const int FrameCount = 12;
         var source = new DemoFrameSource((line, scene) =>
         {
             lock (asked) asked.Add((line, scene));
             return Frame.Blank(DemoFrames.Width, DemoFrames.Height);
-        }, lineSeconds: 0.2, gapSeconds: 0.05, framesPerSecond: 40);
+        }, lineSeconds: 0.2, gapSeconds: 0.05, framesPerSecond: 40)
+        {
+            NewClock = () => () => Volatile.Read(ref now),
+            // 12 kareden sonra saat durur; kaynak Stop'a dek bekler.
+            Wait = (interval, token) =>
+            {
+                if (++waits >= FrameCount) return Task.Delay(Timeout.Infinite, token);
+                Volatile.Write(ref now, now + interval.TotalSeconds);
+                return Task.CompletedTask;
+            },
+        };
         var got = new TaskCompletionSource<Frame>(TaskCreationOptions.RunContinuationsAsynchronously);
         var frames = 0;
         source.FrameReady += frame =>
         {
             // Birkaç kare aynı satırı gösterir; çizim satır başına bir kez istenir.
-            if (Interlocked.Increment(ref frames) >= 12) got.TrySetResult(frame);
+            if (Interlocked.Increment(ref frames) >= FrameCount) got.TrySetResult(frame);
         };
         source.Start();
         Assert.True(source.IsRunning);
-        var frame = await got.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var frame = await got.Task.WaitAsync(TimeSpan.FromSeconds(30));
         source.Stop();
         Assert.False(source.IsRunning);
         Assert.Equal(DemoFrames.Width, frame.Width);
+        Assert.Equal(FrameCount, Volatile.Read(ref frames));
         lock (asked)
         {
-            // İlk kare altyazısızdır, ardından ilk satır gelir; aynı satır art arda yeniden çizilmez.
-            Assert.Equal(((int?)null, 0), asked[0]);
-            Assert.Equal(((int?)0, 0), asked[1]);
-            Assert.True(asked.Count < frames);
-            for (var i = 1; i < asked.Count; i++) Assert.NotEqual(asked[i - 1].Line, asked[i].Line);
+            // 0–0,05 sn altyazısız, 0,05–0,25 sn ilk satır (8 kare), 0,25–0,30 sn yine altyazısız: kare başına değil,
+            // satır değişince bir kez çizilir.
+            Assert.Equal([((int?)null, 0), ((int?)0, 0), ((int?)null, 0)], asked);
         }
     }
 

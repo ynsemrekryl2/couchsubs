@@ -27,6 +27,45 @@ public static class TvReach
 
     public static string MovedLine(string oldHost, string newHost) => $"TV'nin adresi değişmiş: {oldHost} → {newHost}";
 
+    // TV adımındaki arama ve eşleşme tvinstall.log'a yazılır (#1725: LG webOS 3.5'te "TV'yi yeniden ekliyorum, TV tepki
+    // vermiyor"; eşleşme hiç günlüğe yazılmadığı için TV'nin bulunup bulunmadığı, izin sorusunun gidip gitmediği görünmüyordu).
+    // Mac/iPhone TVReach ile aynı satırlar.
+
+    /// <summary>TV adımındaki arama sonucu: "TV araması: 2 TV (LG 192.168.0.4, Samsung 192.168.0.7)".</summary>
+    public static string SearchLine(IReadOnlyList<LgTv> found) => found.Count == 0
+        ? "TV araması: ağda TV bulunamadı (TV açık ve aynı ağda mı?)"
+        : $"TV araması: {found.Count} TV ({string.Join(", ", found.Select(tv => $"{BrandLabel(tv.Brand)} {tv.Host}"))})";
+
+    public static string PairStartLine(LgTv tv) => tv.Brand switch
+    {
+        TvBrand.Lg => $"--- TV eşleştirme: LG {tv.Host} (TV ekranında izin sorusu bekleniyor, en çok 60 sn)",
+        TvBrand.Samsung => $"--- TV eşleştirme: Samsung {tv.Host} (TV ekranında izin kutusu bekleniyor, en çok 60 sn)",
+        _ => $"--- TV eşleştirme: Android TV {tv.Host}",
+    };
+
+    public static string PairDoneLine(LgTv tv, bool launched) =>
+        $"TV eşleşti: {BrandLabel(tv.Brand)} {tv.Host}; " + (launched ? "TV uygulaması açıldı" : "TV uygulaması açılamadı (TV'de kurulu değil)");
+
+    /// <summary>Eşleşme olmadı. LG'de SSAP nedeni (cannot connect, timeout, closed) anlaşılır yazılır; TV'nin hata metni aynen.</summary>
+    public static string PairFailedLine(LgTv tv, string reason, string? detail = null) =>
+        $"TV eşleşmedi: {BrandLabel(tv.Brand)} {tv.Host}: {PairFailureReason(tv.Brand, reason)}" + (detail is null ? "" : $" [{detail}]");
+
+    public static string PairFailureReason(TvBrand brand, string reason) => (brand, reason) switch
+    {
+        (TvBrand.Lg, "cannot connect") =>
+            "TV'nin kumanda kapıları (3001/3000) bağlantı kabul etmedi; TV'de LG Connect Apps (Ayarlar › Ağ) kapalı ya da adres yanlış",
+        (TvBrand.Lg, "timeout") => "TV'deki izin sorusu 60 sn içinde onaylanmadı (soru TV ekranında çıkar)",
+        (TvBrand.Lg, "closed") => "TV bağlantıyı kapattı (izin reddedilmiş olabilir)",
+        _ => reason,
+    };
+
+    private static string BrandLabel(TvBrand brand) => brand switch
+    {
+        TvBrand.Lg => "LG",
+        TvBrand.Samsung => "Samsung",
+        _ => "Android TV",
+    };
+
     /// <summary>TV'nin açıkken her zaman dinlediği (ya da reddettiği) kapılar.</summary>
     public static IReadOnlyList<int> Ports(TvBrand brand) => brand switch
     {

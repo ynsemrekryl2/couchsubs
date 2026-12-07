@@ -644,6 +644,604 @@
      "helpCorner": false
     }
    ]
+  },
+  {
+   "name": "#1717 Xbox portreli kart: üstte kategori başlığı, başlık portrenin sağında, 'ⓘ Safe code' bilgi satırı alt başlık, kartın solunda uzaklık",
+   "lines": [
+    {
+     "text": "YASMANI'S JEWELRY JOBS",
+     "box": [
+      0.545,
+      0.388,
+      0.67,
+      0.411
+     ]
+    },
+    {
+     "text": "HIT CASA DE EMPEÑO",
+     "box": [
+      0.546,
+      0.43,
+      0.713,
+      0.474
+     ]
+    },
+    {
+     "text": "529 m",
+     "box": [
+      0.496,
+      0.492,
+      0.528,
+      0.518
+     ]
+    },
+    {
+     "text": "Safe code: 1680",
+     "box": [
+      0.561,
+      0.496,
+      0.673,
+      0.519
+     ]
+    },
+    {
+     "text": "Yasmani is after a buffalo skull chain",
+     "box": [
+      0.546,
+      0.536,
+      0.781,
+      0.565
+     ]
+    },
+    {
+     "text": "that's stored in a safe here.",
+     "box": [
+      0.546,
+      0.572,
+      0.726,
+      0.602
+     ]
+    },
+    {
+     "text": "INVITE JASON 22",
+     "box": [
+      0.565,
+      0.633,
+      0.656,
+      0.662
+     ]
+    }
+   ],
+   "cards": [
+    {
+     "title": "HIT CASA DE EMPEÑO",
+     "subtitles": [
+      "Safe code: 1680"
+     ],
+     "body": [
+      "Yasmani is after a buffalo skull chain that's stored in a safe here."
+     ],
+     "details": [],
+     "helpCorner": false
+    }
+   ]
+  },
+  {
+   "name": "#1717 kartın sağında, açıklamanın hizasında haritanın yer adı (Vice Beach): kartı bölmez",
+   "lines": [
+    {
+     "text": "WATCH THE REAL DIMEZ",
+     "box": [
+      0.576,
+      0.426,
+      0.727,
+      0.457
+     ]
+    },
+    {
+     "text": "Vice Beacl",
+     "box": [
+      0.881,
+      0.468,
+      0.999,
+      0.504
+     ]
+    },
+    {
+     "text": "Join Dre'Quan and watch the Real",
+     "box": [
+      0.545,
+      0.473,
+      0.765,
+      0.499
+     ]
+    },
+    {
+     "text": "2.58 km",
+     "box": [
+      0.488,
+      0.494,
+      0.529,
+      0.519
+     ]
+    },
+    {
+     "text": "Dimez perform their new track at the",
+     "box": [
+      0.545,
+      0.507,
+      0.789,
+      0.538
+     ]
+    },
+    {
+     "text": "Jack of Hearts.",
+     "box": [
+      0.545,
+      0.545,
+      0.645,
+      0.571
+     ]
+    },
+    {
+     "text": "* INVITE JASON 22",
+     "box": [
+      0.544,
+      0.599,
+      0.656,
+      0.631
+     ]
+    }
+   ],
+   "cards": [
+    {
+     "title": "WATCH THE REAL DIMEZ",
+     "subtitles": [],
+     "body": [
+      "Join Dre'Quan and watch the Real Dimez perform their new track at the Jack of Hearts."
+     ],
+     "details": [
+      "* INVITE JASON 22"
+     ],
+     "helpCorner": false
+    }
+   ]
+  },
+  {
+   "name": "#1717 noktalı kısaltmayla biten başlık (HIT DONOVAN BANKS & CO.), simgesi 'i' okunan bilgi satırı, açıklamanın ilk satırının kutusu alttakine biniyor",
+   "lines": [
+    {
+     "text": "Catalan Bay",
+     "box": [
+      0.78,
+      0.31,
+      0.855,
+      0.338
+     ]
+    },
+    {
+     "text": "YASMANI'S JEWELRY JOBS",
+     "box": [
+      0.547,
+      0.388,
+      0.67,
+      0.411
+     ]
+    },
+    {
+     "text": "HIT DONOVAN BANKS & CO.",
+     "box": [
+      0.576,
+      0.439,
+      0.75,
+      0.475
+     ]
+    },
+    {
+     "text": "i Safe code: 0104",
+     "box": [
+      0.548,
+      0.494,
+      0.676,
+      0.522
+     ]
+    },
+    {
+     "text": "Yasmani is after an amethyst necklace",
+     "box": [
+      0.546,
+      0.525,
+      0.796,
+      0.579
+     ]
+    },
+    {
+     "text": "4.48 km",
+     "box": [
+      0.484,
+      0.537,
+      0.523,
+      0.562
+     ]
+    },
+    {
+     "text": "that's stored in a safe here.",
+     "box": [
+      0.547,
+      0.576,
+      0.725,
+      0.599
+     ]
+    },
+    {
+     "text": "INVITE JASON",
+     "box": [
+      0.565,
+      0.636,
+      0.656,
+      0.661
+     ]
+    }
+   ],
+   "cards": [
+    {
+     "title": "HIT DONOVAN BANKS & CO.",
+     "subtitles": [
+      "i Safe code: 0104"
+     ],
+     "body": [
+      "Yasmani is after an amethyst necklace that's stored in a safe here."
+     ],
+     "details": [],
+     "helpCorner": false
+    }
+   ]
+  },
+  {
+   "name": "#1717 CS-C95UME (Windows OCR): simgesi okunmayan alt başlık '? New activity' başlıktan simge payı sağda, kartın arkasındaki harita yazısı 'istrict' başlığa biniyor",
+   "lines": [
+    {
+     "text": "HIT RUN VC - LA PERLE",
+     "box": [
+      0.545,
+      0.313,
+      0.712,
+      0.348
+     ]
+    },
+    {
+     "text": "istrict",
+     "box": [
+      0.641,
+      0.344,
+      0.687,
+      0.363
+     ]
+    },
+    {
+     "text": "New activity",
+     "box": [
+      0.564,
+      0.364,
+      0.648,
+      0.397
+     ]
+    },
+    {
+     "text": "Hit 'n' Run VC regularly meet at this gas",
+     "box": [
+      0.544,
+      0.406,
+      0.803,
+      0.441
+     ]
+    },
+    {
+     "text": "station in La Perle for illegal street",
+     "box": [
+      0.545,
+      0.444,
+      0.77,
+      0.473
+     ]
+    },
+    {
+     "text": "races through Vice City.",
+     "box": [
+      0.545,
+      0.48,
+      0.704,
+      0.512
+     ]
+    },
+    {
+     "text": "BUY IN",
+     "box": [
+      0.545,
+      0.522,
+      0.582,
+      0.553
+     ]
+    },
+    {
+     "text": "VEHICLE RENTAL",
+     "box": [
+      0.545,
+      0.567,
+      0.625,
+      0.595
+     ]
+    },
+    {
+     "text": "RATING",
+     "box": [
+      0.545,
+      0.611,
+      0.584,
+      0.64
+     ]
+    },
+    {
+     "text": "RACES WON",
+     "box": [
+      0.545,
+      0.656,
+      0.602,
+      0.683
+     ]
+    }
+   ],
+   "cards": [
+    {
+     "title": "HIT RUN VC - LA PERLE",
+     "subtitles": [
+      "New activity"
+     ],
+     "body": [
+      "Hit 'n' Run VC regularly meet at this gas station in La Perle for illegal street races through Vice City."
+     ],
+     "details": [
+      "BUY IN",
+      "VEHICLE RENTAL",
+      "RATING",
+      "RACES WON"
+     ],
+     "helpCorner": false
+    }
+   ]
+  },
+  {
+   "name": "#1717 CS-C95UME (Windows OCR): konum kartında simgesi okunmayan, cümle gibi yazılmış alt başlık ('Ultimate Edition exclusive') açıklamayı açmaz",
+   "lines": [
+    {
+     "text": "RIDEOUT CUSTOMS",
+     "box": [
+      0.545,
+      0.38,
+      0.667,
+      0.413
+     ]
+    },
+    {
+     "text": "Ultimate Edition exclusive",
+     "box": [
+      0.568,
+      0.432,
+      0.738,
+      0.46
+     ]
+    },
+    {
+     "text": "Mod shop known for its custom wheels",
+     "box": [
+      0.545,
+      0.476,
+      0.783,
+      0.504
+     ]
+    },
+    {
+     "text": "and interiors. Part of the Ultimate",
+     "box": [
+      0.545,
+      0.512,
+      0.764,
+      0.538
+     ]
+    },
+    {
+     "text": "Edition.",
+     "box": [
+      0.544,
+      0.545,
+      0.598,
+      0.576
+     ]
+    },
+    {
+     "text": "SPECIALTY",
+     "box": [
+      0.544,
+      0.588,
+      0.599,
+      0.619
+     ]
+    }
+   ],
+   "cards": [
+    {
+     "title": "RIDEOUT CUSTOMS",
+     "place": true,
+     "subtitles": [
+      "Ultimate Edition exclusive"
+     ],
+     "body": [
+      "Mod shop known for its custom wheels and interiors. Part of the Ultimate Edition."
+     ],
+     "details": [
+      "SPECIALTY"
+     ],
+     "helpCorner": false
+    }
+   ]
+  },
+  {
+   "name": "#1717 CS-C95UME (Windows OCR): 'PAY 'N' SPRAY' kartında simgeli alt başlık 'No vehicle to sell' başlıktan 0,029 sağda",
+   "lines": [
+    {
+     "text": "PAY 'N' SPRAY - DOWNTOWN",
+     "box": [
+      0.545,
+      0.386,
+      0.724,
+      0.419
+     ]
+    },
+    {
+     "text": "No vehicle to sell",
+     "box": [
+      0.574,
+      0.437,
+      0.682,
+      0.466
+     ]
+    },
+    {
+     "text": "Garage offering repairs, resprays and",
+     "box": [
+      0.546,
+      0.481,
+      0.806,
+      0.512
+     ]
+    },
+    {
+     "text": "lower recognition. They also",
+     "box": [
+      0.545,
+      0.517,
+      0.806,
+      0.548
+     ]
+    },
+    {
+     "text": "register vehicles with new plates.",
+     "box": [
+      0.545,
+      0.553,
+      0.805,
+      0.582
+     ]
+    }
+   ],
+   "cards": [
+    {
+     "title": "PAY 'N' SPRAY - DOWNTOWN",
+     "place": true,
+     "subtitles": [
+      "No vehicle to sell"
+     ],
+     "body": [
+      "Garage offering repairs, resprays and lower recognition. They also register vehicles with new plates."
+     ],
+     "details": [],
+     "helpCorner": false
+    }
+   ]
+  },
+  {
+   "name": "#1717 otomatik alanda (Vision) başlık kısa (0,028), açıklamanın ilk satırı uzun (0,037) okunuyor: kart yine tanınır",
+   "lines": [
+    {
+     "text": "HIT 'N' RUN VC - LA PERLE",
+     "box": [
+      0.547,
+      0.317,
+      0.712,
+      0.345
+     ]
+    },
+    {
+     "text": "New activity",
+     "box": [
+      0.549,
+      0.366,
+      0.648,
+      0.395
+     ]
+    },
+    {
+     "text": "Hit 'n' Run VC regularly meet at this gas",
+     "box": [
+      0.547,
+      0.405,
+      0.805,
+      0.442
+     ]
+    },
+    {
+     "text": "station in La Perle for illegal street",
+     "box": [
+      0.547,
+      0.45,
+      0.769,
+      0.474
+     ]
+    },
+    {
+     "text": "races through Vice City.",
+     "box": [
+      0.547,
+      0.481,
+      0.705,
+      0.507
+     ]
+    },
+    {
+     "text": "BUY IN",
+     "box": [
+      0.547,
+      0.528,
+      0.58,
+      0.548
+     ]
+    },
+    {
+     "text": "VEHICLE RENTAL",
+     "box": [
+      0.547,
+      0.57,
+      0.625,
+      0.592
+     ]
+    },
+    {
+     "text": "RATING",
+     "box": [
+      0.547,
+      0.617,
+      0.583,
+      0.637
+     ]
+    }
+   ],
+   "cards": [
+    {
+     "title": "HIT 'N' RUN VC - LA PERLE",
+     "subtitles": [
+      "New activity"
+     ],
+     "body": [
+      "Hit 'n' Run VC regularly meet at this gas station in La Perle for illegal street races through Vice City."
+     ],
+     "details": [
+      "BUY IN",
+      "VEHICLE RENTAL",
+      "RATING"
+     ],
+     "helpCorner": false
+    }
+   ]
   }
  ]
 }

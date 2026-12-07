@@ -204,7 +204,7 @@ async function handle(command, args = {}) {
       const expanded = [];
       for (const item of candidates) {
         const address = item.candidate?.split(' ')[4];
-        if (address?.startsWith('2001')) {
+        if (address?.startsWith('2001') && address.length <= 64 && !address.includes('%')) {
           try {
             const teredo = new Address6(address).inspectTeredo();
             for (const port of [9002, teredo.udpPort]) expanded.push({ ...item,

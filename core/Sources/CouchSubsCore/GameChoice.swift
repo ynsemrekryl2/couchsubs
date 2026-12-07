@@ -132,6 +132,21 @@ public final class GameChoice: ObservableObject {
         publish()
     }
 
+    /// "Seçimi kaldır": elle seçilen oyun bırakılır, bu konsolda hatırlanan oyun da silinir; oyun yine paketten ya da
+    /// konsolun bildirdiğinden tanınır (#1731: seçim kaldırılamıyordu, Xbox'ta hatırlanan oyun her oturumda kendiliğinden
+    /// kullanılıyordu; kullanıcı uygulamayı silip kurmak zorunda kaldı). Windows ve Android aynı.
+    public func clear() {
+        sense.choose(nil)
+        if let console {
+            var saved = remembered
+            saved[console] = nil
+            defaults.set(saved, forKey: Self.rememberedKey)
+        }
+        onLog(GameSense.clearedLog)
+        asking = false
+        publish()
+    }
+
     /// "Değiştir": kart elle açılır.
     public func ask() {
         sense.markAsked()

@@ -125,6 +125,20 @@ public class SsapClientTests
         Assert.Equal("com.webos.app.hdmi2", await client.ForegroundAppIdAsync());
     }
 
+    /// <summary>#1725: hiçbir adres bağlanmayınca her adresin nedeni günlük için Detail'de (ekrandaki neden değişmez).</summary>
+    [Fact]
+    public async Task CannotConnectTellsWhyEachEndpointFailed()
+    {
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var closed = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        using var client = new SsapClient([new Uri($"ws://127.0.0.1:{closed}")], null);
+        var error = await Assert.ThrowsAsync<SsapException>(() => client.ConnectAsync());
+        Assert.Equal("cannot connect", error.Reason);
+        Assert.StartsWith($"ws:{closed} ", error.Detail);
+    }
+
     [Fact]
     public async Task UnansweredPairingPromptTimesOut()
     {

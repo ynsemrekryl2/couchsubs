@@ -55,7 +55,8 @@ public partial class BetterTranslationStep : UserControl
             var works = result.State == OnlineKeyState.Valid;
             var message = works
                 ? Localizer.Current.Format("It works. Sample translation: %@", result.Sample ?? "")
-                : result.State.Describe(TranslationEngine.Gemini, Localizer.Current);
+                : (Controller.HasKey(TranslationEngine.Gemini) ? result.State.KeySavedNote(TranslationEngine.Gemini, Localizer.Current) : null)
+                  ?? result.State.Describe(TranslationEngine.Gemini, Localizer.Current);
             (works ? KeyStatus : KeyError).Text = message;
             (works ? KeyStatus : KeyError).Visibility = Visibility.Visible;
             ShowState();

@@ -88,4 +88,63 @@ final class PhoneCardLogTests: XCTestCase {
         XCTAssertEqual(log.line(count: 3, menu: true, map: true, now: 5_200), "otomatik ekran yazısı: 3 alan, menü, harita düzeni")
         XCTAssertEqual(log.line(count: 0, menu: false, map: false, now: 11_000), "otomatik ekran yazısı: 0 alan")
     }
+    private func read(_ text: String, _ role: ScreenPhoneCard.Role, top: Double, bottom: Double) -> ScreenTranslation.Group {
+        var group = ScreenTranslation.Group(paragraphs: [text], box: TextBox(left: 0.6, top: 0.2 + top * 0.6, right: 0.8,
+                                                                             bottom: 0.2 + bottom * 0.6), lineHeight: 0.02)
+        group.phone = ScreenPhoneCard.Placement(role: role, spot: TextBox(left: 0.1, top: top, right: 0.9, bottom: bottom))
+        return group
+    }
+
+    private func line(_ text: String, top: Double, bottom: Double) -> TextLine {
+        var line = TextLine(text, box: TextBox(left: 0.6, top: 0.2 + top * 0.6, right: 0.8, bottom: 0.2 + bottom * 0.6))
+        line.phoneBox = TextBox(left: 0.1, top: top, right: 0.9, bottom: bottom)
+        return line
+    }
+
+    /// X @ErgencMehdi (CS-Q4QVHN, Windows beta.123): "en alttaki mesajı çevirmiyor"; özet satırında alttaki balonun yalnız ilk
+    /// dört sözcüğü vardı. Satır artık en alttaki grubun tam metnini, türünü, alt kenarını ve altında gruba girmeyen satırları
+    /// verir (Windows ve Android aynı metin).
+    func testRowsLineTellsTheBottomGroupAndLinesBelowIt() {
+        let groups = [
+            read("Lucia", .header, top: 0.05, bottom: 0.09),
+            read("You looked super calm meditating, you should get centered more often.", .incoming, top: 0.40, bottom: 0.55),
+            read("Sure, I'll give them a try to look deep within myself and find out I'm an asshole.", .outgoing, top: 0.70, bottom: 0.99),
+        ]
+        XCTAssertEqual(PhoneRowsLog.bottomRead(groups, lines: [
+            line("Lucia", top: 0.05, bottom: 0.09), line("an asshole.", top: 0.95, bottom: 0.99), line("Typing...", top: 0.99, bottom: 1.01),
+            line("state of Leonida?", top: 1.0, bottom: 1.04), line("…", top: 1.0, bottom: 1.02),
+        ]), " || en alttaki: bubble \"Sure, I'll give them a try to look deep within myself and find out I'm an asshole.\" "
+            + "(alt 0.99, telefon ekranının alt kenarında); altında gruba girmeyen 2 satır: \"Typing...\" / \"state of Leonida?\" ekranın dışında")
+        XCTAssertEqual(PhoneRowsLog.bottomRead([groups[0]], lines: nil), " || en alttaki: header \"Lucia\" (alt 0.09)")
+        XCTAssertEqual(PhoneRowsLog.bottomRead([ScreenTranslation.Group(paragraphs: ["x"], box: TextBox(left: 0, top: 0, right: 1, bottom: 1),
+                                                                        lineHeight: 0.02)], lines: nil), "")
+
+        // Alttaki balonun okunuşu değişince (ilk dört sözcük aynı olsa da) yeni satır yazılır; 5 sn sınırı sürer.
+        let log = PhoneRowsLog()
+        XCTAssertNotNil(log.line(groups, now: 0))
+        let cut = [groups[0], groups[1], read("Sure, I'll give them", .outgoing, top: 0.70, bottom: 0.75)]
+        XCTAssertNil(log.line(cut, now: 2_000))
+        XCTAssertEqual(log.line(cut, now: 6_000)?.hasSuffix("en alttaki: bubble \"Sure, I'll give them\" (alt 0.75)"), true)
+    }
+
+    /// Kısmi gönderi (çevirisi bekleyen balon var) "kısmi" etiketli; ondan sonraki ilk tam gönderi 5 sn sınırına ve yinelenme
+    /// kuralına bakılmadan "kısmi gönderiden sonra" diye yazılır; satır en alttaki öğenin rolünü ve özgün metnini verir.
+    func testLayoutAfterPartialSendIsAlwaysWrittenWithTheBottomItem() {
+        let top = item("Hey! Get this, Kat and Mattia are throwing a party", .message, top: 0.30, translation: "Hey! Kat ve Mattia parti veriyor")
+        let bottom = item("Sure, I'll give them a try.", .option, top: 0.80, translation: "Tabii, bir deneyeyim.")
+        let log = PhoneCardLog()
+        XCTAssertEqual(log.layout([top, bottom], panel: true, now: 0),
+                       "telefon düzeni (Yanda Panel): 2 öğe [message 1, option 1]; liste kartı yok; en alttaki: option \"Sure, I'll give them a try.\"")
+        XCTAssertEqual(log.layout([top], panel: true, now: 6_000, pending: 1),
+                       "telefon düzeni (Yanda Panel, kısmi): 1 öğe [message 1]; liste kartı yok; en alttaki: message "
+                       + "\"Hey! Get this, Kat and Mattia are throwing a party\"; çevirisi bekleyen 1 balon")
+        XCTAssertEqual(log.layout([top, bottom], panel: true, now: 6_500),
+                       "telefon düzeni (Yanda Panel, kısmi gönderiden sonra): 2 öğe [message 1, option 1]; liste kartı yok; en alttaki: option "
+                       + "\"Sure, I'll give them a try.\"")
+        XCTAssertNil(log.layout([top, bottom], panel: true, now: 7_000))
+        XCTAssertNil(log.layout([top], panel: true, now: 8_000, pending: 1))
+        XCTAssertEqual(log.layout([top, bottom], panel: true, now: 8_200)?.contains("kısmi gönderiden sonra"), true)
+        XCTAssertEqual(PhoneCardLog.layoutText([], panel: true, pending: 3, afterPartial: false),
+                       "telefon düzeni (Yanda Panel, kısmi): boş, telefonun kutusu kaldırıldı; çevirisi bekleyen 3 balon")
+    }
 }

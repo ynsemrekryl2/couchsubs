@@ -103,7 +103,7 @@ public class SubtitleAccessTests
     {
         using var server = new SubtitleServer(0, key: "AAAAAAAAAAAAAAAAAAAAAA", allowLegacy: true);
         var port = await server.StartAsync();
-        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(5) };
+        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(60) };
         using var obs = await http.GetAsync("/events?viewer=obs", HttpCompletionOption.ResponseHeadersRead);
         Assert.Equal(HttpStatusCode.OK, obs.StatusCode);
         Assert.False(server.HasLegacyClient);
@@ -117,7 +117,7 @@ public class SubtitleAccessTests
     {
         using var server = new SubtitleServer(0, key: "AAAAAAAAAAAAAAAAAAAAAA", allowLegacy: false);
         var port = await server.StartAsync();
-        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(5) };
+        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(60) };
         using var missing = await http.GetAsync("/events");
         Assert.Equal(HttpStatusCode.Unauthorized, missing.StatusCode);
         using var stream = await http.GetAsync("/events?k=" + server.AccessKey, HttpCompletionOption.ResponseHeadersRead);

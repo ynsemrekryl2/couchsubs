@@ -38,8 +38,9 @@ public class DemoModeTests
         var controller = AppControllerTests.Make(services, sleep: sleep);
         Assert.Equal(OnboardingStep.Welcome, controller.Step);
         Assert.False(controller.CanStart);
-        var changed = new List<string?>();
-        controller.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        // Olaylar arka plandaki deneme hattından da gelir: eşzamanlı ekleme sırasında saymak "Collection was modified" veriyordu.
+        var changed = new System.Collections.Concurrent.ConcurrentQueue<string?>();
+        controller.PropertyChanged += (_, e) => changed.Enqueue(e.PropertyName);
 
         await controller.StartDemoAsync();
         Assert.True(controller.DemoMode);

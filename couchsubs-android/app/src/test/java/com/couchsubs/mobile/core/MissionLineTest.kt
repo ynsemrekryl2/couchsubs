@@ -99,4 +99,87 @@ class MissionLineTest {
         val one = Reading(listOf(line("We need the car before", 0.05), line("the cops show up.", 0.16)))
         assertEquals(2, one.subtitleBlock(area).lines.size)
     }
+
+    /**
+     * GitHub #1735 (Windows beta.123–125, GTA 6, günlük g1330): görev yazısı karanlıkta okumadan kaçıp ya da menüden/
+     * konuşmadan sonra yeniden belirdikçe görev kutusu unutuluyor, satır her dönüşünde altyazı olarak yeniden
+     * gösteriliyordu. Görev sayılan satır kalktıktan sonra da hatırlanır: aynı yerde geri gelince (yarım okunuşu da)
+     * altyazı olmaz, beklemeden görev kutusunda gösterilir. Başka yerde okunan aynı yazı ve cümle sonu imli satır
+     * hatırlanmaz (Windows ve Mac/iPhone aynı).
+     */
+    @Test
+    fun objectiveComingBackIsClaimedAtOnce() {
+        val mission = MissionLine()
+        val whole = TextBox(0.0, 0.0, 1.0, 1.0)
+        val place = TextBox(0.38, 0.95, 0.62, 0.97)
+        val objective = TextLine("Find a way into the bunker", place)
+        for (time in 0L..3500L step 500) mission.observe(listOf(objective), whole, time)
+        assertNotNull(mission.region)
+        mission.observe(emptyList(), whole, 9000)
+        assertNull(mission.region)
+        val (kept, claimed) = mission.claim(Reading(listOf(objective)), whole)
+        assertEquals(1, claimed.size)
+        assertTrue(kept.lines.isEmpty())
+        assertTrue(mission.observe(claimed, whole, 99_000))
+        assertNotNull(mission.region)
+        assertEquals(1, mission.claim(Reading(listOf(TextLine("Fitld a way into the", place))), whole).second.size)
+        val middle = TextBox(0.3, 0.5, 0.7, 0.53)
+        assertTrue(mission.claim(Reading(listOf(TextLine("Find a way into the bunker", middle))), whole).second.isEmpty())
+        assertTrue(mission.claim(Reading(listOf(TextLine("Tail the bodybuilders", place))), whole).second.isEmpty())
+    }
+
+    @Test
+    fun sentenceSettledAsMissionIsNotRemembered() {
+        val mission = MissionLine()
+        val whole = TextBox(0.0, 0.0, 1.0, 1.0)
+        val said = TextLine("Okay, you know.", TextBox(0.38, 0.9, 0.62, 0.93))
+        for (time in 0L..3500L step 500) mission.observe(listOf(said), whole, time)
+        mission.observe(emptyList(), whole, 9000)
+        assertTrue(mission.claim(Reading(listOf(said)), whole).second.isEmpty())
+    }
+
+    /**
+     * #1735 hattın tamamında: görev konuşmanın altında görev sayıldı, kalktı, sonra tek başına iki kez geri geldi (menü
+     * dönüşü, yarım okunuşla). Görevin Türkçesi TV'ye altyazı olarak yalnız ilk belirişinde gider.
+     */
+    @Test
+    fun objectiveComingBackAloneIsNotSentAsSubtitleAgain() {
+        val objective = "Find a way into the bunker"
+        fun row(text: String, top: Double, width: Double = 0.6) =
+            TextLine(text, TextBox(0.5 - width / 2, top, 0.5 + width / 2, top + 0.04))
+        val alone = Reading(listOf(row(objective, 0.9, 0.3)))
+        val frames = MutableList(6) { alone }
+        for (said in listOf("Hey. I got a visual on your approach.", "Uh, yeah. I'm back to test your defenses again.")) {
+            repeat(6) { frames.add(Reading(listOf(row(said, 0.82), row(objective, 0.9, 0.3)))) }
+        }
+        repeat(16) { frames.add(Reading(emptyList())) }
+        repeat(6) { frames.add(alone) }
+        repeat(16) { frames.add(Reading(emptyList())) }
+        repeat(3) { frames.add(Reading(listOf(row("Fitld a way into the", 0.9, 0.25)))) }
+        repeat(6) { frames.add(alone) }
+        repeat(16) { frames.add(Reading(emptyList())) }
+        val sent = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val sender = object : SubtitleSender {
+            override fun sendSubtitle(text: String, durationMs: Int, box: TextBox?, replaces: Boolean) { sent.add(text) }
+            override fun clear() {}
+        }
+        val translator = object : TextTranslator {
+            override fun translate(text: String) = "TR: $text"
+        }
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "test translate").apply { isDaemon = true } }
+        try {
+            var now = 0L
+            val pipeline = SubtitlePipeline(translator, sender, { now }, executor).apply { packWait = 0; cleanWait = 0 }
+            val whole = TextBox(0.0, 0.0, 1.0, 1.0)
+            for (reading in frames) {
+                pipeline.process(reading, whole)
+                executor.submit {}.get()
+                now += 500
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+        val shown = sent.filter { it.contains("way into") }
+        assertEquals("görev altyazı olarak gösterildi: $sent", 1, shown.size)
+    }
 }

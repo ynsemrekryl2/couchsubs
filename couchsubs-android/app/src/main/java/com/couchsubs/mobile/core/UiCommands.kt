@@ -351,4 +351,21 @@ object UiCommands {
         }
         return sections.size >= 2
     }
+
+    /**
+     * Satırlardan biri haritanın tuş çubuğu komutunu ("RECENTER", "2D VIEW", "ADD MARKER", "SET DESTINATION") sözcük olarak
+     * içeriyor mu: yazı tanıma tuş çubuğunu yanındaki yer adıyla tek satır okusa da ("STREETWEAR Bayside RECENTER 2D VIEW";
+     * [isMapScreen] yalnız parçanın tamamına bakar). Hazır mesaj alanının harita okuması için
+     * ([ScreenTextKind.dropsMapBar], #1717). Mac/iPhone ve Windows aynı.
+     */
+    fun mentionsMapBar(lines: List<String>): Boolean {
+        for (line in lines) {
+            val words = line.uppercase(Locale.ROOT).split(' ', ButtonIcons.MARKER, '/')
+                .map { word -> word.filter { it.isLetterOrDigit() } }
+                .filter { it.isNotEmpty() }
+            val joined = " " + words.joinToString(" ") + " "
+            if (mapHints.any { joined.contains(" $it ") }) return true
+        }
+        return false
+    }
 }

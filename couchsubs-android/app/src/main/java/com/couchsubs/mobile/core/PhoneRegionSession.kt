@@ -190,7 +190,11 @@ internal class PhoneRegionSession(
 
     private class Bubble(val group: ScreenTranslation.Group, val style: TextSurface)
 
-    private class Page(val region: CropRegion, val signature: ByteArray, val pixels: GamePhonePage, val bubbles: List<Bubble>)
+    /** [lines]: okumanın satırları (düz ekrandaki yerleriyle); yalnız günlük için ([PhoneRowsLog.bottomRead]). */
+    private class Page(
+        val region: CropRegion, val signature: ByteArray, val pixels: GamePhonePage, val bubbles: List<Bubble>,
+        val lines: List<TextLine> = emptyList(),
+    )
 
     private class Anchor(val prefix: String, val x: Double, val y: Double)
 
@@ -211,8 +215,12 @@ internal class PhoneRegionSession(
     /** Gösterilen sohbetin eksik okuması ve art arda kaç turdur aynı geldiği ([PhoneSteady.DEGRADED_TURNS]). */
     private var degradedRead: Page? = null
     private var degradedTurns = 0
-    /** Ekrandaki sayfanın türü (sohbet listesi mi) ve öbür türü veren ardışık okuma sayısı ([PhoneSteady.KIND_TURNS]). */
-    private var shownList: Boolean? = null
+    /**
+     * Ekrandaki sayfanın türü ([PhoneSteady.PageKind]), metni ve öbür türü veren ardışık okuma sayısı
+     * ([PhoneSteady.kindTurns]).
+     */
+    private var shownList: PhoneSteady.PageKind? = null
+    private var shownKindText = ""
     private var kindVotes = 0
     /** Bir önceki taze okuma (bekletilse de): kaydırmayı ([PhoneSteady.scrolled]) ölçmek için. */
     private var lastRead: Page? = null
@@ -280,13 +288,13 @@ internal class PhoneRegionSession(
         val place = region.box
         val groups = GamePhoneText.groups(reading)
         // Okunan satırların türü ve ilk sözcükleri ([PhoneRowsLog]: özet değişince, en çok 5 sn'de bir; iPhone ve Windows ile aynı).
-        rowsLog.line(groups, monotonicClock())?.let { line -> (onLog ?: DropLog.sink)?.invoke(line) }
+        rowsLog.line(groups, monotonicClock(), reading.lines)?.let { line -> (onLog ?: DropLog.sink)?.invoke(line) }
         val icons = if (groups.any { it.icons != null }) capture.image.gray(region) else null
         val bubbles = ScreenTranslation.withImages(groups, icons).map { group ->
             val box = group.box.placedIn(place)
             Bubble(group.copy(box = box, lineHeight = group.lineHeight * (region.bottom - region.top)), GamePhonePalette.sample(capture.image, box))
         }
-        return Page(region, signature, GamePhonePage(capture.image, region, reading), bubbles)
+        return Page(region, signature, GamePhonePage(capture.image, region, reading), bubbles, reading.lines)
     }
 
     private fun update(packLookup: ((String) -> PackMatch?)?, skipsTurkish: Boolean, english: Boolean) {
@@ -355,15 +363,14 @@ internal class PhoneRegionSession(
         // Sayfanın türü (liste/sohbet) tek okumayla değişmez: telefon sallanırken bölüm başlığı bir okumada kaçınca panel
         // liste ile sohbet balonları arasında gidip geliyordu (LG, beta.93). Öbür tür art arda [PhoneSteady.KIND_TURNS]
         // okumada gelirse geçilir; arada aynı tür gelirse sayaç sıfırlanır. iPhone ile aynı.
-        val list = isList(current)
+        val list = PhoneSteady.pageKind(current.bubbles.map { it.group.phone?.role })
         val shownKind = shownList
         if (fresh && current.bubbles.isNotEmpty() && shownKind != null && shownKind != list && rendered.isNotEmpty()) {
             kindVotes++
-            // Sohbet listesinin yalnız kart okunuşu (başlık ve önizlemeler seçilemedi, satırlar birbirine karışır) OCR
-            // sapmasıdır: liste ile kartlar arasında her saniye gidiliyordu (X, 28 Kas, beta.107; Windows ile aynı).
-            val cardsOnly = shownKind && current.bubbles.all { it.group.phone?.role == ScreenPhoneCard.Role.CARD }
-            if (kindVotes < (if (cardsOnly) PhoneSteady.DEGRADED_TURNS else PhoneSteady.KIND_TURNS)) {
-                note("PhoneSteady", "sayfa türü değişti (${if (list) "liste" else "sohbet"}), bir okuma daha bekleniyor", text(current))
+            // Sohbet listesinin yalnız kart okunuşu ve kartlı sayfanın (haber makalesi) tek balon okunuşu OCR sapmasıdır:
+            // daha uzun doğrulanır ([PhoneSteady.kindTurns]; X, 28 Kas, beta.107; #1385; Windows ve Mac ile aynı).
+            if (kindVotes < PhoneSteady.kindTurns(shownKind, list, shownKindText, text(current))) {
+                note("PhoneSteady", "sayfa türü değişti (${kindName(list)}), bir okuma daha bekleniyor", text(current))
                 page = null
                 return
             }
@@ -390,12 +397,13 @@ internal class PhoneRegionSession(
         emptyOnce = false
         empties = 0
         shownList = list
+        shownKindText = text(current)
         val groups = current.bubbles.map { it.group }
         val paragraphs = groups.flatMap { it.paragraphs }
         var available = availableTranslations(groups, packLookup, skipsTurkish)
         // Önce yalnız güncel sayfayla eşleşen balonlar kalır. Örneğin yeni WhatUp yanıtı ağdayken önceki yanıtın üstü
         // kendi özgün yazısıyla görünür, bitmiş komşu balonlar okunabilir.
-        publish(items(current, available))
+        publish(items(current, available), pending(current, available))
         var missing = paragraphs.filter { available[it] == null }
         if (missing.isEmpty()) {
             val shown = shownPage
@@ -473,7 +481,7 @@ internal class PhoneRegionSession(
             }
         }
         if (closed) return
-        publish(items(current, available))
+        publish(items(current, available), pending(current, available))
         needsWork = current.bubbles.any { bubble -> bubble.group.paragraphs.any { available[it] == null } }
         if (!needsWork) shownPage = current
     }
@@ -491,7 +499,11 @@ internal class PhoneRegionSession(
         return PhoneSteady.scrolled(placed(before), placed(after), lines[lines.size / 2] / height)
     }
 
-    private fun isList(page: Page): Boolean = PhoneSteady.isList(page.bubbles.map { it.group.phone?.role })
+    private fun kindName(kind: PhoneSteady.PageKind): String = when (kind) {
+        PhoneSteady.PageKind.LIST -> "liste"
+        PhoneSteady.PageKind.CARDS -> "kartlar"
+        PhoneSteady.PageKind.OTHER -> "sohbet"
+    }
 
     private fun text(page: Page): String = page.bubbles.flatMap { it.group.paragraphs }.joinToString(" ")
 
@@ -632,7 +644,11 @@ internal class PhoneRegionSession(
         }
     }
 
-    private fun publish(fresh: List<ScreenTranslation.Item>): Unit = synchronized(this) {
+    /** Çevirisi henüz gelmediği için gönderide olmayan balon sayısı ([PhoneCardLog.layout]'un kısmi gönderisi). */
+    private fun pending(page: Page, available: Map<String, String>): Int =
+        page.bubbles.count { bubble -> bubble.group.paragraphs.any { available[it] == null } }
+
+    private fun publish(fresh: List<ScreenTranslation.Item>, pending: Int = 0): Unit = synchronized(this) {
         // Kapanan telefonun bekleyen çevirisi oyunun üstüne çizilmez.
         if (closed && fresh.isNotEmpty()) return
         // Telefon gerçekten yakınlaşıp uzaklaşınca (%3) balonların yerindeki görünüşü hemen yenilenir (Balonların Üstünde).
@@ -690,7 +706,7 @@ internal class PhoneRegionSession(
         }
         sentShown = shown
         // TV'ye giden düzen: roller, liste kartları, avatar gönderildi/atlandı ([PhoneCardLog]; özet değişince, en çok 5 sn'de bir).
-        cardLog.layout(shown, options.enabled, monotonicClock())?.let { line -> (onLog ?: DropLog.sink)?.invoke(line) }
+        cardLog.layout(shown, options.enabled, monotonicClock(), pending)?.let { line -> (onLog ?: DropLog.sink)?.invoke(line) }
         val box = shown.map { it.box }.reduceOrNull { a, b -> a.union(b) }
         val heights = shown.map { it.lineHeight }.sorted()
         sender.sendRegion(ID, shown.filter { !ScreenPhoneCard.isBackdrop(it) }.joinToString("\n") { it.translation }, box,

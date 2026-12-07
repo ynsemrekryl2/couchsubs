@@ -1,0 +1,1 @@
+0.9.135: After a reinstall, the TV app finds the translating device quickly on large home networks (e.g. mesh routers).

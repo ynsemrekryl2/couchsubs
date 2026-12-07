@@ -77,4 +77,23 @@ public class TvReachTests
         Assert.Equal("TV bu adreste yanıt vermiyor (açık ve aynı ağda mı?)", TvReach.NotRespondingLine);
         Assert.Equal("TV'nin adresi değişmiş: 192.168.1.238 → 192.168.1.156", TvReach.MovedLine("192.168.1.238", "192.168.1.156"));
     }
+
+    /// <summary>#1725: TV adımındaki arama ve eşleşme günlüğe yazılır (Mac/iPhone TVReach ile aynı metin).</summary>
+    [Fact]
+    public void PairingLines()
+    {
+        var lg = new Tv("[LG] webOS TV OLED55B7V-Z", "192.168.0.4", TvBrand.Lg);
+        Assert.Equal("TV araması: ağda TV bulunamadı (TV açık ve aynı ağda mı?)", TvReach.SearchLine([]));
+        Assert.Equal("TV araması: 2 TV (LG 192.168.0.4, Samsung 192.168.0.7)",
+            TvReach.SearchLine([lg, new Tv("Samsung", "192.168.0.7", TvBrand.Samsung)]));
+        Assert.Equal("--- TV eşleştirme: LG 192.168.0.4 (TV ekranında izin sorusu bekleniyor, en çok 60 sn)", TvReach.PairStartLine(lg));
+        Assert.Equal("TV eşleşti: LG 192.168.0.4; TV uygulaması açılamadı (TV'de kurulu değil)", TvReach.PairDoneLine(lg, launched: false));
+        Assert.Equal("TV eşleşmedi: LG 192.168.0.4: TV'nin kumanda kapıları (3001/3000) bağlantı kabul etmedi; TV'de LG Connect Apps (Ayarlar › Ağ) kapalı ya da adres yanlış",
+            TvReach.PairFailedLine(lg, "cannot connect"));
+        Assert.Equal("TV eşleşmedi: LG 192.168.0.4: TV'deki izin sorusu 60 sn içinde onaylanmadı (soru TV ekranında çıkar)",
+            TvReach.PairFailedLine(lg, "timeout"));
+        Assert.Equal("TV eşleşmedi: LG 192.168.0.4: 403 User denied access", TvReach.PairFailedLine(lg, "403 User denied access"));
+        Assert.EndsWith("adres yanlış [wss:3001 zaman aşımı (5 sn); ws:3000 SocketException ConnectionRefused]",
+            TvReach.PairFailedLine(lg, "cannot connect", "wss:3001 zaman aşımı (5 sn); ws:3000 SocketException ConnectionRefused"));
+    }
 }

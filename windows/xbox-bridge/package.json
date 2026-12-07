@@ -7,7 +7,7 @@
     "build": "esbuild bridge.cjs --bundle --platform=node --target=node22 --outfile=dist/bridge.cjs && node copy-player.cjs"
   },
   "dependencies": {
-    "ip-address": "10.7.0",
+    "ip-address": "10.7.5",
     "xal-node": "1.1.6-beta2",
     "xbox-webapi": "2.0.0-beta4",
     "xbox-xcloud-player": "0.2.11"

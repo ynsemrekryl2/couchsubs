@@ -2,6 +2,7 @@
 package com.couchsubs.mobile.core
 
 import java.util.concurrent.Executors
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -101,4 +102,22 @@ class TwoLineSubtitleTest {
     @Test fun typing1500ObjectiveBelow() = run(1500, true, typing = true)
     @Test fun late800ObjectiveAbove() = run(800, false)
     @Test fun late1500ObjectiveAbove() = run(1500, false)
+
+    /**
+     * GitHub #1713 (Dark Souls Remastered, mobil): "…the fate of the" ile biten satırın altındaki, büyük harfle başlayan ve
+     * kutusu daha alçak ikinci satır cümlenin devamıdır; yazı boyu farkıyla ayrı blok sayılıp görev satırı gibi atılmamalı
+     * (yalnız üst satır çevriliyordu). Mac ve Windows aynı.
+     */
+    @Test fun capitalContinuationAfterDanglingWord() {
+        val upper = row(".When thou ringeth the Bell of Awakening, the fate of the", 0.8, 0.7)
+        val lower = row("Undead thou shalt know.", 0.8 + line * 1.5, 0.3, line * 0.75)
+        val area = TextBox(0.0, 0.0, 1.0, 1.0)
+        assertEquals(upper.text + "\n" + lower.text, Reading(listOf(upper, lower)).subtitleBlock(area).text)
+        // Cümlesi bitmiş konuşmanın altındaki kısa satır eskisi gibi görev sayılır.
+        val done = row("When thou ringeth the Bell of Awakening, thou shalt know.", 0.8, 0.7)
+        assertEquals(done.text, Reading(listOf(done, lower)).subtitleBlock(area).text)
+        assertTrue(Reading.endsMidSentence(upper.text))
+        assertFalse(Reading.endsMidSentence("Plan A"))
+        assertFalse(Reading.endsMidSentence("I saw the."))
+    }
 }

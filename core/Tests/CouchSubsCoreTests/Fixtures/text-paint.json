@@ -1223,6 +1223,41 @@
       ]
     },
     {
+      "id": "ipucu-kutusu-tasmaz-1717",
+      "_": "GTA 6 sol üst ipucu kutusu (#1717, CS-MHR3KN): iki satırlık İngilizcenin Türkçesi 0,8 boyda üç satıra düşüp kutuyu aşağı uzatıyordu (yükseklik 71,2); en çok 0,65e kadar küçülüp iki satırda kutunun içinde kalır.",
+      "charWidth": 0.5,
+      "items": [
+        {
+          "text": "İpucu: Uçak uçururken sola veya sağa sapmak için ya da tuşunu basılı tut.",
+          "box": [
+            0,
+            0,
+            380,
+            60
+          ],
+          "line": 29,
+          "pitch": 29,
+          "rows": 2,
+          "align": "left"
+        }
+      ],
+      "expect": [
+        {
+          "left": 0,
+          "top": 0,
+          "width": 380,
+          "height": 60,
+          "fontSize": 20.66,
+          "lines": [
+            "İpucu: Uçak uçururken sola veya sağa",
+            "sapmak için ya da tuşunu basılı tut."
+          ],
+          "lineHeight": 21.75,
+          "rowHeight": 23.25
+        }
+      ]
+    },
+    {
       "id": "tek-sozcuk-kesilmez",
       "charWidth": 0.5,
       "items": [
@@ -2232,6 +2267,132 @@
       ]
     },
     {
+      "id": "liste-saga-yasli-hizali-kenar-solda-tek-sutun",
+      "width": 400,
+      "height": 200,
+      "background": {
+        "kind": "solid",
+        "from": "#203040"
+      },
+      "rects": [
+        {
+          "box": [
+            300,
+            40,
+            360,
+            54
+          ],
+          "color": "#FFFFFF"
+        },
+        {
+          "box": [
+            310,
+            70,
+            360,
+            84
+          ],
+          "color": "#FFFFFF"
+        },
+        {
+          "box": [
+            296,
+            100,
+            360,
+            114
+          ],
+          "color": "#FFFFFF"
+        }
+      ],
+      "targets": [
+        {
+          "box": [
+            300,
+            40,
+            360,
+            54
+          ],
+          "line": 14,
+          "rows": 1,
+          "bg": "#203040",
+          "fg": "#FFFFFF",
+          "upper": true,
+          "align": "right",
+          "kind": "menu"
+        },
+        {
+          "box": [
+            310,
+            70,
+            360,
+            84
+          ],
+          "line": 14,
+          "rows": 1,
+          "bg": "#203040",
+          "fg": "#FFFFFF",
+          "upper": true,
+          "align": "right",
+          "kind": "menu"
+        },
+        {
+          "box": [
+            296,
+            100,
+            360,
+            114
+          ],
+          "line": 14,
+          "rows": 1,
+          "bg": "#203040",
+          "fg": "#FFFFFF",
+          "upper": true,
+          "align": "right",
+          "kind": "menu"
+        }
+      ],
+      "expect": [
+        {
+          "mode": "beside",
+          "room": [
+            175,
+            288
+          ],
+          "spot": [
+            226,
+            39,
+            288,
+            55
+          ]
+        },
+        {
+          "mode": "beside",
+          "room": [
+            191,
+            288
+          ],
+          "spot": [
+            236,
+            69,
+            288,
+            85
+          ]
+        },
+        {
+          "mode": "beside",
+          "room": [
+            168,
+            288
+          ],
+          "spot": [
+            222,
+            99,
+            288,
+            115
+          ]
+        }
+      ]
+    },
+    {
       "id": "sekme-satiri-altina-ayni-cizgi",
       "width": 400,
       "height": 200,
@@ -2497,7 +2658,7 @@
       ]
     },
     {
-      "id": "menu-sutunu-tek-yan-carpisma-ortmez",
+      "id": "menu-sutunu-tek-yan-her-satir-kendi-yaninda",
       "width": 640,
       "height": 360,
       "background": {
@@ -2714,39 +2875,39 @@
         {
           "mode": "beside",
           "room": [
-            158,
-            246
+            112,
+            200
           ],
           "spot": [
-            158,
+            112,
             99,
-            204,
+            158,
             115
           ]
         },
         {
           "mode": "beside",
           "room": [
-            158,
-            249
+            114,
+            205
           ],
           "spot": [
-            158,
+            114,
             129,
-            206,
+            162,
             145
           ]
         },
         {
           "mode": "beside",
           "room": [
-            158,
-            226
+            100,
+            168
           ],
           "spot": [
-            158,
+            100,
             159,
-            192,
+            134,
             175
           ]
         },
@@ -2766,13 +2927,13 @@
         {
           "mode": "beside",
           "room": [
-            158,
-            274
+            130,
+            246
           ],
           "spot": [
-            158,
+            130,
             219,
-            222,
+            194,
             235
           ]
         }

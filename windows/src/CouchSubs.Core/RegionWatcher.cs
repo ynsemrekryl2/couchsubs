@@ -168,10 +168,11 @@ public sealed partial class RegionWatcher
         /// <summary>Son taze okumada telefon kaydırılıyordu (<see cref="PhoneSteady.Scrolled"/>): bekletme ve konum sabitleme yok.</summary>
         public bool PhoneScrolling;
         /// <summary>
-        /// Ekrandaki telefon sayfasının türü (sohbet listesi mi; boşken null) ve öbür türü veren ardışık okuma sayısı
-        /// (<see cref="PhoneSteady.KindTurns"/>). Mac ile aynı.
+        /// Ekrandaki telefon sayfasının türü (<see cref="PhoneSteady.PageKind"/>; boşken null), metni ve öbür türü veren ardışık
+        /// okuma sayısı (<see cref="PhoneSteady.TurnsToChange"/>). Mac ile aynı.
         /// </summary>
-        public bool? PhoneShownList;
+        public PhoneSteady.PageKind? PhoneShownList;
+        public string PhoneShownKindText = "";
         public int PhoneKindVotes;
     }
 
@@ -203,6 +204,8 @@ public sealed partial class RegionWatcher
         public bool MissionCard { get; init; }
         /// <summary>Menüde güveni düşük okunduğu için çeviriye gönderilmeyen satırlar (<see cref="ScreenTextNoise.IsUnsure"/>; günlük için).</summary>
         public IReadOnlyList<string> Unsure { get; init; } = [];
+        /// <summary>Harita kartının tanı satırı (<see cref="CouchSubs.Core.MissionCard.Trace"/>, #1717); kart ya da kart adayı yoksa null.</summary>
+        public string? CardTrace { get; init; }
     }
 
     /// <summary>
@@ -485,42 +488,74 @@ public sealed partial class RegionWatcher
     /// yazıları menü alanlarında okunuyor; hazır yardım/mesaj alanı aynı ekranı yeniden okuyup listenin satırlarını
     /// haritanın üstünde yüzen ikiz kutulara, kartın üstüne yarım örtülere yazıyordu.
     /// </para>
+    /// <para>
+    /// Kenar bildirimi (<see cref="ScreenNotices"/>) kullanıcının kendi ek alanının içinde kalıyorsa (alanının en az
+    /// <see cref="PresetInsideShare"/>'i) okunmaz; kartı kendi alan okur (CS-6KK497, Mac beta.123: GTA 6 sağ alttaki mesaj
+    /// kartı hem kullanıcının "Telefon" alanında hem kenar bildirimi alanında çevrilip aynı yere farklı boyda iki ikiz kutu
+    /// çiziliyordu).
+    /// </para>
+    /// <para>
+    /// Otomatik alan (kenar bildirimi de) yalnız bu turda gerçekten okunan hazır alana yol verir (#1717, beta.124 günlüğü
+    /// CS-T5EBG4): #1738 mesaj alanını y 0,98'e uzatınca sağ alttaki mesaj kartının kenar bildirimi alanı hazır alanın
+    /// içinde kaldı ve okunmadı; hazır alan da o sırada başka bir otomatik alana yol verdiği için kartı hiç kimse okumuyor,
+    /// gelen mesajlar çevrilmeden kayboluyordu ("kenar bildirimi kendi yerinde gösteriliyor" ardından okumasız "kalktı").
+    /// </para>
+    /// <para>
+    /// Harita ekrandayken (<paramref name="map"/>: son <see cref="MapTextHoldMs"/> içinde haritanın yazısı okundu, menü
+    /// sayılmayan harita da; #1664) otomatik alan hazır alanın içinde sayılmaz: haritanın sağ alttaki tuş çubuğu
+    /// ("RECENTER … EXIT") beta.123'teki gibi otomatik alanda okunur. Uzatılan mesaj alanı onu okuyunca örtüler iki kat
+    /// boyda (5,6-6,4 × satır aralığı 4,8) çizilip komşu tuşların yazısını kapatıyordu (#1717). Mac/iPhone ve Android aynı.
+    /// </para>
     /// </summary>
-    internal static IReadOnlyList<WatchedArea> YieldingPresets(IReadOnlyList<WatchedArea> areas)
+    internal static IReadOnlyList<WatchedArea> YieldingPresets(IReadOnlyList<WatchedArea> areas, bool map = false)
     {
         static bool IsPreset(WatchedArea a) => a.Id is GameAreaPresets.HelpId or GameAreaPresets.PhoneId;
-        var presets = areas.Where(IsPreset).Select(a => a.Region).ToList();
-        if (presets.Count == 0) return areas;
-        if (areas.Any(a => a.Auto && a.Menu)) return [.. areas.Where(a => !IsPreset(a))];
         static (double Width, double Height) Overlap(CropRegion a, CropRegion b) =>
             (Math.Max(0, Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left)),
              Math.Max(0, Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top)));
-        bool InsidePreset(WatchedArea area)
+        static bool Inside(CropRegion r, List<CropRegion> others)
+        {
+            var size = Math.Max(1e-9, (r.Right - r.Left) * (r.Bottom - r.Top));
+            return others.Any(o =>
+            {
+                var v = Overlap(r, o);
+                return v.Width * v.Height >= PresetInsideShare * size;
+            });
+        }
+        var owns = areas.Where(IsOwnArea).Select(a => a.Region).ToList();
+        if (owns.Count > 0) areas = [.. areas.Where(a => !(ScreenNotices.IsNotice(a.Id) && Inside(a.Region, owns)))];
+        var presets = areas.Where(IsPreset).Select(a => a.Region).ToList();
+        if (presets.Count == 0) return areas;
+        if (areas.Any(a => a.Auto && a.Menu)) return [.. areas.Where(a => !IsPreset(a))];
+        bool InsidePreset(WatchedArea area, List<CropRegion> among)
         {
             var r = area.Region;
             var size = Math.Max(1e-9, (r.Right - r.Left) * (r.Bottom - r.Top));
-            return !area.Menu && presets.Any(p =>
+            return !area.Menu && !map && among.Any(p =>
             {
                 var o = Overlap(r, p);
                 return o.Width * o.Height >= PresetInsideShare * size;
             });
         }
-        var autos = areas.Where(a => a.Auto && !InsidePreset(a)).ToList();
-        return [.. areas.Where(area =>
+        var autos = areas.Where(a => a.Auto && !InsidePreset(a, presets)).ToList();
+        bool Reads(WatchedArea preset) => !autos.Any(a =>
         {
-            if (IsPreset(area))
-                return !autos.Any(a =>
-                {
-                    var o = Overlap(a.Region, area.Region);
-                    return a.Menu ? o.Width > 0 && o.Height > 0
-                        : o.Width >= 1.0 / ScreenTextDetector.Columns && o.Height >= 1.0 / ScreenTextDetector.Rows;
-                });
-            return !(area.Auto && InsidePreset(area));
-        })];
+            var o = Overlap(a.Region, preset.Region);
+            return a.Menu ? o.Width > 0 && o.Height > 0
+                : o.Width >= 1.0 / ScreenTextDetector.Columns && o.Height >= 1.0 / ScreenTextDetector.Rows;
+        });
+        var read = areas.Where(area => IsPreset(area) && Reads(area)).ToList();
+        var readRegions = read.Select(area => area.Region).ToList();
+        return [.. areas.Where(area => IsPreset(area) ? read.Contains(area) : !(area.Auto && InsidePreset(area, readRegions)))];
     }
 
     /// <summary>Otomatik alanın en az bu kadarı hazır alanın içindeyse hazır alan okur (<see cref="YieldingPresets"/>).</summary>
     internal const double PresetInsideShare = 0.8;
+
+    /// <summary>Kullanıcının kendi ek alanı: otomatik bulunmamış, hazır alan ve görev satırı değil.</summary>
+    internal static bool IsOwnArea(WatchedArea area) =>
+        !area.Auto && area.Id is not (GameAreaPresets.HelpId or GameAreaPresets.PhoneId)
+        && area.Id != MissionLine.AreaId && !ScreenNotices.IsNotice(area.Id);
 
     /// <summary>Son turda öbürüne yol verdiği için okunmayan alanlar (<see cref="YieldingPresets"/>; günlüğe değişince yazılır).</summary>
     private HashSet<string> yieldLogged = [];
@@ -529,7 +564,7 @@ public sealed partial class RegionWatcher
     {
         // Ayarlar'da kapalı türün alanı (menü, hazır yardım/mesaj alanı, görev satırı) okunmaz; kutusu kalkar.
         IReadOnlyList<WatchedArea> offered = Allows is { } allows ? [.. all.Where(area => ScreenTextKinds.Reads(area, allows))] : all;
-        var areas = YieldingPresets(offered);
+        var areas = YieldingPresets(offered, MapRecentlyRead);
         var map = states;
         // Tanı (#1391): ekran yazısına yol veren hazır alan ve hazır alanın içinde kaldığı için okunmayan otomatik alan.
         var readIds = areas.Select(area => area.Id).ToHashSet();
@@ -539,6 +574,8 @@ public sealed partial class RegionWatcher
             foreach (var area in offered.Where(area => yielded.Contains(area.Id) && !yieldLogged.Contains(area.Id)))
                 Log?.Invoke(area.Id is GameAreaPresets.HelpId or GameAreaPresets.PhoneId
                     ? $"ek alan {area.Name}: ekran yazısı bu alana taşıyor, alan bu sırada okunmuyor"
+                    : ScreenNotices.IsNotice(area.Id) && !offered.Any(a => a.Id is GameAreaPresets.HelpId or GameAreaPresets.PhoneId)
+                    ? $"ek alan {area.Name}: kart kendi ek alanınızın içinde, o alan okuyor"
                     : $"ek alan {area.Name}: yazı hazır alanın içinde, hazır alan okuyor");
             yieldLogged = yielded;
         }
@@ -1182,6 +1219,15 @@ public sealed partial class RegionWatcher
         // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
         // çevrilmez; görev kartı ve açıklaması kalır. Mac/iPhone ve Android aynı.
         var mapLines = reading.Lines.Select(line => line.Text).ToList();
+        // Harita açıkken hazır mesaj alanı tuş çubuğunu okumaz; o yalnız otomatik alandan çizilir (#1717, CS-YE6CTV).
+        // Haritayı gösteren satırlar (mapLines) yine sayılır.
+        if (ScreenTextKinds.DropsMapBar(area, mapLines))
+        {
+            reading = Reading.Empty;
+            bool first;
+            lock (shieldLogged) first = shieldLogged.Add("map:" + area.Id);
+            if (first) Log?.Invoke($"ek alan {area.Name}: haritanın tuş çubuğu okundu, bu alan harita açıkken çizilmiyor (tuş çubuğu otomatik alanda)");
+        }
         if (ScreenTextKinds.DropsButtonBar(area, Allows)) reading = ScreenTextKinds.WithoutButtonBar(reading);
         // Kullanıcının kendi ek alanı da (#1324: "Telefon (sağ alt)" alanındaki tuş ipuçları) hazır ve otomatik alan gibi
         // özgün stilinde, grup grup ve çizim kipiyle (yanına yazma, ikiz kutu) çizilir: önceden tek kutu tuş simgelerinin
@@ -1450,6 +1496,7 @@ public sealed partial class RegionWatcher
         return new Candidate(paragraphs, box, lineHeight, key, cut, blocks)
         {
             Text = TextKey(paragraphs), MissionCard = missionCard, Unsure = unsure,
+            CardTrace = phone ? null : CouchSubs.Core.MissionCard.Trace(lines, cards, groups, place),
         };
     }
 
@@ -2321,7 +2368,7 @@ public sealed partial class RegionWatcher
     /// <param name="screen">Ekran yazısının çizimi (<see cref="Send"/>: boş kutu çizilmez); telefon gönderisi değil.</param>
     private void SendCurrent(WatchedArea area, State state, int started, string text, TextBox? box,
                              double? lineHeight = null, IReadOnlyList<IconPlacement>? icons = null,
-                             IReadOnlyList<ScreenTranslation.Item>? blocks = null, bool screen = false)
+                             IReadOnlyList<ScreenTranslation.Item>? blocks = null, bool screen = false, int pendingPhone = 0)
     {
         var map = states;
         lock (map)
@@ -2396,7 +2443,7 @@ public sealed partial class RegionWatcher
                 state.SentPhoneShown = blocks;
                 state.SentPhoneOptions = options;
                 // TV'ye giden düzen: roller, liste kartları, avatar gönderildi/atlandı (PhoneCardLog; özet değişince, en çok 5 sn'de bir).
-                if ((state.PhoneCardLog ??= new()).Layout(blocks ?? [], options.Enabled, time) is { } layout) Log?.Invoke(layout);
+                if ((state.PhoneCardLog ??= new()).Layout(blocks ?? [], options.Enabled, time, pendingPhone) is { } layout) Log?.Invoke(layout);
             }
             if (screen) Send(area, text, box, lineHeight, icons, blocks);
             else Emit(area.Id, text, box, lineHeight, icons, blocks);
@@ -2484,6 +2531,23 @@ public sealed partial class RegionWatcher
         }
         if (started) Log?.Invoke($"ek alan {area}: haritanın yazısı okundu, harita sayılıyor (ikiz kutu yok)");
         return true;
+    }
+
+    /// <summary>
+    /// Son <see cref="MapTextHoldMs"/> içinde bir alan haritanın yazısını ("RECENTER", "SET DESTINATION", "ADD MARKER";
+    /// <see cref="UiCommands.IsMapScreen"/>) okudu: ekranda harita var. Altyazı hattı bu sırada satırları menüdeki gibi
+    /// bekletir (MenuPausedSender). Dedektör yan liste paneli olmayan haritayı menü saymıyordu (#1664); harita açıkken
+    /// altyazı alanına düşen yer adları ("Tequesta Retreat", "Gambit Bay", "Little Cuba", kesik "horn Station Garag")
+    /// altyazı sanılıp çevriliyordu (GitHub #1735, Windows beta.123 günlüğü 7 Ara). Yalnız süreye bakılır: haritanın
+    /// yazısını okumuş hazır alan sonra boş okununca listede kalabildiği için (<see cref="MapText"/>) altyazıyı uzun süre
+    /// bekletmesin. Mac/iPhone (mapRecentlyRead) ve Android (mapRecentlyRead) aynı.
+    /// </summary>
+    public bool MapRecentlyRead
+    {
+        get
+        {
+            lock (rowPaints) return mapTextAt is { } at && now() - at <= MapTextHoldMs;
+        }
     }
 
     /// <summary>Artık okunmayan alanlar haritanın yazısını okuyan alanlardan çıkar (<see cref="MapText"/>).</summary>
@@ -2643,6 +2707,9 @@ public sealed partial class RegionWatcher
         }).ToList();
     }
 
+    /// <summary>Telefon alanının "ek alan" özet satırında yazılan en çok karakter (öbür alanlarda <see cref="SubtitleLog.ExcerptLength"/>).</summary>
+    internal const int PhoneExcerpt = 600;
+
     private void Publish(WatchedArea area, State state, int started, Candidate candidate, string?[] result, int readyCount,
                          IReadOnlyList<(string Text, IReadOnlyList<string> Names)> prepared, bool cached = false, bool partialPhone = false)
     {
@@ -2679,8 +2746,12 @@ public sealed partial class RegionWatcher
             return;
         }
         var origin = cached || readyCount == translatedCount ? "hazır çeviri" : readyCount > 0 ? "hazır çeviri+motor" : "motor";
-        Log?.Invoke($"ek alan {area.Name}: {SubtitleLog.Excerpt(IconText.Plain(string.Join(' ', candidate.Paragraphs)))} → {origin}");
+        // Telefonda en alttaki balon da görünsün diye özet daha uzun (X @ErgencMehdi, CS-Q4QVHN: 120 karakterde kesiliyordu).
+        var excerpt = area.PanelLifetime.HasValue ? SubtitleLog.Excerpt(IconText.Plain(string.Join(' ', candidate.Paragraphs)), PhoneExcerpt)
+            : SubtitleLog.Excerpt(IconText.Plain(string.Join(' ', candidate.Paragraphs)));
+        Log?.Invoke($"ek alan {area.Name}: {excerpt} → {origin}");
         if (candidate.Blocks is { } painted && PaintSummary(painted) is { } summary) Log?.Invoke($"ek alan {area.Name}: çizim {summary}");
+        if (candidate.CardTrace is { } trace && CardTraceDue(area.Name, trace)) Log?.Invoke($"ek alan {area.Name}: {trace}");
         var (shown, icons) = IconText.Render(string.Join('\n', text), slots);
         var blocks = candidate.Blocks is { } layout ? RenderBlocks(candidate, layout, text, similar, slots, keepUnchanged, partialPhone ? result : null) : null;
         // Satır farkıyla yerinde tutulan, bu okumada da okunamayan satır (seçili satırın soluk yazısı, #1359) kalkmaz: ekran
@@ -2700,8 +2771,12 @@ public sealed partial class RegionWatcher
             box = blocks.Select(block => block.Item.Box).Aggregate((first, next) => first.Union(next));
             icons = []; // Her görünür bloğun kendi simgeleri ve konumları Item içinde taşınır.
         }
+        // Kısmi gönderide çevirisi bekleyen balonlar düzen satırına yazılır (PhoneCardLog.Layout).
+        var pending = partialPhone && candidate.Blocks is { } waiting
+            ? waiting.Count(block => Enumerable.Range(block.Start, block.Count).Any(i => i < result.Length && string.IsNullOrWhiteSpace(result[i])))
+            : 0;
         SendCurrent(area, state, started, shown, box, candidate.LineHeight, icons.Count > 0 ? icons : null,
-                    blocks?.Select(block => block.Item).ToList(), screen: true);
+                    blocks?.Select(block => block.Item).ToList(), screen: true, pendingPhone: pending);
         state.RenderedKey = candidate.Key;
         state.RenderedText = shown;
         state.RenderedIcons = icons.Count > 0 ? icons : null;
@@ -2908,6 +2983,28 @@ public sealed partial class RegionWatcher
     /// olduğu gibi kalır. Parçalar önce oturum terim sözlüğünden, arayüz sözlüğünden ve paketten; kalanların hepsi tek
     /// toplu istekte motordan çevrilir ve terim sözlüğüne yazılır (aynı ekrana dönüşte anında, aynı etiket hep aynı).
     /// </summary>
+    /// <summary>Aynı alanın aynı kartı için <see cref="CardTrace"/> satırı en çok bu kadar ms'de bir yazılır (#1717).</summary>
+    internal const long CardTraceMs = 15_000;
+    private readonly Dictionary<string, long> cardTraces = [];
+
+    /// <summary>
+    /// Kart tanı satırı (<see cref="Candidate.CardTrace"/>) yazılsın mı: anahtar alan ve kartın başlığı (satırın ilk
+    /// iki noktasına kadar), her anahtar <see cref="CardTraceMs"/>'de bir. Mac/iPhone ve Android aynı.
+    /// </summary>
+    private bool CardTraceDue(string area, string trace)
+    {
+        var colon = trace.IndexOf("\": ", StringComparison.Ordinal);
+        var key = area + "|" + (colon < 0 ? trace : trace[..colon]);
+        var time = now();
+        lock (cardTraces)
+        {
+            if (cardTraces.TryGetValue(key, out var last) && time >= last && time - last < CardTraceMs) return false;
+            if (cardTraces.Count > 128) cardTraces.Clear();
+            cardTraces[key] = time;
+            return true;
+        }
+    }
+
     /// <summary>Parça yazı tanımada bozulmuş mu (<see cref="ReadPlausibility"/>); öyleyse günlüğe seyreltilmiş tek satır yazılır.</summary>
     private bool Implausible(string text)
     {

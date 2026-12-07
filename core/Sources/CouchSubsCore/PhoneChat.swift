@@ -396,16 +396,7 @@ enum PhoneChat {
     /// (X, 26 Kas: en üstteki mesaj çevrilmiyordu). Windows (PhoneChat.RowSummary) ve Android (PhoneChat.rowSummary) aynı.
     static func rowSummary(_ groups: [ScreenTranslation.Group]) -> String {
         groups.map { group in
-            let kind: String
-            switch group.phone?.role {
-            case .header?: kind = "header"
-            case .incoming?, .outgoing?, .message?: kind = "bubble"
-            case .option?: kind = "option"
-            case .note?: kind = "note"
-            case .contact?, .preview?, .heading?: kind = "list"
-            case nil: kind = "row"
-            default: kind = "card"
-            }
+            let kind = rowKind(group.phone?.role)
             let words = group.paragraphs.joined(separator: " ").split(whereSeparator: \.isWhitespace)
             let head = words.prefix(rowSummaryWords).joined(separator: " ")
             return "\(kind): \(head)\(words.count > rowSummaryWords ? "…" : "")"
@@ -414,6 +405,19 @@ enum PhoneChat {
 
     /// Özette her grubun ilk bu kadar sözcüğü.
     static let rowSummaryWords = 4
+
+    /// Özetteki grup türü (header, bubble, option, note, list, card; rolsüz satır "row").
+    static func rowKind(_ role: ScreenPhoneCard.Role?) -> String {
+        switch role {
+        case .header?: return "header"
+        case .incoming?, .outgoing?, .message?: return "bubble"
+        case .option?: return "option"
+        case .note?: return "note"
+        case .contact?, .preview?, .heading?: return "list"
+        case nil: return "row"
+        default: return "card"
+        }
+    }
 
     /// Satırlar tek parça olur: satır sonunda tireyle bölünmüş sözcük boşluksuz birleşir.
     private static func group(_ rows: [Row], role: ScreenPhoneCard.Role, handset: ScreenPhoneCard.Handset) -> ScreenTranslation.Group {

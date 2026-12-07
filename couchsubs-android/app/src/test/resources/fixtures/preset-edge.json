@@ -1,26 +1,26 @@
 {
-  "about": "Hazır alanın kenarından taşan yazı (#1385, Android beta.111, GTA 6 haritası › Hikâye, görev kartı 'Behind on Payments'). Sentetik yerleşim, kullanıcının TV fotoğrafındaki satırların yerinden; oyun karesi değildir. Kutular alana oranlı [sol, üst, sağ, alt]. 'messages': GTA 6'nın hazır 'Messages' alanında okunan satırlar; kartın açıklaması alanın sol kenarından kesiliyor ('motel room.' sözcük arasından kesildiği için kenara değmiyor, 'cklace as' değiyor); 'cut': RegionWatcher.presetCut sonucu (aynı paragrafın satırları da kesik). 'help': hazır 'Help' alanında okunan satırlar; 'list': RegionWatcher.listCutAtAreaBottom (alanın alt kenarının dışına süren liste). Mac/iPhone PresetEdgeTests.swift, Windows PresetEdgeTests.cs ve Android PresetEdgeTest.kt aynı dosyayı okur.",
+  "about": "Hazır alanın kenarından taşan yazı (#1385, Android beta.111, GTA 6 haritası › Hikâye, görev kartı 'Behind on Payments'). Sentetik yerleşim, kullanıcının TV fotoğrafındaki satırların yerinden; oyun karesi değildir. Kutular alana oranlı [sol, üst, sağ, alt]. 'messages': GTA 6'nın hazır 'Messages' alanında (y 0,45-0,98; alan 0,80'de bitiyordu, kutular aynı ekran yerine göre yeniden oranlandı) okunan satırlar; kartın açıklaması alanın sol kenarından kesiliyor ('motel room.' sözcük arasından kesildiği için kenara değmiyor, 'cklace as' değiyor); 'cut': RegionWatcher.presetCut sonucu (aynı paragrafın satırları da kesik). 'help': hazır 'Help' alanında okunan satırlar; 'list': RegionWatcher.listCutAtAreaBottom (alanın alt kenarının dışına süren liste). Mac/iPhone PresetEdgeTests.swift, Windows PresetEdgeTests.cs ve Android PresetEdgeTest.kt aynı dosyayı okur.",
   "messages": [
     {
       "name": "görev kartı alanın soluna taşıyor",
       "lines": [
-        {"text": "motel room.", "box": [0.0407, 0.1143, 0.437, 0.1943], "cut": true},
-        {"text": "cklace as", "box": [0.0019, 0.2114, 0.2963, 0.2914], "cut": true},
-        {"text": "CENTER", "box": [0.74, 0.9286, 0.9259, 0.9857], "cut": false}
+        {"text": "motel room.", "box": [0.0407, 0.0755, 0.437, 0.1283], "cut": true},
+        {"text": "cklace as", "box": [0.0019, 0.1396, 0.2963, 0.1924], "cut": true},
+        {"text": "CENTER", "box": [0.74, 0.6132, 0.9259, 0.6509], "cut": false}
       ]
     },
     {
       "name": "kesik satır yok, kenara yakın mesaj çevrilir",
       "lines": [
-        {"text": "Meet me at the motel.", "box": [0.06, 0.3, 0.7, 0.38], "cut": false},
-        {"text": "Bring the cash.", "box": [0.06, 0.39, 0.5, 0.47], "cut": false}
+        {"text": "Meet me at the motel.", "box": [0.06, 0.1981, 0.7, 0.2509], "cut": false},
+        {"text": "Bring the cash.", "box": [0.06, 0.2575, 0.5, 0.3104], "cut": false}
       ]
     },
     {
       "name": "kesik parçanın altındaki ayrı mesaj çevrilir",
       "lines": [
-        {"text": "nd", "box": [0.0, 0.34, 0.035, 0.45], "cut": true},
-        {"text": "Just saw Moses. Thx", "box": [0.2, 0.5, 0.8, 0.58], "cut": false}
+        {"text": "nd", "box": [0.0, 0.2245, 0.035, 0.2972], "cut": true},
+        {"text": "Just saw Moses. Thx", "box": [0.2, 0.3302, 0.8, 0.383], "cut": false}
       ]
     }
   ],

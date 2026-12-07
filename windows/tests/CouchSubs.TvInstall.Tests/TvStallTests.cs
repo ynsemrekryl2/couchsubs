@@ -52,21 +52,31 @@ public class TvStallTests
         }
     }
 
+    /// <summary>
+    /// Her adım süresini baştan başlatır: dört adımın toplamı (800 ms) sınırı (300 ms) aşar ama hiçbiri tek başına aşmaz.
+    /// Süre elle ilerletilen saatle işler; gerçek saatle (Task.Delay) CI'de iş parçacığı havuzu tıkanınca 150 ms'lik bekleme
+    /// 300 ms'yi aşıyor, test rastgele düşüyordu.
+    /// </summary>
     [Fact]
     public async Task EachStepGetsItsOwnTime()
     {
-        using var stall = new TvStall(CancellationToken.None, Short(300));
-        var result = await stall.RunAsync(async token =>
+        var time = new ManualTime();
+        using var stall = new TvStall(CancellationToken.None, Short(300), time);
+        var result = await stall.RunAsync(token =>
         {
             foreach (var step in new[] { "reading", "closing", "installing", "launching" })
             {
                 stall.Enter(step);
-                await Task.Delay(150, token);
+                time.Advance(TimeSpan.FromMilliseconds(200));
+                token.ThrowIfCancellationRequested();
             }
-            return 42;
+            return Task.FromResult(42);
         });
         Assert.Equal(42, result);
         Assert.False(stall.Stalled);
+        // Aynı saatle son adımın süresi dolunca takılma sayılır: süre gerçekten bu saatle işliyor.
+        time.Advance(TimeSpan.FromMilliseconds(100));
+        Assert.Equal("launching", stall.StalledStep);
     }
 
     /// <summary>Samsung girişi ve TV'deki Play sayfası kullanıcıyı bekler: süre işlemez.</summary>

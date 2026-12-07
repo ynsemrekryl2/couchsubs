@@ -1,0 +1,1 @@
+0.9.139: Long Turkish hint text now stays inside the game's hint box instead of running past it.

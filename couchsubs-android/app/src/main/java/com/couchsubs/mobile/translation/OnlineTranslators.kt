@@ -258,6 +258,10 @@ object KeyCheck {
                 status = retry.first
                 body = retry.second
             }
+            // Sınır, kota ya da red (4xx): HTTP kodu ve hata gövdesinin özeti günlüğe (anahtar yazılmaz). Mac/iPhone ve
+            // Windows'ta deneme çeviri hattından geçtiği için zaten yazılıyordu; Android'de "API anahtarı testi sonucu:
+            // gemini QUOTA_EXCEEDED"ın 402 mi 429 mu, hangi kota mı olduğu görünmüyordu (CS-HKNMZ6).
+            if (status in 400..499) TranslationLog.note("çeviri: ${provider.id} hizmet yanıtı (anahtar denemesi): ${AiRequest.errorSummary(status, body, key)}")
             // Dakikalık sınıra takıldıysa anahtar geçerlidir, hizmet şu an yoğundur (bakiye bitmedi).
             if (status !in 200..299) return (if (AiRequest.rateLimit(status, body, provider) != null) OnlineKeyState.BUSY else AiRequest.failure(status, body, provider)) to null
             OnlineKeyState.VALID to AiRequest.translations(AiRequest.text(provider, body), 1).first()
@@ -404,6 +408,9 @@ abstract class SentenceTranslator<C>(
     /** Büyük harfle kalacak ek sözcükler (sözlükteki adlar). */
     protected open val extraNames: Set<String> get() = emptySet()
 
+    /** Tam satır karşılıklarının sözlüğü ([GlossaryLines]; ücretsiz çeviriyle aynı). */
+    protected open val lineGlossary: Glossary get() = Glossary.Empty
+
     /** Konuşan adını öğrenir ("OLD MAN" → "old", "man"); korunacak adlar ayrıca. */
     override fun noteSpeaker(name: String) {
         name.split(' ').filter { it.length >= 2 }.forEach { names.add(it.lowercase(Locale.ROOT)) }
@@ -415,11 +422,19 @@ abstract class SentenceTranslator<C>(
         // Arama, istek ve kayıt aynı oyunla yapılır; oyun işlem sırasında değişse de sonuç başka oyuna yazılmaz.
         val game = game()
         val context = context(text, game)
-        cached(cacheKey(text, game))?.let { return it.also { remember(text, it, game) } }
+        // Sözlükte tam satır karşılığı olan cümle ("BONFIRE LIT") hizmete gitmez, önbellekten de okunmaz ([GlossaryLines]).
         val pieces = SubtitleSegmenter.split(text)
+        val ready = GlossaryLines.ready(pieces, lineGlossary)
+        if (GlossaryLines.covers(pieces, ready)) {
+            for (name in pieces.mapNotNull(SubtitleSegmenter::labelName)) noteSpeaker(name)
+            return GlossaryLines.join(pieces, ready).also { remember(text, it, game) }
+        }
+        val partlyReady = ready.any { it != null }
+        if (!partlyReady) cached(cacheKey(text, game))?.let { return it.also { remember(text, it, game) } }
         for (name in pieces.mapNotNull(SubtitleSegmenter::labelName)) noteSpeaker(name)
         val known = names.toSet() + extraNames
-        val translations = pieces.map { if (it.translate) cached(cacheKey(it.text, game)) else null }.toMutableList()
+        val translations = pieces.indices.map { ready[it] ?: if (pieces[it].translate) cached(cacheKey(pieces[it].text, game)) else null }
+            .toMutableList()
         val missing = pieces.indices.filter { pieces[it].translate && translations[it] == null }
         val sources = missing.map { SubtitleSegmenter.normalizeCase(pieces[it].text, known) }
         // Hizmetin beklemesi yalnız eksik çeviriler içindir; önbellekteki parçalar yerel motor istemez. Hata sonrası
@@ -451,6 +466,7 @@ abstract class SentenceTranslator<C>(
             else repairedEncoding(request(sources, context, game, present).also {
                 time(logName, requested)
                 recovered()
+                com.couchsubs.mobile.core.TranslationProbe.current?.noteFresh(logName)
             }, sources, game, present)
         } catch (error: AiRateLimitedException) {
             time("$logName hata", requested)
@@ -495,7 +511,8 @@ abstract class SentenceTranslator<C>(
             cache.store(cacheKey(piece, game), translated[i])
         }
         val result = pieces.indices.joinToString("") { translations[it] ?: pieces[it].text }
-        if (!local) cache.store(cacheKey(text, game), result)
+        // Sözlük karşılığı içeren satır bütünüyle saklanmaz: karşılık sözlükten okunur, öbür cümleler kendi kaydıyla gelir.
+        if (!local && !partlyReady) cache.store(cacheKey(text, game), result)
         remember(text, result, game)
         return result
     }
@@ -648,6 +665,7 @@ class DeepLTranslator(
 
     override fun cacheKey(text: String, game: String?) = DeepLMarkup.cacheKey(text, glossary)
     override val extraNames: Set<String> get() = glossary.capitalWords
+    override val lineGlossary: Glossary get() = glossary
 
     companion object {
         /** Kalıcı önbellek dosyasındaki motor adı (iPhone ile aynı). */
@@ -1221,6 +1239,8 @@ class AiTranslator(
     // Kota doldu beklemesi (CS-5KWE5M); uygulama hizmet ve anahtar başına ortak olanı verir ([QuotaHold.shared]).
     // Verilmezse bu çevirmene özel; yerel modelde kota yoktur.
     quotaHold: QuotaHold? = null,
+    // Tam satır karşılıklarının sözlüğü ([GlossaryLines]; ücretsiz çeviri ve DeepL ile aynı).
+    private val glossary: Glossary = Glossary.Empty,
 ) : SentenceTranslator<List<AiRequest.ContextLine>>(
     fallback, cache, clock, budget ?: RequestBudget.shared(provider, model, key, paidTier),
     if (provider == AiProvider.LOCAL) null else quotaHold ?: QuotaHold()
@@ -1240,6 +1260,8 @@ class AiTranslator(
     override val retriesEcho: Boolean get() = true
 
     override val logName: String get() = provider.id
+
+    override val lineGlossary: Glossary get() = glossary
 
     /** Ekran çevirisinin boş, aslıyla aynı ya da sınırı aşan yanıtı altyazı günlüğüne ([com.couchsubs.mobile.core.DropLog]). */
     private val drops = com.couchsubs.mobile.core.DropLog()
@@ -1263,7 +1285,8 @@ class AiTranslator(
     override fun cachedTranslation(text: String): String? {
         val previous = enterInstructionScope()
         return try {
-            cached(cacheKey(text, game()))
+            // Sözlükte tam satır karşılığı olan yazı önbellekten önce sözlükten gelir.
+            GlossaryLines.whole(text, glossary) ?: cached(cacheKey(text, game()))
         } finally {
             leaveInstructionScope(previous)
         }
@@ -1280,7 +1303,8 @@ class AiTranslator(
 
     private fun translateAllInCurrentScope(texts: List<String>): List<String> {
         val game = game()
-        val results = texts.map { cached(cacheKey(it, game)) }.toMutableList()
+        // Sözlükte tam satır karşılığı olan yazı ("BONFIRE LIT") hizmete gitmez.
+        val results = texts.map { GlossaryLines.whole(it, glossary) ?: cached(cacheKey(it, game)) }.toMutableList()
         val missing = texts.indices.filter { results[it] == null }
         var stopped = paused()
         for (chunk in missing.chunked(SCREEN_BATCH)) {

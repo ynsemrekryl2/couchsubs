@@ -29,6 +29,43 @@ object PhoneSteady {
     /** Okumanın grupları sohbet listesi mi (kişi adı, önizleme, bölüm başlığı). */
     fun isList(roles: List<ScreenPhoneCard.Role?>): Boolean =
         roles.any { it == ScreenPhoneCard.Role.CONTACT || it == ScreenPhoneCard.Role.PREVIEW || it == ScreenPhoneCard.Role.HEADING }
+
+    /** Telefon sayfasının türü: sohbet listesi, sohbet dışı ekranın kartları (haber, makale, fitness…) ya da öbürleri. */
+    enum class PageKind { LIST, CARDS, OTHER }
+
+    /** Okumanın grup rollerinden sayfa türü ([isList]; bütün gruplar kartsa [PageKind.CARDS]). */
+    fun pageKind(roles: List<ScreenPhoneCard.Role?>): PageKind = when {
+        isList(roles) -> PageKind.LIST
+        roles.isNotEmpty() && roles.all { it == ScreenPhoneCard.Role.CARD } -> PageKind.CARDS
+        else -> PageKind.OTHER
+    }
+
+    /** Okuma, sözcüklerinin en az bu payı gösterilen sayfada varsa aynı sayfanın yeniden okunuşudur. */
+    const val SAME_PAGE_WORDS = 0.6
+    /** Aynı sayfa sayılmak için okumada en az bu kadar sözcük (üç harf ve üstü) olmalı. */
+    const val SAME_PAGE_MIN_WORDS = 4
+
+    /** [read], gösterilen [shown] sayfanın yeniden okunuşu mu (sözcük örtüşmesi, [SAME_PAGE_WORDS]). */
+    fun samePage(shown: String, read: String): Boolean {
+        val known = TextMatch.normalize(shown).split(' ').filter { it.length >= 3 }.toHashSet()
+        val words = TextMatch.normalize(read).split(' ').filter { it.length >= 3 }
+        if (words.size < SAME_PAGE_MIN_WORDS || known.isEmpty()) return false
+        return words.count { it in known } >= words.size * SAME_PAGE_WORDS
+    }
+
+    /**
+     * Gösterilen türden [current] türüne geçmek için gereken ardışık okuma. Sohbet listesinin yalnız kart okunuşu ve
+     * kartlı sayfanın (haber makalesi) tek balon okunuşu OCR sapmasıdır, [DEGRADED_TURNS] bekler: aynı makale bir
+     * okumada üç kart, sonrakinde tek dev balon sayılıyor, TV'de çeviri kaybolup geliyor, yazı büyüyüp küçülüyordu
+     * (#1385, CS-3XU7G3). Liste ile öbür türler arası [KIND_TURNS]; liste olmayan türler arası (makaleden hava
+     * uygulamasına) tek okumada geçilir (eski kural). Mac/iPhone ve Windows ile aynı.
+     */
+    fun kindTurns(shown: PageKind, current: PageKind, shownText: String, currentText: String): Int = when {
+        shown == PageKind.LIST && current == PageKind.CARDS -> DEGRADED_TURNS
+        shown == PageKind.CARDS && current == PageKind.OTHER && samePage(shownText, currentText) -> DEGRADED_TURNS
+        shown == PageKind.LIST || current == PageKind.LIST -> KIND_TURNS
+        else -> 1
+    }
     /** Aynı mesaj sayılmak için sadeleştirilmiş iki okumanın benzerliği (Levenshtein oranı) en az bu. */
     const val SAME_MESSAGE = 0.9
     /** Kısa satırda bir harf anlamı değiştirir ("Ok" / "On"): benzer okuma yalnız bu kadar harften uzun mesajda kullanılır. */

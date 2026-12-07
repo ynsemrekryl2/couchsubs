@@ -98,6 +98,29 @@ class GameTermsTest {
         assertEquals("I smell it.", FreeTranslation.cacheKey("I smell it.", null, builtIn))
     }
 
+    /** Dinlenme noktası başlıkları (#1713): tam satır motora gitmeden hazır Türkçesini alır; cümle içindeki ad DeepL'e etiketli gider. */
+    @Test
+    fun restPointBannersUseTheirTurkishLine() {
+        val samples = listOf(
+            "BONFIRE LIT" to "KAMP ATEŞİ YAKILDI",
+            "PRIMAL BONFIRE LIT" to "İLKEL KAMP ATEŞİ YAKILDI",
+            "SCULPTOR'S IDOL FOUND" to "HEYKELTIRAŞIN PUTU BULUNDU",
+            "SCULPTOR’S IDOL FOUND" to "HEYKELTIRAŞIN PUTU BULUNDU",
+            "STARGAZER ACTIVATED" to "YILDIZ GÖZCÜSÜ ETKİNLEŞTİRİLDİ",
+        )
+        for ((english, turkish) in samples) {
+            val calls = mutableListOf<String>()
+            assertEquals(english, turkish, translate(english) { calls.add(it); "?" })
+            assertEquals(english, emptyList<String>(), calls)
+        }
+        assertEquals("lütuf noktası", builtIn.turkish("Site of Grace"))
+        assertEquals("Rest at the <x>kamp ateşi</x>.", DeepLMarkup.wrap("Rest at the bonfire.", builtIn))
+        assertEquals("Rest at the <x>Heykeltıraşın Putu</x>.", DeepLMarkup.wrap("Rest at the Sculptor's Idol.", builtIn))
+        assertEquals("Return to the <x>Yıldız Gözcüsü</x>.", DeepLMarkup.wrap("Return to the Stargazer.", builtIn))
+        assertEquals("<x>lütuf noktası</x>", DeepLMarkup.wrap("SITE OF GRACE", builtIn))
+        assertEquals(null, DeepLMarkup.wrap("The room was lit.", builtIn))
+    }
+
     /** Mac/iPhone ve Windows'la aynı iz: üç platformun önbellek anahtarları aynı kalır. */
     @Test
     fun fingerprintMatchesTheOtherPlatforms() {
@@ -105,6 +128,6 @@ class GameTermsTest {
     }
 
     private companion object {
-        const val EXPECTED_FINGERPRINT = "g596d6ac2"
+        const val EXPECTED_FINGERPRINT = "gc973aef2"
     }
 }

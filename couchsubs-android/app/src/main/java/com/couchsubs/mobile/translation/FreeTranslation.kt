@@ -75,6 +75,7 @@ class TranslationCache(private val file: File? = null, limit: Int = DEFAULT_LIMI
             return null
         }
         entries[key] = entry.first to ++tick
+        com.couchsubs.mobile.core.TranslationProbe.current?.noteHit()
         entry.first
     }
 
@@ -691,6 +692,11 @@ class FreeLineTranslator(
     clock: () -> Long = System::currentTimeMillis,
     private val engine: (String) -> String,
 ) : TextTranslator {
+    companion object {
+        /** Günlükteki motor adı ([com.couchsubs.mobile.core.TranslationSources]; Mac/iPhone ve Windows'ta da "ücretsiz"). */
+        const val FREE_ENGINE = "ücretsiz"
+    }
+
     private val recent = RecentLines(clock)
     private val names = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     /** Cümle içinde çeviriden korunan konuşan adları (#287). */
@@ -723,10 +729,18 @@ class FreeLineTranslator(
     private fun translateSentence(sentence: String, context: String?): String {
         // Konuşan etiketlerinden öğrenilen adlar cümle içinde de korunur ("Price, get down!"; #287).
         val terms = glossary.keepingNames(speakers.protected, if (context == null) sentence else context + "\n" + sentence)
+        // Sözlükte tam satır karşılığı olan cümle önbelleğe bakılmadan sözlükten gelir (sonuç aynı; günlükte "sözlük" sayılır).
+        terms.line(sentence)?.let {
+            com.couchsubs.mobile.core.TranslationProbe.current?.noteGlossary()
+            return TurkishPostEdit.apply(sentence, it)
+        }
         val key = FreeTranslation.cacheKey(sentence, context, terms)
         cache.get(key)?.let { return it }
         val known = names.toSet() + terms.capitalWords
-        val result = FreeTranslation.translate(sentence, context, terms, { SubtitleSegmenter.normalizeCase(it, known) }, engine)
+        val result = FreeTranslation.translate(sentence, context, terms, { SubtitleSegmenter.normalizeCase(it, known) }) { input ->
+            com.couchsubs.mobile.core.TranslationProbe.current?.noteFresh(FREE_ENGINE)
+            engine(input)
+        }
         cache.store(key, result)
         return result
     }

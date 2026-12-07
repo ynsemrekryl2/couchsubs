@@ -342,4 +342,21 @@ enum UiCommands {
         }
         return sections.count >= 2
     }
+
+    /// Satırlardan biri haritanın tuş çubuğu komutunu ("RECENTER", "2D VIEW", "ADD MARKER", "SET DESTINATION") sözcük olarak
+    /// içeriyor mu: yazı tanıma tuş çubuğunu yanındaki yer adıyla tek satır okusa da ("STREETWEAR Bayside RECENTER 2D VIEW";
+    /// `isMapScreen` yalnız parçanın tamamına bakar). Hazır mesaj alanının harita okuması için (`ScreenTextKind.dropsMapBar`,
+    /// #1717). Windows ve Android aynı.
+    static func mentionsMapBar(_ lines: [String]) -> Bool {
+        let posix = Locale(identifier: "en_US_POSIX")
+        for line in lines {
+            let words = line.uppercased(with: posix)
+                .split(whereSeparator: { $0 == " " || $0 == ButtonIcons.marker || $0 == "/" })
+                .map { word in String(word.filter { $0.isLetter || $0.isNumber }) }
+                .filter { !$0.isEmpty }
+            let joined = " " + words.joined(separator: " ") + " "
+            if mapHints.contains(where: { joined.contains(" " + $0 + " ") }) { return true }
+        }
+        return false
+    }
 }

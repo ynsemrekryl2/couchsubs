@@ -160,6 +160,21 @@ object PlayedGame {
         publish()
     }
 
+    /**
+     * "Seçimi kaldır": elle seçilen oyun bırakılır, bu konsolda hatırlanan oyun da silinir; oyun yine paketten ya da
+     * konsolun bildirdiğinden tanınır (#1731: seçim kaldırılamıyordu, Xbox'ta hatırlanan oyun her oturumda kendiliğinden
+     * kullanılıyordu). iPhone, Mac ve Windows aynı.
+     */
+    fun clear() {
+        sense.choose(null)
+        val console = console
+        val settings = settings
+        if (console != null && settings != null) settings.forgetGame(console)
+        log(GameSense.CLEARED_LOG)
+        LiveState.update { it.copy(askingGame = false) }
+        publish()
+    }
+
     /** "Değiştir": kart elle açılır. */
     fun ask() {
         sense.markAsked()

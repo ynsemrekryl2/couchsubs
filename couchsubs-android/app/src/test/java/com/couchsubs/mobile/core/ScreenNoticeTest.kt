@@ -69,4 +69,27 @@ class ScreenNoticeTest {
         assertTrue(ScreenNotices.isNotice("auto-notice-3"))
         assertFalse(ScreenNotices.isNotice("auto-3"))
     }
+
+    /**
+     * Telefon varken kenar bildirimi toptan kesilmez: yalnız telefona (payıyla) değen düşer, öbür yandaki
+     * çevrilir; telefonun yeri henüz bilinmiyorsa hiçbiri okunmaz (Windows ScreenNoticeTests ve Mac aynı).
+     */
+    @Test
+    fun areasToReadDropsOnlyNoticesTouchingThePhone() {
+        val under = ExtraArea(id = "auto-notice-1", name = "Notice",
+            region = CropRegion(top = 0.86, bottom = 0.92, left = 0.70, right = 0.96), auto = true)
+        val beside = ExtraArea(id = "auto-notice-2", name = "Notice",
+            region = CropRegion(top = 0.40, bottom = 0.43, left = 0.02, right = 0.28), auto = true)
+        val all = listOf(under, beside)
+        val phone = CropRegion(top = 0.45, bottom = 0.86, left = 0.55, right = 0.98)
+        // Telefon yoksa hepsi okunur.
+        assertEquals(listOf("auto-notice-1", "auto-notice-2"),
+            ScreenNotices.areasToRead(all, phonePresent = false, phone = null).map { it.id })
+        // Telefon var: yalnız telefona (payıyla) değen düşer, öbür yandaki çevrilir.
+        assertEquals(listOf("auto-notice-2"),
+            ScreenNotices.areasToRead(all, phonePresent = true, phone = phone).map { it.id })
+        // Telefon var ama yeri henüz bilinmiyorsa üstüne çizilmesin: hiçbiri okunmaz.
+        assertEquals(emptyList<String>(),
+            ScreenNotices.areasToRead(all, phonePresent = true, phone = null).map { it.id })
+    }
 }

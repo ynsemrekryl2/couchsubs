@@ -1,5 +1,5 @@
 {
-  "about": "Konuşmanın başında kesmeyle okunan \"'II\" (\"I'll\"ın baştaki I'sı kaçmış; #1443 beta.113: \"Stranger: 'II bet you did.\") I'll yazılır. Satır başındaki konuşma işaretinin okunuşu ve aynı repliğin iki okunuşunun birbirinin yerine geçmesi (GitHub #1443; #1576 beta.120 GTA 6: renkli konuşan adı \"I\", \"I.\", \"I:\", \"I -\", \"I, Ili.\", \"I h:\", \"f.\" okunuyor, satır TV'ye başında bu işaretle gidiyordu; beta.121: \"Y\", \"(Y.\", \"yr\", \"h' y\" okunuşu da; GTA 6, Windows beta.112 günlüğünden sentetik örnekler). Mac/iPhone SpeakerMarkTests.swift, Windows SpeakerMarkTests.cs ve Android SpeakerMarkTest.kt bu dosyayı okur. clean: OcrNoise.clean (tek parça okunan satır); joined: OcrNoise.withoutLeadingMark (ayrı okunan işaret parçasının satır birleşince yapıştığı hali); pool: LinePool.accepts; stabilizer: okumalar 100 ms arayla verilir, boş olmayan tepkiler (tür: metin) sırayla. #1443 beta.113 (GTA 6, Windows): işarete yapışan tire, alt çizgi, tırnak ve madde imi (\".1-\", \"1_•\", \"lil.--\", \"Ill..\\\"\", \"•I\") de işarettir. speaker: SpeakerPrefix.parse (renkli adın iki noktası \"):\" okunuyor; \"Karin):\" adı \"Karin\"). prefixedReread: SubtitlePipeline.isPrefixedReread (az önce çevrilen cümlenin başına çöp ya da bozuk okunmuş konuşan adı eklenmiş hali yeni satır değildir, yeniden çevrilmez).",
+  "about": "Konuşmanın başında kesmeyle okunan \"'II\" (\"I'll\"ın baştaki I'sı kaçmış; #1443 beta.113: \"Stranger: 'II bet you did.\") I'll yazılır. Satır başındaki konuşma işaretinin okunuşu ve aynı repliğin iki okunuşunun birbirinin yerine geçmesi (GitHub #1443; #1576 beta.120 GTA 6: renkli konuşan adı \"I\", \"I.\", \"I:\", \"I -\", \"I, Ili.\", \"I h:\", \"f.\" okunuyor, satır TV'ye başında bu işaretle gidiyordu; beta.121: \"Y\", \"(Y.\", \"yr\", \"h' y\" okunuşu da; GTA 6, Windows beta.112 günlüğünden sentetik örnekler). Mac/iPhone SpeakerMarkTests.swift, Windows SpeakerMarkTests.cs ve Android SpeakerMarkTest.kt bu dosyayı okur. clean: OcrNoise.clean (tek parça okunan satır); joined: OcrNoise.withoutLeadingMark (ayrı okunan işaret parçasının satır birleşince yapıştığı hali); pool: LinePool.accepts; stabilizer: okumalar 100 ms arayla verilir, boş olmayan tepkiler (tür: metin) sırayla. #1443 beta.113 (GTA 6, Windows): işarete yapışan tire, alt çizgi, tırnak ve madde imi (\".1-\", \"1_•\", \"lil.--\", \"Ill..\\\"\", \"•I\") de işarettir. speaker: SpeakerPrefix.parse (renkli adın iki noktası \"):\" okunuyor; \"Karin):\" adı \"Karin\"). prefixedReread: SubtitlePipeline.isPrefixedReread (az önce çevrilen cümlenin başına çöp ya da bozuk okunmuş konuşan adı eklenmiş hali yeni satır değildir, yeniden çevrilmez). trailing: OcrNoise.withoutTrailingMark (satır sonundaki eşsiz kapanış imi; others: okumanın öbür satırları; #1735 beta.124 \"You in?)\").",
   "clean": [
     { "in": "It: Oh, fuck.", "out": "Oh, fuck." },
     { "in": "II Let's go.", "out": "Let's go." },
@@ -94,9 +94,26 @@
     { "in": "J Lucia: All that,", "out": "Lucia: All that," },
     { "in": "(Laughs) Come here.", "out": "(Laughs) Come here." },
     { "in": "J Lucia was here.", "out": "J Lucia was here." },
-    { "in": "'III get you some money for the ride.", "out": "I'll get you some money for the ride." }
+    { "in": "'III get you some money for the ride.", "out": "I'll get you some money for the ride." },
+    { "in": "I .utia: Thank you.", "out": "Thank you." },
+    { "in": "Aru t-es: He's fun. He's fun.", "out": "He's fun. He's fun." },
+    { "in": "I -Ion zo: Y o, I don't know, man.", "out": "Y o, I don't know, man." },
+    { "in": "And' ds: And you guys got our room sorted?", "out": "And you guys got our room sorted?" },
+    { "in": "res: Holy shit. How did I find the one guy in Vice City who", "out": "Holy shit. How did I find the one guy in Vice City who" },
+    { "in": "At Adréq• I don't know, man! They don't tell me shit!", "out": "I don't know, man! They don't tell me shit!" },
+    { "in": "( -Irirniinal: 'Ey, yo! Get the fuck out my car, bitch!", "out": "'Ey, yo! Get the fuck out my car, bitch!" },
+    { "in": "Kat fill: And we got clean cars parked near each of the banks in", "out": "Kat fill: And we got clean cars parked near each of the banks in" },
+    { "in": "Hostage taker: In Spanish: What the fuck?", "out": "Hostage taker: In Spanish: What the fuck?" },
+    { "in": "Jas-on: Lu? Lu, are you there?", "out": "Jas-on: Lu? Lu, are you there?" },
+    { "in": "(Sighs): Okay, let's go.", "out": "(Sighs): Okay, let's go." },
+    { "in": "Here's how: Go left at the light.", "out": "Here's how: Go left at the light." },
+    { "in": "Andrés: You want some more? There's a little bit left here.", "out": "Andrés: You want some more? There's a little bit left here." },
+    { "in": "res: ok", "out": "res: ok" }
   ],
   "joined": [
+    { "in": "[i Little digging, I should be able to figure out", "out": "Little digging, I should be able to figure out" },
+    { "in": "[l Get down!", "out": "Get down!" },
+    { "in": "(I Want You is a song.", "out": "(I Want You is a song." },
     { "in": "It: Oh, fuck.", "out": "Oh, fuck." },
     { "in": "It: I don't know.", "out": "I don't know." },
     { "in": "It: what now?", "out": "It: what now?" },
@@ -161,6 +178,32 @@
     { "source": "Okay. Let's go.", "previous": "Let's go.", "reread": false },
     { "source": "Staff Member: Hey!", "previous": "Hey!", "reread": false },
     { "source": "Oh, you're not leaving?", "previous": "You're not leaving?", "reread": false },
-    { "source": "Look now! You're not fucking with me!", "previous": "You're not fucking with me!", "reread": false }
+    { "source": "Look now! You're not fucking with me!", "previous": "You're not fucking with me!", "reread": false },
+    { "source": "Andre, Hey easy, tiger. Easy, tiger.", "previous": "Hey easy, tiger. Easy, tiger.", "reread": true },
+    { "source": "Andres See, I told you.\nI'm testing through the roof in eighteen-thirty.", "previous": "See, I told you.\nI'm testing through the roof in eighteen-thirty.", "reread": true },
+    { "source": "Andre Thank you. Thank you.", "previous": "Andrés: Thank you. Thank you.", "reread": true },
+    { "source": "Okay Let's go now.", "previous": "Let's go now.", "reread": false },
+    { "source": "Lucia Where is it now?", "previous": "Jason: Where is it now?", "reread": false },
+    { "source": "Andres see, I told you.", "previous": "See, I told you.", "reread": false }
+  ],
+  "trailing": [
+    {"in": "Yeah. Underwater, total darkness, tight spaces. You in?)", "others": "", "out": "Yeah. Underwater, total darkness, tight spaces. You in?"},
+    {"in": "Oh, doing a little shopping, huh? Yen!)", "others": "", "out": "Oh, doing a little shopping, huh? Yen!"},
+    {"in": "You finally tell me, you were in Merryweather, weren't )", "others": "", "out": "You finally tell me, you were in Merryweather, weren't"},
+    {"in": "I told Brian he's not getting the rent until he fixes m)", "others": "", "out": "I told Brian he's not getting the rent until he fixes m"},
+    {"in": "Sure, if you still want it, ]", "others": "", "out": "Sure, if you still want it,"},
+    {"in": "You in? |", "others": "", "out": "You in?"},
+    {"in": "Hold on, I'm coming!|", "others": "", "out": "Hold on, I'm coming!"},
+    {"in": "Mamma. 1", "others": "", "out": "Mamma."},
+    {"in": "KETTLEBELL SWINGS)", "others": "", "out": "KETTLEBELL SWINGS"},
+    {"in": "FARMER: [nervous yelp]", "others": "", "out": "FARMER: [nervous yelp]"},
+    {"in": "CAPACITY (FULL)", "others": "", "out": "CAPACITY (FULL)"},
+    {"in": "Remy Herbert (Silver)", "others": "", "out": "Remy Herbert (Silver)"},
+    {"in": "[DAVY!]", "others": "", "out": "[DAVY!]"},
+    {"in": "See you later :)", "others": "", "out": "See you later :)"},
+    {"in": "Chapter 1", "others": "", "out": "Chapter 1"},
+    {"in": "coughs)", "others": "(Laughs and", "out": "coughs)"},
+    {"in": "4)", "others": "", "out": "4)"},
+    {"in": ")", "others": "", "out": ")"}
   ]
 }

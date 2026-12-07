@@ -33,6 +33,11 @@ public class AdbConnectionTests
         public Func<string, string?>? ReplyFor { get; set; }
         /// <summary>Bu önekle açılan hizmete hiç yanıt verilmez (TV takıldı).</summary>
         public string? HangOn { get; set; }
+        /// <summary>Android 7 öncesi TV: <c>cmd</c> yok, exec: hemen "cmd: not found" yazıp kapanır.</summary>
+        public bool NoCmd { get; set; }
+        /// <summary>sync: ile gönderilen dosyalar (yol, içerik).</summary>
+        public Dictionary<string, byte[]> Pushed { get; } = [];
+        private readonly MemoryStream syncBuffer = new();
         private Task? serving;
 
         public FakeAdbd() => listener.Start();
@@ -81,7 +86,16 @@ public class AdbConnectionTests
                         OpenedServices.Add(OpenedService);
                         if (HangOn is not null && OpenedService.StartsWith(HangOn, StringComparison.Ordinal)) break;
                         await Send(AdbConnection.Okay, 77, packet.Arg0, []);
-                        if (!OpenedService.StartsWith("exec:"))
+                        if (OpenedService == "sync:")
+                        {
+                            syncBuffer.SetLength(0);
+                        }
+                        else if (NoCmd && OpenedService.StartsWith("exec:cmd "))
+                        {
+                            await Send(AdbConnection.Wrte, 77, packet.Arg0, Encoding.UTF8.GetBytes("/system/bin/sh: cmd: not found\n"));
+                            await Send(AdbConnection.Clse, 77, packet.Arg0, []);
+                        }
+                        else if (!OpenedService.StartsWith("exec:"))
                         {
                             var reply = ReplyFor?.Invoke(OpenedService) ?? Reply;
                             await Send(AdbConnection.Wrte, 77, packet.Arg0, Encoding.UTF8.GetBytes(reply));
@@ -92,6 +106,21 @@ public class AdbConnectionTests
                             await Send(AdbConnection.Wrte, 77, packet.Arg0, Encoding.UTF8.GetBytes(Reply));
                             await Send(AdbConnection.Clse, 77, packet.Arg0, []);
                         }
+                        break;
+                    case AdbConnection.Wrte when OpenedService == "sync:":
+                        syncBuffer.Write(packet.Data);
+                        await Send(AdbConnection.Okay, 77, packet.Arg0, []);
+                        if (ParseSync(syncBuffer.ToArray()) is { } pushed)
+                        {
+                            Pushed[pushed.Path] = pushed.Data;
+                            await Send(AdbConnection.Wrte, 77, packet.Arg0, [.. "OKAY"u8, 0, 0, 0, 0]);
+                        }
+                        break;
+                    case AdbConnection.Wrte when NoCmd && OpenedService!.StartsWith("exec:cmd ", StringComparison.Ordinal):
+                        break; // hizmet zaten kapandı
+                    case AdbConnection.Clse when OpenedService == "sync:":
+                        // sync: hizmetini istemci kapatır; adbd gibi CLSE ile karşılık ver.
+                        await Send(AdbConnection.Clse, 77, packet.Arg0, []);
                         break;
                     case AdbConnection.Wrte:
                         ReceivedData.Write(packet.Data);
@@ -104,6 +133,25 @@ public class AdbConnectionTests
                         break;
                 }
             }
+        }
+
+        /// <summary>SEND "yol,kip" + DATA… + DONE tamamsa (yol, içerik).</summary>
+        private static (string Path, byte[] Data)? ParseSync(byte[] bytes)
+        {
+            var offset = 0;
+            string? path = null;
+            var data = new MemoryStream();
+            while (offset + 8 <= bytes.Length)
+            {
+                var id = Encoding.ASCII.GetString(bytes, offset, 4);
+                var length = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset + 4));
+                if (id == "DONE") return path is null ? null : (path, data.ToArray());
+                if (offset + 8 + length > bytes.Length) return null;
+                if (id == "SEND") path = Encoding.UTF8.GetString(bytes, offset + 8, length).Split(',')[0];
+                else if (id == "DATA") data.Write(bytes, offset + 8, length);
+                offset += 8 + length;
+            }
+            return null;
         }
 
         private static long ExpectedLength(string service) =>
@@ -257,6 +305,38 @@ public class AdbConnectionTests
         var open = tv.OpenedServices.IndexOf("shell:am start -n com.couchsubs.tv/.MainActivity");
         Assert.True(stop >= 0 && install > stop && open > install, string.Join(" | ", tv.OpenedServices));
     }
+
+    /// <summary>
+    /// #1697: Android 7 öncesi TV'de (sideload APK Android 5.1'den kurulur) <c>cmd</c> yok; masaüstü "cmd: not found" ile
+    /// kurulumu bitiriyordu. Artık APK sync: ile gönderilip <c>pm install</c> ile kuruluyor (telefonlardaki gibi).
+    /// </summary>
+    [Fact]
+    public async Task OldAndroidWithoutCmdGetsApkPushedAndPmInstalled()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var apk = Path.Combine(dir, "couchsubs.apk");
+        var bytes = RandomNumberGenerator.GetBytes(150_000);
+        await File.WriteAllBytesAsync(apk, bytes);
+        using var key = AndroidTvInstaller.LoadOrCreateKey(dir);
+        await using var tv = new FakeAdbd { TrustedKey = key, NoCmd = true };
+        tv.Serve();
+        var (version, installed) = await new AndroidTvInstaller("127.0.0.1", dir, tv.Port).EnsureInstalledAsync(apk, "0.9.134");
+        Assert.True(installed);
+        Assert.Equal("0.9.134", version);
+        Assert.Equal(bytes, tv.Pushed[AndroidTvInstaller.TempApk]);
+        var install = tv.OpenedServices.IndexOf($"shell:pm install -r {AndroidTvInstaller.TempApk}");
+        Assert.True(install > tv.OpenedServices.IndexOf("sync:"), string.Join(" | ", tv.OpenedServices));
+        Assert.Contains($"shell:rm -f {AndroidTvInstaller.TempApk}", tv.OpenedServices);
+        Assert.True(tv.OpenedServices.IndexOf("shell:am start -n com.couchsubs.tv/.MainActivity") > install);
+    }
+
+    [Theory]
+    [InlineData("/system/bin/sh: cmd: not found\n", true)]
+    [InlineData("exec: InstallFailed: exec:cmd package install -r -S 10 açılamadı", true)]
+    [InlineData("Success\n", false)]
+    [InlineData("Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]\n", false)]
+    public void StreamInstallUnsupportedMatchesPhones(string output, bool unsupported) =>
+        Assert.Equal(unsupported, AndroidTvInstaller.StreamInstallUnsupported(output));
 
     /// <summary>İlk kurulumda kapatılacak uygulama yok: force-stop gönderilmez.</summary>
     [Fact]

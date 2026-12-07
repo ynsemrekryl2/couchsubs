@@ -62,6 +62,10 @@ private struct GamePickerCard: View {
                 Button("Don't Ask") { choice.dismiss() }
                     .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
             }
+            // Seçilen oyun kaldırılabilir; oyun yine paketten ya da konsoldan tanınır (#1731).
+            Button("Clear Selection") { choice.clear() }
+                .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
+                .help(Text("The game is detected automatically from packs or the console."))
         }
         .frame(width: 560)
         .dsElevation(.raised, in: RoundedRectangle(cornerRadius: DS.radius("card"), style: .continuous))

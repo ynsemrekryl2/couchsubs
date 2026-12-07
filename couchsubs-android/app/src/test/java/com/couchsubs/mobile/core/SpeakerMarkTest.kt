@@ -32,6 +32,23 @@ class SpeakerMarkTest {
         }
     }
 
+    /** Satır sonundaki eşsiz kapanış imi ("You in?)") atılır; eşli parantez ve gülen yüz kalır (#1735 beta.124). */
+    @Test fun trailingCloserIsDropped() {
+        for (vector in objects("trailing")) {
+            assertEquals(vector.getString("in"), vector.getString("out"), OcrNoise.withoutTrailingMark(vector.getString("in"), vector.getString("others")))
+        }
+    }
+
+    /** Ayrı okunan ")" satır birleşince cümleye yapışmaz; iki satıra bölünen parantez ("(Laughs and" / "coughs)") kalır. */
+    @Test fun readingDropsTrailingCloser() {
+        val split = Reading(listOf(TextLine("Lucia: Yeah. You in?", TextBox(0.30, 0.80, 0.60, 0.85)), TextLine(")", TextBox(0.61, 0.80, 0.62, 0.85))))
+        assertEquals(listOf("Lucia: Yeah. You in?"), split.withoutOcrNoise().joiningRows().withoutLeadingMarks().lines.map { it.text })
+        val glued = Reading(listOf(TextLine("Lucia: Yeah. You in?)", TextBox(0.30, 0.80, 0.60, 0.85))))
+        assertEquals(listOf("Lucia: Yeah. You in?"), glued.withoutOcrNoise().lines.map { it.text })
+        val wrapped = Reading(listOf(TextLine("(Laughs and", TextBox(0.30, 0.80, 0.60, 0.85)), TextLine("coughs)", TextBox(0.30, 0.86, 0.50, 0.91))))
+        assertEquals(listOf("(Laughs and", "coughs)"), wrapped.withoutOcrNoise().lines.map { it.text })
+    }
+
     @Test fun joiningRowsKeepsMarkOutOfSentence() {
         val reading = Reading(listOf(TextLine("II", TextBox(0.10, 0.80, 0.12, 0.85)), TextLine("Let's go.", TextBox(0.13, 0.80, 0.30, 0.85))))
         assertEquals(listOf("Let's go."), reading.withoutOcrNoise().joiningRows().withoutLeadingMarks().lines.map { it.text })

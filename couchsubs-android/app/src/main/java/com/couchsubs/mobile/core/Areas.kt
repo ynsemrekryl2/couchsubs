@@ -615,8 +615,11 @@ class RegionWatcher(
                 !MissionCard.inHelpCorner(card.all.map { lines[it].box!! }.reduce { a, b -> a.union(b) }.placedIn(region.box))
             }
             return Candidate(paragraphs, box, lineHeight, key, cut, blocks, textKey(paragraphs), missionCard = missionCard,
-                unsure = unsure)
+                unsure = unsure, cardTrace = MissionCard.trace(lines, cards, groups, region.box))
         }
+
+        /** Aynı alanın aynı kartı için [Candidate.cardTrace] satırı en çok bu kadar ms'de bir yazılır (#1717). */
+        const val CARD_TRACE_MS = 15_000L
 
         /** Kısa etiket satırı: en çok bu kadar sözcük. */
         private const val LABEL_WORDS = 5
@@ -1326,7 +1329,7 @@ class RegionWatcher(
          * Menüdeki otomatik alanla kesişen hazır alan o turda okunmaz: haritanın tuş listesi iki alana bölünüp bölünme
          * yerindeki satır ("ADD MARKER") çevrilmiyordu (beta.100; Mac/Windows ile aynı).
          */
-        internal fun yieldingPresets(areas: List<ExtraArea>): List<ExtraArea> {
+        internal fun yieldingPresets(areas: List<ExtraArea>, map: Boolean = false): List<ExtraArea> {
             // Menü dışındaki otomatik alan da (#1391): hazır alanlar artık dedektörde dışlanmıyor; haritanın konum kartı
             // (dükkân, garaj açıklaması) sağdaki mesaj alanına taşınca kart iki alana bölünüyordu: otomatik alan cümlenin
             // solunu, hazır alan sağdaki kesik parçaları ("ctibles, like", "nd") ayrı ayrı çeviriyordu ("Hayır!"); örtü
@@ -1337,36 +1340,63 @@ class RegionWatcher(
             // Menü ya da harita düzeni sürerken (menüde otomatik alan varken) hazır alanlar hiç okunmaz (#1365 beta.105):
             // ekranın yazıları menü alanlarında okunuyor; hazır yardım/mesaj alanı aynı ekranı yeniden okuyup listenin
             // satırlarını haritanın üstünde yüzen ikiz kutulara, kartın üstüne yarım örtülere yazıyordu.
-            val presets = areas.filter { GameAreaPresets.isPreset(it.id) }.map { it.region }
-            if (presets.isEmpty()) return areas
-            if (areas.any { it.auto && it.menu }) return areas.filter { !GameAreaPresets.isPreset(it.id) }
+            //
+            // Kenar bildirimi ([ScreenNotices]) kullanıcının kendi ek alanının içinde kalıyorsa (alanının en az
+            // [PRESET_INSIDE_SHARE]'i) okunmaz; kartı kendi alan okur (CS-6KK497, Mac beta.123: GTA 6 sağ alttaki mesaj kartı
+            // hem kullanıcının "Telefon" alanında hem kenar bildirimi alanında çevrilip aynı yere farklı boyda iki ikiz kutu
+            // çiziliyordu).
+            //
+            // Otomatik alan (kenar bildirimi de) yalnız bu turda gerçekten okunan hazır alana yol verir (#1717, beta.124
+            // günlüğü CS-T5EBG4): #1738 mesaj alanını y 0,98'e uzatınca sağ alttaki mesaj kartının kenar bildirimi alanı
+            // hazır alanın içinde kaldı ve okunmadı; hazır alan da o sırada başka bir otomatik alana yol verdiği için kartı
+            // hiç kimse okumuyor, gelen mesajlar çevrilmeden kayboluyordu.
+            //
+            // Harita ekrandayken ([map]: son [MAP_TEXT_HOLD_MS] içinde haritanın yazısı okundu, menü sayılmayan harita da;
+            // #1664) otomatik alan hazır alanın içinde sayılmaz: haritanın sağ alttaki tuş çubuğu ("RECENTER … EXIT")
+            // beta.123'teki gibi otomatik alanda okunur. Uzatılan mesaj alanı onu okuyunca örtüler iki kat boyda (5,6-6,4 ×
+            // satır aralığı 4,8) çizilip komşu tuşların yazısını kapatıyordu (#1717). Windows ve Mac/iPhone aynı.
             fun overlap(a: CropRegion, b: CropRegion): Pair<Double, Double> =
                 maxOf(0.0, minOf(a.right, b.right) - maxOf(a.left, b.left)) to
                     maxOf(0.0, minOf(a.bottom, b.bottom) - maxOf(a.top, b.top))
-            fun insidePreset(area: ExtraArea): Boolean {
+            fun inside(r: CropRegion, others: List<CropRegion>): Boolean {
+                val size = maxOf(1e-9, (r.right - r.left) * (r.bottom - r.top))
+                return others.any { o ->
+                    val (w, h) = overlap(r, o)
+                    w * h >= PRESET_INSIDE_SHARE * size
+                }
+            }
+            val owns = areas.filter { isOwnArea(it) }.map { it.region }
+            val areas = if (owns.isEmpty()) areas else areas.filter { !(ScreenNotices.isNotice(it.id) && inside(it.region, owns)) }
+            val presets = areas.filter { GameAreaPresets.isPreset(it.id) }.map { it.region }
+            if (presets.isEmpty()) return areas
+            if (areas.any { it.auto && it.menu }) return areas.filter { !GameAreaPresets.isPreset(it.id) }
+            fun insidePreset(area: ExtraArea, among: List<CropRegion>): Boolean {
                 val r = area.region
                 val size = maxOf(1e-9, (r.right - r.left) * (r.bottom - r.top))
-                return !area.menu && presets.any { p ->
+                return !area.menu && !map && among.any { p ->
                     val (w, h) = overlap(r, p)
                     w * h >= PRESET_INSIDE_SHARE * size
                 }
             }
-            val autos = areas.filter { it.auto && !insidePreset(it) }
+            val autos = areas.filter { it.auto && !insidePreset(it, presets) }
+            fun reads(preset: ExtraArea): Boolean = autos.none { a ->
+                val (w, h) = overlap(a.region, preset.region)
+                if (a.menu) w > 0 && h > 0
+                else w >= 1.0 / ScreenTextDetector.COLUMNS && h >= 1.0 / ScreenTextDetector.ROWS
+            }
+            val read = areas.filter { GameAreaPresets.isPreset(it.id) && reads(it) }.map { it.id }.toSet()
+            val readRegions = areas.filter { it.id in read }.map { it.region }
             return areas.filter { area ->
-                if (GameAreaPresets.isPreset(area.id)) {
-                    autos.none { a ->
-                        val (w, h) = overlap(a.region, area.region)
-                        if (a.menu) w > 0 && h > 0
-                        else w >= 1.0 / ScreenTextDetector.COLUMNS && h >= 1.0 / ScreenTextDetector.ROWS
-                    }
-                } else {
-                    !(area.auto && insidePreset(area))
-                }
+                if (GameAreaPresets.isPreset(area.id)) area.id in read else !(area.auto && insidePreset(area, readRegions))
             }
         }
 
         /** Otomatik alanın en az bu kadarı hazır alanın içindeyse hazır alan okur ([yieldingPresets]). */
         const val PRESET_INSIDE_SHARE = 0.8
+
+        /** Kullanıcının kendi ek alanı: otomatik bulunmamış, hazır alan ve görev satırı değil. */
+        internal fun isOwnArea(area: ExtraArea): Boolean =
+            !area.auto && !GameAreaPresets.isPreset(area.id) && area.id != MissionLine.AREA_ID && !ScreenNotices.isNotice(area.id)
 
         /** Satır alanın sol kenarına (karenin kenarı değilse) [AREA_EDGE_TILES] karodan yakın değiyor (hazır mesaj alanı, #1391). */
         internal fun cutAtAreaLeftEdge(line: TextLine, region: CropRegion): Boolean {
@@ -1542,6 +1572,21 @@ class RegionWatcher(
         return true
     }
 
+    /**
+     * Son [MAP_TEXT_HOLD_MS] içinde bir alan haritanın yazısını ("RECENTER", "SET DESTINATION", "ADD MARKER";
+     * [UiCommands.isMapScreen]) okudu: ekranda harita var. Altyazı hattı bu sırada satırları menüdeki gibi bekletir
+     * ([MenuHeldSender]). Dedektör yan liste paneli olmayan haritayı menü saymıyordu (#1664); harita açıkken altyazı alanına
+     * düşen yer adları ("Tequesta Retreat", "Gambit Bay", "Little Cuba", kesik "horn Station Garag") altyazı sanılıp
+     * çevriliyordu (GitHub #1735, Windows beta.123 günlüğü 7 Ara). Yalnız süreye bakılır: haritanın yazısını okumuş hazır alan
+     * sonra boş okununca listede kalabildiği için ([mapText]) altyazıyı uzun süre bekletmesin. Mac/iPhone ve Windows
+     * (MapRecentlyRead) aynı.
+     */
+    val mapRecentlyRead: Boolean
+        get() {
+            val at = mapTextAt ?: return false
+            return clock() - at <= MAP_TEXT_HOLD_MS
+        }
+
     /** Artık okunmayan alanlar haritanın yazısını okuyan alanlardan çıkar ([mapText]). */
     internal fun keepMapAreas(ids: Set<String>) {
         synchronized(mapAreas) { mapAreas.retainAll(ids) }
@@ -1566,6 +1611,8 @@ class RegionWatcher(
         val missionCard: Boolean = false,
         /** Menüde güveni düşük okunduğu için çeviriye gönderilmeyen satırlar ([ScreenTextNoise.isUnsure]; günlük için). */
         val unsure: List<String> = emptyList(),
+        /** Harita kartının tanı satırı ([MissionCard.trace], #1717); kart ya da kart adayı yoksa null. */
+        val cardTrace: String? = null,
     )
 
     private class State {
@@ -1687,6 +1734,26 @@ class RegionWatcher(
     private val drops = DropLog(clock)
     /** Bozuk okunduğu için çeviriye gönderilmeyen parçaların günlüğü, seyreltilmiş ([ReadPlausibility]; GitHub #1293). */
     private val implausibleLog = ReadPlausibility.Log(clock)
+    /** Kart tanı satırlarının son yazıldığı an, anahtar alan ve kartın başlığı ([cardTraceDue]). */
+    private val cardTraces = HashMap<String, Long>()
+
+    /**
+     * Kart tanı satırı ([Candidate.cardTrace], #1717) yazılsın mı: anahtar alan ve kartın başlığı (satırın ilk iki
+     * noktasına kadar), her anahtar [CARD_TRACE_MS]'de bir. Windows ve Mac/iPhone aynı; kalıcı ceviri.log'a
+     * [com.couchsubs.mobile.translation.DiagnosticThrottle] üstünden gider.
+     */
+    private fun cardTraceDue(area: String, trace: String): Boolean {
+        val colon = trace.indexOf("\": ")
+        val key = area + "|" + (if (colon < 0) trace else trace.substring(0, colon))
+        val time = clock()
+        synchronized(cardTraces) {
+            val last = cardTraces[key]
+            if (last != null && time >= last && time - last < CARD_TRACE_MS) return false
+            if (cardTraces.size > 128) cardTraces.clear()
+            cardTraces[key] = time
+            return true
+        }
+    }
     /** Telefonun sessiz yolları ([PhoneTrace]): ayrı sınır, telefon her açılışta yeniden başlamaz. */
     private val phoneTrace = DropLog(clock)
 
@@ -1914,12 +1981,14 @@ class RegionWatcher(
     /** Bir tur: kaldırılan alanların kutusu kalkar, her açık alan gerekirse okunur ve kararlı yazısı çevrilir. */
     fun pass(offeredIds: Set<String>, offered: List<Pair<ExtraArea, Crop>>, started: Int = session) {
         val wantedAreas = offered.map { it.first }.filter { wanted(it) }
-        val kept = yieldingPresets(wantedAreas).map { it.id }.toSet()
+        val kept = yieldingPresets(wantedAreas, mapRecentlyRead).map { it.id }.toSet()
         // Tanı (#1391): ekran yazısına yol veren hazır alan ve hazır alanın içinde kaldığı için okunmayan otomatik alan.
         val yielded = wantedAreas.filter { it.id !in kept }.map { it.id }.toSet()
         if (yielded != yieldLogged) {
             for (area in wantedAreas) if (area.id in yielded && area.id !in yieldLogged) {
                 onLog?.invoke(if (GameAreaPresets.isPreset(area.id)) "ek alan ${area.name}: ekran yazısı bu alana taşıyor, alan bu sırada okunmuyor"
+                    else if (ScreenNotices.isNotice(area.id) && wantedAreas.none { GameAreaPresets.isPreset(it.id) })
+                        "ek alan ${area.name}: kart kendi ek alanınızın içinde, o alan okuyor"
                     else "ek alan ${area.name}: yazı hazır alanın içinde, hazır alan okuyor")
             }
             yieldLogged = yielded
@@ -2147,7 +2216,15 @@ class RegionWatcher(
         // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
         // çevrilmez; görev kartı ve açıklaması kalır. Mac/iPhone ve Windows aynı.
         val mapLines = echoed.lines.map { it.text }
-        val own = if (ScreenTextKind.dropsButtonBar(area, allows)) ScreenTextKind.withoutButtonBar(echoed) else echoed
+        // Harita açıkken hazır mesaj alanı tuş çubuğunu okumaz; o yalnız otomatik alandan çizilir (#1717, CS-YE6CTV).
+        // Haritayı gösteren satırlar (mapLines) yine sayılır. Mac/iPhone ve Windows aynı.
+        val source = if (!ScreenTextKind.dropsMapBar(area, mapLines)) echoed else {
+            if (synchronized(shieldLogged) { shieldLogged.add("map:" + area.id) }) {
+                onLog?.invoke("ek alan ${area.name}: haritanın tuş çubuğu okundu, bu alan harita açıkken çizilmiyor (tuş çubuğu otomatik alanda)")
+            }
+            Reading(emptyList())
+        }
+        val own = if (ScreenTextKind.dropsButtonBar(area, allows)) ScreenTextKind.withoutButtonBar(source) else source
         // Otomatik alanda aynı satırın yan yana okunan parçaları tek satırdır; menüde alanın kenarında kesik satır çevrilmez
         // ([joinedPieces], [cutAtAreaEdge]; Sinan Bey beta.100 3380-3383).
         val pieced = if (!area.auto) own else {
@@ -2160,7 +2237,7 @@ class RegionWatcher(
         // ([PackageText], Sinan Bey beta.101: buzdolabındaki ambalajların yazıları ürünlerin üstüne çiziliyordu).
         val unpacked = if (area.auto && area.id != GameAreaPresets.PHONE_ID)
             PackageText.filter(pieced, area.region.box, PackageText.sampler(crop.frame, crop.color)).first else pieced
-        val text = if (area.auto) AutoText.clean(unpacked, area.menu) else own
+        val text = if (area.auto) AutoText.clean(unpacked, area.menu, area.region.box) else own
         // Kullanıcının kendi ek alanı da (#1324: "Telefon (sağ alt)" alanındaki tuş ipuçları) hazır ve otomatik alan gibi
         // özgün stilinde, grup grup ve çizim kipiyle (yanına yazma, ikiz kutu) çizilir: önceden tek kutu tuş simgelerinin
         // üstünü örtüyor, yazı boyu her okumada alanın kutusuna göre değişiyordu. Mac ve Windows aynı.
@@ -2622,6 +2699,7 @@ class RegionWatcher(
             val icons = rendered.icons.takeIf { it.isNotEmpty() }
             var blocks = candidate.blocks?.let { renderBlocks(candidate, it, text, similar, slots) }
             candidate.blocks?.let { paintSummary(it) }?.let { onLog?.invoke("ek alan ${area.name}: çizim $it") }
+            candidate.cardTrace?.takeIf { cardTraceDue(area.name, it) }?.let { onLog?.invoke("ek alan ${area.name}: $it") }
             // Satır farkıyla yerinde tutulan, bu okumada da okunamayan satır (seçili satırın soluk yazısı, #1359) kalkmaz:
             // ekran durunca doğrulanan okumada o satır yoktu, çevirisi kayboluyordu. Yalnız satır farkından hemen sonraki
             // çizimde ([State.renderedKey] null) ve yerinde başka yazı yoksa.

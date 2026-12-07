@@ -210,6 +210,36 @@ final class GamePackTests: XCTestCase {
         ps5.stop()
     }
 
+    /// #1731: Xbox'ta GTA 6 seçildikten sonra seçim kaldırılamıyordu; hatırlanan oyun her oturumda kendiliğinden
+    /// kullanılıyor, kullanıcı uygulamayı silip kurmak zorunda kalıyordu. "Seçimi kaldır" seçimi ve hatırlanan oyunu siler.
+    @MainActor
+    func testClearingTheChoiceForgetsTheRememberedXboxGame() throws {
+        let defaults = TestDefaults.make("game-choice-clear")
+        var log: [String] = []
+        let first = GameChoice(defaults: defaults)
+        first.onLog = { log.append($0) }
+        var changes: [String?] = []
+        first.onChange = { changes.append($0?.name) }
+        first.start(console: nil, xbox: true) { false }
+        first.choose("GTA 6")
+        XCTAssertEqual(first.game?.name, "GTA 6")
+        first.clear()
+        XCTAssertNil(first.game)
+        XCTAssertEqual(changes, ["GTA 6", nil])
+        XCTAssertTrue(first.xboxNeedsGame)
+        XCTAssertFalse(first.asking)
+        XCTAssertEqual(log.last, GameSense.clearedLog)
+        XCTAssertNil(first.lastPlayed)
+        first.stop()
+
+        // Uygulama yeniden açıldı: kaldırılan oyun kendiliğinden kullanılmaz.
+        let second = GameChoice(defaults: defaults)
+        second.start(console: nil, xbox: true) { false }
+        XCTAssertNil(second.game)
+        XCTAssertNil(second.lastPlayed)
+        second.stop()
+    }
+
     func testMissingDirectoriesGiveAnEmptyLibrary() {
         let library = GamePackLibrary(bundled: nil, user: URL(fileURLWithPath: "/nonexistent/packs"))
         XCTAssertEqual(library.packs, [])

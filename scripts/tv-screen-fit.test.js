@@ -57,6 +57,7 @@ function render(width, height, zoom, shot) {
       function $(id) { return document.getElementById(id); }
       function hideSubtitle() {}
       function resolveLayers() {}
+      function avoidRegions() {}
       var diag = { regions: 0, big: 0 };
       var setApart = true;
       // Sayfa ölçüsü (app.js pageSize/pageRect, #1098).

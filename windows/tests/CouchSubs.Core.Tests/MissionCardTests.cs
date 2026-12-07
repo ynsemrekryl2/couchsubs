@@ -91,6 +91,9 @@ public class MissionCardTests
         Assert.True(card.MissionCard);
         Assert.Equal(ScreenTextKind.Mission, RegionWatcher.Kind(area, card));
         Assert.Contains(card.Blocks!, block => card.Paragraphs.Skip(block.Start).Take(block.Count).SequenceEqual(["THE MARINA JOB"]));
+        // Kartın tanı satırı (#1717): satırların kutuları karede, kart tanındı.
+        Assert.StartsWith("kart izi \"THE MARINA JOB\": kart tanındı ×1; satırlar ", card.CardTrace);
+        Assert.Contains("B \"THE MARINA JOB\" 0.620,0.400 0.180×0.030", card.CardTrace);
         var corner = new CropRegion(0.0, 0.3, 0.0, 0.4);
         var help = RegionWatcher.MakeCandidate(Local(vectors[3].Lines, new TextBox(0, 0, 0.4, 0.3)), corner, auto: true);
         Assert.False(help.MissionCard);

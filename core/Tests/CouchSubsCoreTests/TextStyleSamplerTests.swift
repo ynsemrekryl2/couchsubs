@@ -132,7 +132,8 @@ final class TextStyleSamplerTests: XCTestCase {
 
     /// GTA 6 duraklatma menüsü (#1339): otomatik alan sütunun yazısından yalnız bir karo geniştir. Yanına yazmanın boş alanı
     /// alanın karesinde ölçülünce en uzun satır ("Photo Studio") sağa sığmıyor, liste dağılıp satır örtülüyordu. Boş alan
-    /// bütün karede ölçülür: sütunun bütün satırları aynı yanda, Türkçeleri tek hizada (Windows ve Android aynı).
+    /// bütün karede ölçülür: sütunun bütün satırları aynı yanda; sağ kenarlar dağınık olduğu için her Türkçe kendi satırının
+    /// hemen sağında (#1735: "Yardım" en uzun satırın ucunda başlıyordu) (Windows ve Android aynı).
     @MainActor
     func testMenuColumnIsMeasuredOnTheWholeFrame() throws {
         // Mavi zeminde solda simgeli dikey menü (simge 40..52, yazı 60'tan başlar); sağı boş.
@@ -167,7 +168,7 @@ final class TextStyleSamplerTests: XCTestCase {
             // Sağda, kendi satırının hizasında.
             XCTAssertGreaterThanOrEqual(spot.left, Double(row.2) / 640, row.0)
             XCTAssertEqual(spot.top, paint.cover.top, accuracy: 1e-9, row.0)
-            XCTAssertEqual(spot.left, try XCTUnwrap(paints[0].spot).left, accuracy: 1e-9, "\(row.0) ortak hiza")
+            XCTAssertLessThanOrEqual(spot.left - paint.cover.right, 14.0 / 640, "\(row.0) kendi satırının yanında")
         }
     }
 

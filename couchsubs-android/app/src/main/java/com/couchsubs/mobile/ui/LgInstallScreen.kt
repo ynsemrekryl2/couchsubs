@@ -84,6 +84,7 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
         val found = withContext(Dispatchers.IO) {
             val lg = runCatching { TvDiscovery.search() }.getOrDefault(emptyList()).filter { it.brand == TvBrand.LG }
             lg.map { async { LgCandidate(it.host, it.name, LgInstaller.isDevModeOn(it.host)) } }.awaitAll()
+                .also { list -> InstallLog(logFile).write(TvReach.lgSearchLine(list.map { it.host to it.devMode })) }
         }
         candidates = found
         if (host.isEmpty()) (found.firstOrNull { it.devMode } ?: found.firstOrNull())?.let { host = it.host }

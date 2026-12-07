@@ -4,6 +4,19 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.json.JSONArray
 class SubtitlePairingTest {
+    /** #1709: eşleştirme onayını bekleyen TV, Samsung bekçisine bağlı görünür (kapatılıp açılmaz); onaydan sonra akış açılmadıysa bağlı sayılmaz. */
+    @Test fun tvWaitingForPairingApprovalCountsAsConnected() {
+        val pairing = SubtitlePairing()
+        val server = SubtitleServer(port = 0, pairing = pairing)
+        assertFalse(server.tvConnectedOrPairing)
+        pairing.setSession(true)
+        val ticket = pairing.begin("192.168.68.109")
+        assertNotNull(ticket)
+        assertTrue(server.tvConnectedOrPairing)
+        assertTrue(pairing.resolve(ticket!!.id, true))
+        assertFalse(server.tvConnectedOrPairing)
+    }
+
     @Test fun sharedLifecycleVectors() {
         val scenarios = JSONArray(Fixtures.text("subtitle-pairing.json"))
         for (i in 0 until scenarios.length()) {

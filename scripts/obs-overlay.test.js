@@ -40,7 +40,12 @@ function render(width, height) {
   const stub = `<script>
     window.__listeners = {};
     window.EventSource = function () { this.addEventListener = function (n, f) { window.__listeners[n] = f; }; };
-    function fire(name, data) { window.__listeners[name]({ data: JSON.stringify(data) }); }
+    function fire(name, data) {
+      var fn = window.__listeners[name];
+      // Dinlenmeyen olay sessizce yutulmaz: katman o olayı hiç bilmiyorsa test bunu görsün.
+      if (!fn) { (window.__missing = window.__missing || []).push(name); return; }
+      fn({ data: JSON.stringify(data) });
+    }
   </script>`;
   const probe = `<pre id="result"></pre><script>
     var cases = ${JSON.stringify(cases)}, result = {};
@@ -145,6 +150,64 @@ function render(width, height) {
     fire('region', {id:'mission', text:''});
     fire('region', {id:'game-phone', text:''});
     fire('region', {id:'preset-help', text:''});
+    // region-sync: yeniden bağlanan izleyiciye gönderici o an gösterdiği alanların kimliklerini yollar;
+    // listede olmayan alan kaldırılır (TV: syncRegions). OBS bu olayı hiç dinlemiyordu.
+    // Altyazı yerleşimi yatay da kayabildiği için (avoidPhone dx) sol kenar da ölçülür.
+    function lineRect() {
+      var b = document.getElementById('line').getBoundingClientRect();
+      return { left: b.left, top: b.top, bottom: b.bottom };
+    }
+    fire('style', {fontSize:48, placement:'cover', backgroundShape:'box'});
+    fire('subtitle', {text:'Konuşma sürüyor.', duration:8000, box:box});
+    result.syncLinePlain = lineRect();
+    fire('region', {id:'mission', text:'Görev', box:box});
+    fire('region', {id:'preset-help', text:'ADA', box:box});
+    result.syncBefore = regions.textContent;
+    // Kısmi liste: yalnız listede olmayan alan kalkar, listedeki kalır.
+    fire('region-sync', {ids:['preset-help']});
+    result.syncPartial = regions.textContent;
+    // Telefon alanı listede yokken kalkar; altyazı eski yerine döner.
+    fire('region', {id:'game-phone', text:'Yanıt', box:box, blocks:[reply]});
+    result.syncLineWithPhone = lineRect();
+    fire('region-sync', {ids:['preset-help']});
+    result.syncPhoneGone = regions.textContent;
+    result.syncLineBack = lineRect();
+    // Boş liste: bütün alanlar kalkar.
+    fire('region-sync', {ids:[]});
+    result.syncEmpty = regions.textContent;
+    // Eksik/geçersiz liste TV gibi boş liste sayılır: çökmez, alanları temizler.
+    fire('region', {id:'mission', text:'Görev', box:box});
+    result.syncInvalidBefore = regions.textContent;
+    fire('region-sync', {});
+    fire('region', {id:'mission', text:'Görev', box:box});
+    fire('region-sync', {ids:'değil'});
+    result.syncInvalid = regions.textContent;
+    // keep: gönderici 5 sn'de bir aynı alanı keep:true ile yeniliyor (SubtitleServer.Kept). TV'de aynı alan yeniden
+    // çizilmez (tv-webos/app.js showRegion: couchsubsRaw + keep → erken dön); OBS her olayda DOM'u yeniden kuruyordu.
+    // Ölçüm düğüm kimliğiyle: ilk çizimden sonra düğüme damga konur; keep yeniden kurarsa damga kaybolur.
+    try {
+      fire('region', {id:'auto-keep', text:'ADA', box:box, blocks:[reply]});
+      var keepBox = document.getElementById('regions');
+      var keptNode = keepBox.children[keepBox.children.length - 1];
+      keptNode.dataset.probe = 'ilk';
+      result.keepChildren = keptNode.children.length;
+      result.keepText = keptNode.textContent;
+      var keptChild = keptNode.children[0];
+      fire('region', {id:'auto-keep', text:'ADA', box:box, blocks:[reply], keep:true});
+      var keptNode2 = keepBox.children[keepBox.children.length - 1];
+      result.keepSameNode = keptNode === keptNode2 && keptNode2.dataset.probe === 'ilk';
+      result.keepSameChild = keptChild === keptNode2.children[0];
+      // İçerik gerçekten değişirse keep olsa bile yeniden çizilir.
+      var other = {}; for (var k in reply) other[k] = reply[k];
+      other.text = 'Yeni yanıt';
+      fire('region', {id:'auto-keep', text:'ADA 2', box:box, blocks:[other], keep:true});
+      var keptNode3 = keepBox.children[keepBox.children.length - 1];
+      result.keepChanged = keptNode3 ? keptNode3.textContent : null;
+      result.keepChangedRebuilt = keptNode3 !== keptNode;
+      fire('region', {id:'auto-keep', text:''});
+    } catch (err) { result.keepError = String(err && err.message || err); }
+    fire('region', {id:'mission', text:''});
+    result.missingEvents = window.__missing || [];
     result.viewport = { width: innerWidth, height: innerHeight };
     document.getElementById('result').textContent = btoa(unescape(encodeURIComponent(JSON.stringify(result))));
   </script>`;
@@ -249,6 +312,42 @@ for (const [width, height] of [[1920, 1080], [1280, 720]]) {
       assert.deepEqual(r.phoneLayers, ['Yanıt']);
       assert.deepEqual(r.legacyLayers, ['Eski telefon']);
       assert.deepEqual(r.closedLayers, ['Konuşma sürüyor.']);
+    });
+    await t.test('region-sync: listede olmayan alan kalkar, listedeki kalır (TV ile aynı)', () => {
+      const detail = JSON.stringify({ before: r.syncBefore, partial: r.syncPartial,
+        phoneGone: r.syncPhoneGone, empty: r.syncEmpty, invalid: r.syncInvalid,
+        missing: r.missingEvents, plain: r.syncLinePlain, withPhone: r.syncLineWithPhone, back: r.syncLineBack });
+      // Katman bu olayı hiç dinlemiyorsa ölçüm sessizce yanlış olur; önce onu yakala.
+      assert.deepEqual(r.missingEvents, [], 'dinlenmeyen olay: ' + detail);
+      assert.ok(r.syncBefore.includes('Görev') && r.syncBefore.includes('ADA'), 'hazırlık: ' + detail);
+      // Kısmi liste: görev listede yok, kalkar; hazır alan listede, kalır.
+      assert.equal(r.syncPartial, 'ADA', detail);
+      // Telefon alanı listede yokken kalkar; altyazı eski (telefonsuz) yerine döner.
+      assert.equal(r.syncPhoneGone, 'ADA', detail);
+      // Önce altyazının telefon yüzünden gerçekten kaydığını doğrula: yoksa "geri döndü" iddiası boşta geçer.
+      assert.ok(Math.abs(r.syncLineWithPhone.left - r.syncLinePlain.left) > 10 ||
+        Math.abs(r.syncLineWithPhone.bottom - r.syncLinePlain.bottom) > 1,
+        'altyazı telefon alanı yüzünden kaymalı: ' + detail);
+      assert.ok(Math.abs(r.syncLineBack.left - r.syncLinePlain.left) <= 1 &&
+        Math.abs(r.syncLineBack.bottom - r.syncLinePlain.bottom) <= 1,
+        'altyazı telefon kalkınca yerine dönmeli: ' + detail);
+      // Boş liste: bütün alanlar kalkar (TV ile aynı).
+      assert.equal(r.syncEmpty, '', detail);
+      // Eksik/geçersiz liste: TV gibi boş liste sayılır, dolu alanları temizler ve sayfa çökmez.
+      assert.equal(r.syncInvalidBefore, 'Görev', detail);
+      assert.equal(r.syncInvalid, '', detail);
+    });
+    await t.test('keep: aynı alan yeniden çizilmez, yalnız ömrü uzar; içerik değişirse çizilir', () => {
+      const detail = JSON.stringify({ children: r.keepChildren, text: r.keepText, same: r.keepSameNode,
+        sameChild: r.keepSameChild, changed: r.keepChanged, rebuilt: r.keepChangedRebuilt });
+      // Gönderici 5 sn'de bir aynı alanı keep:true ile yeniliyor (SubtitleServer.Kept). Yeniden çizim OBS yayınında
+      // kırpışma/reflow demek; TV bunu erken dönüşle karşılıyor (tv-webos/app.js showRegion).
+      assert.ok(r.keepChildren > 0, 'hazırlık: alan çizilmedi ' + detail);
+      assert.equal(r.keepSameNode, true, 'keep aynı düğümü korumalı ' + detail);
+      assert.equal(r.keepSameChild, true, 'keep alt düğümleri korumalı ' + detail);
+      assert.equal(r.keepText, 'Yanıt', detail);
+      // İçerik değişince keep olsa bile yeniden çizilir.
+      assert.ok(r.keepChanged.indexOf('Yeni yanıt') >= 0, 'değişen içerik çizilmeli ' + detail);
     });
   });
 }

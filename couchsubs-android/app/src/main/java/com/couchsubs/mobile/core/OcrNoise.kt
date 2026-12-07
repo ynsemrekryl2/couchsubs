@@ -16,6 +16,9 @@ object OcrNoise {
 
     /** [keepIdentifiers]: oyun telefonundaki kullanıcı adı ve etiketler ("@vice.305", "#NightRide", "2gether") çöp sayılmaz. */
     fun clean(line: String, keepIdentifiers: Boolean = false): String {
+        // Eşya alma bildirimi (withoutPickupNotice) baştaki sayı aşağıda atılmadan ayrılır; sayısız ad ("Estus Flask")
+        // cümleye yapışık kalıyordu (#1713).
+        if (!keepIdentifiers) withoutPickupNotice(line)?.let { return clean(it) }
         val kept = mutableListOf<String>()
         val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
         for ((index, token) in tokens.withIndex()) {
@@ -70,6 +73,50 @@ object OcrNoise {
         return if (keepIdentifiers) cleaned else withoutLeadingMark(cleaned)
     }
 
+    /** Satır sonunda yazı tanımanın uydurduğu kapanış imleri (altyazı kutusunun ya da ekran öğesinin kenarı). */
+    private const val TRAIL_CLOSERS = ")]}|¦"
+
+    /**
+     * Satır sonundaki eşsiz kapanış imi atılır: yazı tanıma altyazının bittiği yerdeki kenarı ")", "]", "|" okuyor
+     * ("You in?)", "Yen!)", "lid?)", "fixes m)", "Sure, if you … it, ]"; #1735 beta.124: TV'de ve geçmişte "Sen de var
+     * mısın?)"). Çevirmen imi olduğu gibi taşıyordu. Yalnız satırda açılışı olmayan kapanış atılır ("(laughs)", "CAPACITY
+     * (FULL)", "[DAVY!]" kalır); cümle bittikten sonra tek başına kalan "1", "l" de ("Mamma. 1") kenarın okunuşudur.
+     * Gülen yüz (":)") ve harfsiz kalan satır dokunulmaz. Açılış okumanın başka satırındaysa ("(Laughs and" / "coughs)")
+     * [others] onu sayar. Altyazı hattı okumanın satırlarına uygular ([Reading.withoutOcrNoise], [Reading.withoutLeadingMarks]);
+     * telefon yazısı (keepIdentifiers) bu kuraldan geçmez. Mac/iPhone (OcrNoise.withoutTrailingMark) ve Windows
+     * (OcrNoise.WithoutTrailingMark) aynı kuralı uygular.
+     */
+    fun withoutTrailingMark(line: String, others: String = ""): String {
+        val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }.toMutableList()
+        if (tokens.size < 2) return line
+        var changed = false
+        if (tokens.last().all { it in TRAIL_CLOSERS }) {
+            // Tek başına kapanış imleri (" )", " ]", " |").
+            tokens.removeAt(tokens.size - 1)
+            changed = true
+        } else if (tokens.last() in setOf("1", "l") && tokens[tokens.size - 2].last() in ".?!…") {
+            // Cümle bittikten sonra tek başına "1", "l".
+            tokens.removeAt(tokens.size - 1)
+            changed = true
+        }
+        var last = tokens.last()
+        while (last.length > 1 && last.last() in TRAIL_CLOSERS && last[last.length - 2] !in ":;=" &&
+            unmatched(others + " " + tokens.joinToString(" "), last.last())
+        ) {
+            last = last.dropLast(1)
+            tokens[tokens.size - 1] = last
+            changed = true
+        }
+        if (!changed || tokens.joinToString("").none { it.isLetter() }) return line
+        return tokens.joinToString(" ")
+    }
+
+    /** Satırdaki kapanış imi açılışından çok mu ("|" ve "¦" hep eşsizdir). */
+    private fun unmatched(text: String, closer: Char): Boolean {
+        val opener = when (closer) { ')' -> '('; ']' -> '['; '}' -> '{'; else -> return true }
+        return text.count { it == closer } > text.count { it == opener }
+    }
+
     /** Konuşma işaretinin okunuşunda geçen dik çizgi benzeri imler ("II", "ll", "|", "1", "!"). */
     private const val STROKES = "Il|1i!¦"
     /** Konuşma işaretinin okunuşuna yapışan noktalama (";I..", ".1", "I'll"). */
@@ -95,9 +142,12 @@ object OcrNoise {
      * Mac/iPhone (OcrNoise.withoutLeadingMark) ve Windows (OcrNoise.WithoutLeadingMark) aynı kuralı uygular.
      */
     fun withoutLeadingMark(line: String): String {
+        withoutPickupNotice(line)?.let { return it }
         val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
         // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
         if (tokens.size > 1 && isBracketedLabel(tokens[0])) return (listOf(tokens[0].drop(1)) + tokens.drop(1)).joinToString(" ")
+        val label = garbledLabel(tokens)
+        if (label > 0) return tokens.drop(label).joinToString(" ")
         var marks = if (tokens.size >= 3 && tokens[0] == "I" && tokens[1] == "I") 2 else 0
         var digit = false
         while (marks < 4 && marks < tokens.size - 1) {
@@ -117,6 +167,81 @@ object OcrNoise {
         if (rest.size > 1 && !speaker && rest.drop(1).none { word -> word.firstOrNull { it.isLetter() }?.isLowerCase() == true }) return line
         if (digit && !SubtitleStabilizer.endsSentence(line)) return line
         return rest.joinToString(" ")
+    }
+
+    /**
+     * Bozuk okunmuş konuşan adı: satırın başında en çok üç parça, [GARBLED_LABEL_CHARS] karakter, iki noktayla (ya da harfe
+     * yapışık madde imiyle) biten ama geçerli ad olmayan etiket. GTA 6'da aksanlı renkli ad ("Andrés", "Lucia", "Elonzo") her
+     * karede başka okunuyordu: "I .utia: Thank you.", "Aru t-es: He's fun.", "I -Ion zo: Y o, I don't know, man.", "And' ds:
+     * And you guys…", "res: Holy shit.", "At Adréq• I don't know, man!", "( -Irirniinal: 'Ey, yo!" (GitHub #1735, Windows
+     * beta.124). Etiket ad sayılmadığı için cümleyle birlikte motora gidiyor, TV'de çevirinin başında "I .utia:" gibi harfler
+     * görünüyor, aynı replik adlı ve adsız iki kez çevriliyordu. Bozukluk belirtisi: bir parçanın harf dışı imle başlaması
+     * ("-Ion", ".utia:", "("), son parçanın küçük harfle başlayan en çok üç harfli ya da tireli kırıntı olması ("t-es:", "ds:",
+     * "res:"; [commonWords] değil) ya da harfe yapışık madde imi. Ardından büyük harfle başlayan, küçük harf taşıyan cümle
+     * gelmeli. Etiketin sonundan geçerli bir ad okunuyorsa ("• Jason:", "J Lucia:") ve parantezli açıklama ("(Sighs):")
+     * dokunulmaz; uzun küçük harfli parça ("Kat fill:") ve "Y ago:" da. Dönen değer atılacak parça sayısı (yoksa 0).
+     * Windows (OcrNoise.GarbledLabel) ve Mac/iPhone (OcrNoise.garbledLabel) aynı kuralı uygular.
+     */
+    internal fun garbledLabel(tokens: List<String>): Int {
+        var count = 1
+        while (count <= 3 && count < tokens.size) {
+            val last = tokens[count - 1]
+            val bullet = last.length > 1 && last.last() in BULLETS && last[last.length - 2].isLetter()
+            if (!bullet && last.last() != ':' && last.last() != '：') { count++; continue }
+            val label = tokens.take(count).joinToString(" ")
+            if (label.length > GARBLED_LABEL_CHARS || label.none { it.isLetter() }) return 0
+            if (!bullet && (0 until count).any { start -> SpeakerPrefix.nameOnly(tokens.subList(start, count).joinToString(" ")) != null }) return 0
+            if (label.first() == '(' && label.trimEnd(':', '：').endsWith(")")) return 0
+            val core = last.dropLast(1)
+            val garbled = bullet || tokens.take(count).any { !it.first().isLetter() } ||
+                (core.firstOrNull()?.isLowerCase() == true && (core.count { it.isLetter() } <= 3 || core.contains('-')) &&
+                    core.lowercase(java.util.Locale.ROOT) !in commonWords)
+            if (!garbled) return 0
+            val first = tokens[count].trimStart('"', '\'', '“', '‘', '¿', '¡')
+            if (first.firstOrNull()?.isUpperCase() != true || tokens.drop(count).none { token -> token.any { it.isLowerCase() } }) return 0
+            return count
+        }
+        return 0
+    }
+
+    /** Bozuk ad etiketinin en çok uzunluğu ([garbledLabel]). */
+    internal const val GARBLED_LABEL_CHARS = 16
+
+    /**
+     * Ad kırıntısı sayılmayan sık sözcükler: küçük harfli kısa etiket ("how: …", "Y ago: …"; [garbledLabel]) ve iki noktası
+     * okunmamış ad (isPrefixedReread) için. Windows ve Mac/iPhone aynı liste.
+     */
+    internal val commonWords = setOf(
+        "ago", "how", "why", "who", "now", "too", "yes", "no", "so", "me", "you", "him", "her", "it", "us", "end", "one",
+        "two", "all", "out", "up", "on", "off", "is", "was", "are", "do", "did", "go", "see", "say", "be", "for", "and",
+        "but", "or", "the", "a", "an", "to", "of", "in", "at", "by", "as", "if", "its", "not", "yet", "ok", "oh", "hey",
+        "man", "day", "way", "yo", "bro", "guy", "boy", "sir", "god", "okay", "yeah", "well", "look", "wait", "come",
+        "please", "sorry", "thanks", "hello", "alright", "right", "listen", "just", "also", "still", "maybe", "really",
+        "stop", "run", "dude", "buddy", "guys", "damn", "shit", "fuck", "jesus", "christ", "then", "there", "here", "what",
+        "this", "that",
+    )
+
+    /**
+     * Eşya alma bildirimi ("5 Estus Flask", "2 Undead Asylum F2 East Key"): sayı ve büyük harfle başlayan en çok altı
+     * sözcüklük ad, hemen ardından üç noktayla başlayan konuşma cümlesi. Bildirim altyazıyla aynı satırda okununca cümlenin
+     * başına yapışıyordu. Kullanıcı bildirimi (GitHub #1713, Dark Souls Remastered, mobil): "5 Estus Flask..I would hate to
+     * harm you af ter death...So, go now.." diye çevrilip TV'de "5 Estus Şişesi... Ölümden sonra…" görünüyordu. Yalnız
+     * ardından üç nokta ve büyük harfle süren, küçük harf taşıyan en az üç sözcüklük cümle varsa bildirim atılır; cümle
+     * olduğu gibi kalır. Tek başına okunan bildirim ("5 Estus Flask") dokunulmaz.
+     */
+    private val pickupNotice =
+        Regex("""^\d{1,3}\s+\p{Lu}[\p{L}\p{N}'’\-]*(?:\s+(?:of|the|\p{Lu}[\p{L}\p{N}'’\-]*)){0,5}\s*(?=(?:\.{2,}|…)\s*["'“]?\p{Lu})""")
+
+    /**
+     * Satır başındaki eşya alma bildirimi atılmış konuşma ([pickupNotice]); bildirim yoksa null. Mac/iPhone
+     * (OcrNoise.withoutPickupNotice) ve Windows (OcrNoise.WithoutPickupNotice) aynı.
+     */
+    internal fun withoutPickupNotice(line: String): String? {
+        if (line.isEmpty() || line[0] !in '0'..'9') return null
+        val match = pickupNotice.find(line) ?: return null
+        val rest = line.substring(match.range.last + 1)
+        if (rest.split(Regex("\\s+")).count { it.isNotEmpty() } < 3 || rest.none { it.isLowerCase() }) return null
+        return rest
     }
 
     /** Parça konuşma işaretinin okunuşu mu: null değil; true ise rakam ya da daire ("0", "O", "1"). */
@@ -152,8 +277,9 @@ object OcrNoise {
         if (token in listOf("(", "[", ")", "]", "'", "’")) return true
         if (afterMark && token.isNotEmpty() && token.all { it == '-' || it == '–' || it == '—' }) return true
         if (isNameRemnant(token, afterMark)) return true
-        // Açılan parantezli çizgi ("(III There's…") ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
-        if (token.length in 3..4 && token[0] == '(' && token.drop(1).all { it in STROKES }) return true
+        // Açılan parantezli çizgi ("(III There's…", "[i Little digging…"; #1735 beta.124; tek çizgide zamir "(I" değil) ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
+        if (token.length in 2..4 && (token[0] == '(' || token[0] == '[') && token.drop(1).all { it in STROKES } &&
+            token != "(I" && token != "[I") return true
         if (token.length == 2 && token[0].lowercaseChar() in GLYPH_LETTERS && (token[1] == '\'' || token[1] == '’')) return true
         if (token.length < 2 || token[0] !in GLYPH_LETTERS) return false
         return token.drop(1).all { it in ".,;:'’" }

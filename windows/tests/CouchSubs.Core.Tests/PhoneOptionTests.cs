@@ -190,7 +190,8 @@ public class PhoneOptionTests
         Assert.Equal("header: Linda | bubble: I saw you with… | option: Thanks for the heads… | note: New messages",
             PhoneChat.RowSummary(groups));
         var log = new PhoneRowsLog();
-        Assert.Equal("telefon satırları: " + PhoneChat.RowSummary(groups), log.Line(groups, 1_000));
+        Assert.Equal("telefon satırları: " + PhoneChat.RowSummary(groups) + " || en alttaki: note \"New messages\" (alt 0.10)",
+            log.Line(groups, 1_000));
         Assert.Null(log.Line(groups, 20_000));
         Assert.Null(log.Line(groups.Take(2).ToList(), 2_000));
         Assert.NotNull(log.Line(groups.Take(2).ToList(), 7_000));

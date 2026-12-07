@@ -156,18 +156,27 @@ public final class DeepLTranslator: TextTranslator, OnlineTranslating {
         shown(text)
         warmer?.touch(key: key)
         let glossary = glossaryStore.glossary
-        if let cached = cache.value(for: DeepLMarkup.cacheKey(text, glossary: glossary)) { return cached }
+        // Sözlükte tam satır karşılığı olan cümle ("BONFIRE LIT") DeepL'e gitmez, önbellekten de okunmaz (GlossaryLines).
+        let pieces = SubtitleSegmenter.split(text)
+        let ready = GlossaryLines.ready(pieces, glossary: glossary)
+        if GlossaryLines.covers(pieces, ready) {
+            names.learn(from: pieces)
+            speech.store(SpeechScript.lines(pieces: pieces, translations: ready), for: text)
+            return zip(pieces, ready).map { $1 ?? $0.text }.joined()
+        }
+        let partlyReady = ready.contains { $0 != nil }
+        if !partlyReady, let cached = cache.value(for: DeepLMarkup.cacheKey(text, glossary: glossary)) { return cached }
         // Hata sonrası beklemede yerel çeviri yoksa (indirilmemiş, açılamadı) satır düşmesin: DeepL yine denenir.
         // 429 beklemesi kalır.
         if Date() < pausedUntil {
             if pauseRateLimited { return try await fallback.translate(text) }
             if let local = try await tryFallback(text) { return local }
         }
-        let pieces = SubtitleSegmenter.split(text)
         names.learn(from: pieces)
         // Önbellekte duran cümleler yeniden gönderilmez; kota yalnız yeni cümlelere gider.
-        var translations: [String?] = pieces.map {
-            $0.translate ? cache.value(for: DeepLMarkup.cacheKey($0.text, glossary: glossary)) : nil
+        var translations: [String?] = pieces.indices.map { index in
+            ready[index] ?? (pieces[index].translate
+                ? cache.value(for: DeepLMarkup.cacheKey(pieces[index].text, glossary: glossary)) : nil)
         }
         let missing = pieces.indices.filter { pieces[$0].translate && translations[$0] == nil }
         let plain = missing.map { SubtitleSegmenter.normalizeCase(pieces[$0].text, names: names.all.union(glossary.capitalWords)) }
@@ -204,7 +213,8 @@ public final class DeepLTranslator: TextTranslator, OnlineTranslating {
         }
         let result = zip(pieces, translations).map { $1 ?? $0.text }.joined()
         speech.store(SpeechScript.lines(pieces: pieces, translations: translations), for: text)
-        cache.store(result, for: DeepLMarkup.cacheKey(text, glossary: glossary))
+        // Sözlük karşılığı içeren satır bütünüyle saklanmaz: karşılık sözlükten okunur, öbür cümleler kendi kaydıyla gelir.
+        if !partlyReady { cache.store(result, for: DeepLMarkup.cacheKey(text, glossary: glossary)) }
         return result
     }
 

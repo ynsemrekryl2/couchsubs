@@ -173,6 +173,24 @@ class Reading(lines: List<TextLine>) {
             return (first != null && first.isLowerCase()) || top.endsWith(",") || top.endsWith("-") || top.endsWith("—") ||
                 wordCount(below) <= 3
         }
+
+        /** Cümleyi bitiremeyen satır sonu sözcükleri (tanımlık, iyelik, bağlaç, ilgeç; [endsMidSentence]). */
+        val DANGLING_WORDS = setOf(
+            "the", "a", "an", "of", "my", "your", "our", "their", "its", "thy", "thine", "and", "or", "with", "from", "into",
+        )
+
+        /**
+         * Satır cümleyi bitiremeyen küçük harfli sözcükle ([DANGLING_WORDS]: "…the fate of the") bitiyor: altındaki satır,
+         * büyük harfle başlasa ve yazı boyu biraz farklı olsa da cümlenin devamıdır, görev satırı değil (objectiveBelow).
+         * Kullanıcı bildirimi (GitHub #1713, Dark Souls Remastered, mobil): iki satırlı altyazının yalnız üst satırı (".When
+         * thou ringeth the Bell of Awakening, the fate of the") çevrildi, cümle yarım kaldı. Blok bölmesi (blocks) değişmez:
+         * telefon sohbeti gibi sahne yazısı bloklarına dokunulmaz. Mac/iPhone (Reading.endsMidSentence) ve Windows
+         * (Reading.EndsMidSentence) aynı.
+         */
+        fun endsMidSentence(line: String): Boolean {
+            val last = line.split(Regex("\\s+")).lastOrNull { it.isNotEmpty() } ?: return false
+            return last in DANGLING_WORDS
+        }
     }
 
     val text: String get() = lines.joinToString("\n") { it.text }
@@ -194,14 +212,24 @@ class Reading(lines: List<TextLine>) {
     fun withoutButtonPrompts() = Reading(lines.filter { !it.icons.isNullOrEmpty() || !ButtonPrompts.isPrompt(it.text) })
 
     /** Yazı tanımanın uydurduğu sözcük çöpleri ("ou$3e") ayıklanmış hali. */
-    fun withoutOcrNoise(keepIdentifiers: Boolean = false) = Reading(lines.map { it.copy(text = OcrNoise.clean(it.text, keepIdentifiers)) })
+    fun withoutOcrNoise(keepIdentifiers: Boolean = false): Reading {
+        val cleaned = Reading(lines.map { it.copy(text = OcrNoise.clean(it.text, keepIdentifiers)) })
+        return if (keepIdentifiers) cleaned else cleaned.withoutTrailingMarks()
+    }
+
+    /** Satır sonundaki eşsiz kapanış imi atılmış hali ([OcrNoise.withoutTrailingMark]; #1735). */
+    private fun withoutTrailingMarks() = Reading(lines.mapIndexed { index, line ->
+        val others = lines.filterIndexed { other, _ -> other != index }.joinToString(" ") { it.text }
+        line.copy(text = OcrNoise.withoutTrailingMark(line.text, others))
+    })
 
     /**
      * Satır başındaki konuşma işaretinin okunuşu atılmış hali ([OcrNoise.withoutLeadingMark]). İşaret ayrı bir parça okununca
      * [joiningRows] onu cümlenin başına yapıştırır; altyazı hattı birleşmiş satırlara uygular (Mac: withoutLeadingMarks,
-     * Windows: WithoutLeadingMarks).
+     * Windows: WithoutLeadingMarks). Sondaki eşsiz kapanış imi de ([OcrNoise.withoutTrailingMark]; ayrı okunan ")" birleşince
+     * "You in? )") atılır.
      */
-    fun withoutLeadingMarks() = Reading(lines.map { it.copy(text = OcrNoise.withoutLeadingMark(it.text)) })
+    fun withoutLeadingMarks() = Reading(lines.map { it.copy(text = OcrNoise.withoutLeadingMark(it.text)) }).withoutTrailingMarks()
 
     /**
      * Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler ([LatinLookalikes.fold]) ve yazı tanımanın harf hataları
@@ -485,6 +513,10 @@ class Reading(lines: List<TextLine>) {
         // üstteki bloktur; görev uzun diye konuşmayı yutmaz.
         val upper = above.lines.last().box?.placedIn(area)
         if (upper != null && isSmallerObjective(lowest.text, height, upper.bottom - upper.top, above.lines.last().text)) return above
+        // Konuşma cümleyi bitiremeyen sözcükle bitiyorsa (endsMidSentence) alttaki satır görev değil cümlenin devamıdır.
+        if (endsMidSentence(above.lines.last().text) && SpeakerPrefix.split(lowest.text) == null) {
+            return Reading(above.lines + lowest.lines)
+        }
         return if (letters(lowest.text) <= StickyRows.JOINED_SHARE * letters(above.text)) above else null
     }
 

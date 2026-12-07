@@ -124,6 +124,25 @@ yeniden yüklendi. v12 ve eski `index.json` yerelde yedekte.
 I'll text you." satırı "Tamam, önce neresi olacağına bir bakayım. Sana mesaj atarım." Anahtarlar değişmedi; kanıt
 yeniden yüklendi. v13 ve eski `index.json` yerelde yedekte.
 
+5 Aralık 2026: `gta-6` v15 yayınlandı (#1606): César'ın "In Spanish: What the hell?" satırı "Ne cehennem bu?" değil
+"Ne oluyor lan?", "The party's over!" "Parti bitti mi?" değil "Parti bitti!". Anahtarlar değişmedi; kanıt yeniden
+yüklendi. v14 ve eski `index.json` yerelde yedekte.
+
+5 Aralık 2026: `gta-6` v16 yayınlandı (#1606): Lucia'nın "Don't be too long." satırı "Çok oyalanmayın." değil "Çok
+oyalanma.", "Okay, great." "Tamam... harika." değil "Tamam, harika."; kaynakta bitişik yazılan otel adı "theY"
+çevirilerde "theY'ı/theY'a" kalmıştı, 18 satırda "Y'ı/Y'a/Y Hotel" yapıldı (etiketler `#zenithattheY` aynen). Anahtarlar
+değişmedi; kanıt yeniden yüklendi. v15 ve eski `index.json` yerelde yedekte.
+
+5 Aralık 2026: `gta-6` v17 yayınlandı (#1606): Jason'ın Lucia'ya söylediği "I'm outside. Come back to the dock." satırı
+"Dışarıdayım. İskeleye dönün." değil "Dışarıdayım. İskeleye dön."; aynı cümlenin parça çevirisi ("Come back to the
+dock.") de tekil yapıldı. Anahtarlar değişmedi; kanıt yeniden yüklendi, paket dosyasına `sha256` üst verisi yazıldı
+(`x-pack-sha256` başlığı yeniden geliyor). v16 ve eski `index.json` yerelde yedekte.
+
+7 Aralık 2026: `gta-6` v18 yayınlandı (#1606): Jason'ın araba takibinde takip ettikleri arabayı kaçırınca söylediği "I think
+we lost 'em, Lu." satırı "Sanırım onları ektik, Lu." değil "Sanırım onları kaybettik, Lu."; "Find this bitch!" "Bulun bu
+orospuyu!" değil "Bulun şu orospuyu!". Anahtarlar değişmedi; kanıt yeniden yüklendi, paket dosyasına `sha256` üst verisi
+yazıldı. v17 ve eski `index.json` yerelde yedekte.
+
 ## Bilinen satırlar kümesi (`knownlines.py`)
 
 Oyunun tam metin dökümü varsa (GTA 6: `psviethoa/gta6-text-lang`, `en-US.tsv`) diyalog satırlarından bir "bilinen

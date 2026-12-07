@@ -305,6 +305,8 @@ public final class GameSense: @unchecked Sendable {
     public static let xboxUnknownLog = "Xbox: oyun tanınmadı, oyuna özel okumalar (telefon) kapalı"
     public static func xboxRecalledLog(_ name: String) -> String { "Xbox: son seçilen oyun kullanılıyor: \(name)" }
     public static func xboxChosenLog(_ name: String) -> String { "Xbox: oyun elle seçildi: \(name)" }
+    /// Oyun seçimi kaldırıldı (#1731).
+    public static let clearedLog = "oyun seçimi kaldırıldı: oyun paketten ya da konsoldan tanınacak, hatırlanan oyun silindi"
 
     /// Kimliğiyle toplanmış otomatik paket ("pool-ppsa01234", "pool-cusa00419-00") oyunun kimliğini taşır.
     static func titleId(fromPack id: String) -> String? {

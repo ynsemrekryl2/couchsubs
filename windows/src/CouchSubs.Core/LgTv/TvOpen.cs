@@ -72,6 +72,36 @@ public static class TvOpenText
 
     /// <summary>Host PC IP her seferinde değiştirilmek zorunda kalınmasın diye (Samsung kurulum hatalarında): modemde sabit IP.</summary>
     public const string FixedAddressHint = "If this device's address keeps changing, give it a fixed IP in the modem (DHCP reservation); on a phone, also turn off the private (random) Wi-Fi address for this network. Then Host PC IP doesn't need changing again.";
+
+    /// <summary>
+    /// Altyazı sunucusu 8787'yi alamadı (başka bir uygulama tutuyor, #1709); TV uygulaması adres verilmeden ararken bu
+    /// cihazı bulamayabilir. Ana ekranda TV bağlı değilken gösterilir (Mac/iPhone ve Android ile aynı).
+    /// </summary>
+    public const string ServerPortBusyReason = "Port 8787 is being used by another app (the TV may not find you); close that app and reopen CouchSubs.";
+
+    /// <summary>
+    /// LG: TV uygulaması kendiliğinden açılmadı, TV yanıt veriyor ama geliştirici modu kapalı (bkz. <see cref="LgDevModeExpiry"/>).
+    /// </summary>
+    public const string LgDevModeExpiredReason = "Couldn't open it automatically: the TV answers, but its Developer Mode is off. LG Developer Mode may have expired; when it expires, the TV removes the CouchSubs TV app. On the TV, open the Developer Mode app and sign in (turn Dev Mode Status on if it's off), press Extend to extend the session, then reinstall the TV app.";
+}
+
+/// <summary>
+/// LG'de TV uygulaması kendiliğinden açılmadığında TV yanıt verdiği hâlde geliştirici modu kapıları (9922/9991) kapalı mı.
+/// </summary>
+/// <remarks>
+/// LG Developer Mode oturumu uzatılmazsa (yaklaşık 50 saat) kapanır ve geliştirici moduyla kurulan uygulamalar TV'den silinir.
+/// #1725 (LG OLED55B7V-Z, Windows beta.123): TV ağda yanıt veriyordu ama 9922 kapalıydı; ana ekran yalnız genel "TV yanıt
+/// vermedi"yi söylüyor, kullanıcı sorunu yeni sürümde sanıyordu. Artık ana ekran nedeni ve yapılacağı söyler, günlüğe satır
+/// düşer. Mac/iPhone ve Android'deki LGDevModeExpiry/LgDevModeExpiry ile aynı.
+/// </remarks>
+public static class LgDevModeExpiry
+{
+    /// <summary>TV adreste yanıt veriyor (kapı açık ya da reddediyor) ve geliştirici modu kapıları kapalıysa evet.</summary>
+    public static bool Detect(bool tvResponds, bool devModeOn) => tvResponds && !devModeOn;
+
+    /// <summary>subtitles.log satırı.</summary>
+    public static string LogLine(string host) =>
+        $"LG: TV uygulaması kendiliğinden açılmadı; TV {host} adresinde yanıt veriyor ama geliştirici modu kapalı (9922/9991 kapalı): Developer Mode süresi dolmuş, TV uygulaması TV'den silinmiş olabilir";
 }
 
 /// <summary>

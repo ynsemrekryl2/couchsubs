@@ -84,6 +84,52 @@ public class SamsungTests
     }
 
     [Fact]
+    public async Task SignInListensOnlyOnLoopbackAndSupportsIpv6WhenBound()
+    {
+        IReadOnlyList<EndPoint>? endpoints = null;
+        var signIn = SamsungLogin.SignInAsync((_, bound) => endpoints = bound, TimeSpan.FromSeconds(10));
+        while (endpoints is null) await Task.Delay(20);
+        Assert.NotEmpty(endpoints);
+        Assert.All(endpoints, ep => Assert.True(IPAddress.IsLoopback(((IPEndPoint)ep).Address)));
+
+        using var http = new HttpClient();
+        var json = "{\"access_token\":\"tok6\",\"userId\":\"u6\",\"inputEmailID\":\"a@b.c\"}";
+        var targetHost = endpoints.Any(ep => ((IPEndPoint)ep).Address.Equals(IPAddress.IPv6Loopback))
+            ? "[::1]" : "127.0.0.1";
+        var response = await http.PostAsync($"http://{targetHost}:{SamsungLogin.CallbackPort}/signin/callback",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["code"] = json, ["state"] = "accountcheckdogeneratedstatetext" }));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(new SamsungAccount("tok6", "u6", "a@b.c"), await signIn);
+    }
+
+    [Fact]
+    public async Task LinuxServerKeepsListeningOnAllInterfaces()
+    {
+        // Linux sunucusunda panel başka cihazdan açılıyor; eski (tüm arayüzler) dinleme korunur.
+        IReadOnlyList<EndPoint>? endpoints = null;
+        using var stop = new CancellationTokenSource();
+        var signIn = SamsungLogin.SignInAsync((_, bound) => endpoints = bound, TimeSpan.FromSeconds(10), stop.Token, loopbackOnly: false);
+        while (endpoints is null) await Task.Delay(20);
+        Assert.Contains(endpoints, ep => ((IPEndPoint)ep).Address.Equals(IPAddress.IPv6Any));
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<Exception>(() => signIn);
+    }
+
+    [Theory]
+    [InlineData("Content-Length: 2000000000")]
+    [InlineData("Content-Length: -1")]
+    [InlineData("Content-Length: abc")]
+    public async Task ReadRequestRejectsOversizedOrMalformedContentLength(string header)
+    {
+        var raw = Encoding.ASCII.GetBytes($"POST /signin/callback HTTP/1.1\r\n{header}\r\n\r\n");
+        await using var stream = new MemoryStream(raw);
+        var (method, path, body) = await SamsungLogin.ReadRequestAsync(stream, CancellationToken.None);
+        Assert.Equal("", method);
+        Assert.Equal("", path);
+        Assert.Equal("", body);
+    }
+
+    [Fact]
     public void DistributorRequestNamesTheTv()
     {
         using var key = RSA.Create(2048);

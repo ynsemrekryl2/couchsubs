@@ -1320,6 +1320,10 @@ public partial class SettingsView : UserControl
     {
         if (result.State == OnlineKeyState.Valid)
             ShowStatus(Localizer.Current.Format("It works. Sample translation: %@", result.Sample ?? ""), false);
+        // Anahtar kaydedildi ama deneme kota, model reddi ya da dakikalık sınırla bitti: nedeni hizmete göre söylenir
+        // (Gemini'de Google AI Studio'daki proje; Mac, iPhone ve Android ile aynı not).
+        else if (controller.HasKey(engine) && result.State.KeySavedNote(engine, Localizer.Current) is { } note)
+            ShowStatus(note, true);
         else
             ShowStatus(result.State.Describe(engine, Localizer.Current, controller.Settings.LocalAiServer), true);
     }

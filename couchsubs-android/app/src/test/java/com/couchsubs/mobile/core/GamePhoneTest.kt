@@ -851,6 +851,58 @@ class PhoneRegionSessionTest {
     }
 
     /**
+     * #1385 (CS-3XU7G3, Android beta.123): telefon sabit izlenirken aynı haber makalesi bir okumada üç kart, sonrakinde tek
+     * dev balon sayılıyordu; TV'deki düzen kartlarla tek balon arasında gidip geliyor, çeviri kaybolup geliyor, yazı
+     * büyüyüp küçülüyordu. Kartlı sayfanın tek balon okunuşu [PhoneSteady.DEGRADED_TURNS] okuma sürmeden düzeni değiştirmez.
+     */
+    @Test
+    fun articleReadAsOneBubbleDoesNotReplaceItsCards() {
+        val reader = Reader()
+        val translator = Translator()
+        val server = Server()
+        val watcher = watcher(reader, translator, server)
+        val a = TestPhoneImage.phone()
+        val b = TestPhoneImage.phone(patch = intArrayOf(232, 120, 18, 30))
+        val pose = GamePhoneGeometry.locate(a)!!
+        fun line(text: String, top: Double) = TextBox(0.08, top, 0.92, top + 0.04).let { TextLine(text, it, phoneBox = it) }
+        val body = listOf(line("Police are being accused of slow walking the case", 0.30),
+            line("The robberies were carried out by a masked duo", 0.45), line("Members of the local community are worried", 0.60))
+        val cards = listOf(line("Back", 0.04)) + body
+        val bubble = body.mapIndexed { index, it -> line(it.text, 0.30 + index * 0.045) }
+        fun turn(lines: List<TextLine>, index: Int) {
+            reader.lines = lines
+            clock = 450L * index
+            watcher.observePhone(PhoneCapture(if (index % 2 == 0) a else b, pose))
+            watcher.offer()
+            wait { !watcher.isBusy }
+        }
+        fun roles() = server.sent.last().items.map { it.phone?.role }.toSet()
+        turn(cards, 0)
+        assertEquals(setOf(ScreenPhoneCard.Role.CARD), roles())
+        // Kart / tek balon okumaları dönüşümlü: düzen kartlarda kalır.
+        for (index in 1..8) {
+            turn(if (index % 2 == 1) bubble else cards, index)
+            assertEquals(setOf(ScreenPhoneCard.Role.CARD), roles())
+        }
+        // Tek balon okuması [PhoneSteady.DEGRADED_TURNS] okuma sürerse gerçek değişikliktir.
+        for (index in 9 until 9 + PhoneSteady.DEGRADED_TURNS) turn(bubble, index)
+        assertTrue(ScreenPhoneCard.Role.CARD !in roles())
+    }
+
+    @Test
+    fun samePageNeedsMostWordsOfTheShownPage() {
+        val shown = "Police are being accused of slow walking the case The robberies were carried out by a masked duo"
+        assertTrue(PhoneSteady.samePage(shown, "Police are being accused of slow walking the case robberies"))
+        assertFalse(PhoneSteady.samePage(shown, "Hey are you coming to the party tonight or not"))
+        assertEquals(PhoneSteady.DEGRADED_TURNS, PhoneSteady.kindTurns(PhoneSteady.PageKind.CARDS, PhoneSteady.PageKind.OTHER, shown,
+            "Police are being accused of slow walking the case"))
+        assertEquals(1, PhoneSteady.kindTurns(PhoneSteady.PageKind.CARDS, PhoneSteady.PageKind.OTHER, shown,
+            "Hey are you coming to the party tonight"))
+        assertEquals(1, PhoneSteady.kindTurns(PhoneSteady.PageKind.OTHER, PhoneSteady.PageKind.CARDS, shown, shown))
+        assertEquals(PhoneSteady.KIND_TURNS, PhoneSteady.kindTurns(PhoneSteady.PageKind.LIST, PhoneSteady.PageKind.OTHER, shown, shown))
+    }
+
+    /**
      * GitHub #822 / X (beta.76): çeviri motordayken telefon bir karede doğrulanamadı. Okunan sayfa bırakılmıyordu; telefon
      * aynı görünüşe dönünce sayfa "değişmedi" sayılıyor, hazır çeviri hiç gösterilmiyordu (Mac PhoneRegionSessionTests ile aynı).
      */

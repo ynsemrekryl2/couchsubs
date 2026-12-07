@@ -1,0 +1,1 @@
+0.9.138: Translated button bars with controller icons no longer overlap the English next to them.

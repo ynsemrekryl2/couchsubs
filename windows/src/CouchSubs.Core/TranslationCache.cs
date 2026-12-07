@@ -238,6 +238,7 @@ public sealed class TranslationProbe
     private readonly object gate = new();
     private readonly List<string> fresh = [];
     private int hits;
+    private int glossaryLines;
     private string? fallbackReason;
 
     public static TranslationProbe? Current
@@ -254,6 +255,24 @@ public sealed class TranslationProbe
     public void NoteFallback(string reason) { lock (gate) fallbackReason = reason; }
 
     public int Hits { get { lock (gate) return hits; } }
+
+    /// <summary>Sözlüğün tam satır karşılığı kullanıldı (GlossaryLines, ücretsiz çeviride <c>glossary.Line</c>).</summary>
+    public void NoteGlossary() { lock (gate) glossaryLines++; }
+
+    /// <summary>
+    /// Satırın kaynak özeti için kökeni (<see cref="TranslationSources"/>): motor yeni çevirdiyse "motor" (son motorun
+    /// adıyla), yoksa sözlük, önbellek; hiçbiri sayılmadıysa adsız motor. Mac/iPhone (origin) ve Android (origin) aynı.
+    /// </summary>
+    public (string Origin, string? Engine) Origin()
+    {
+        lock (gate)
+        {
+            if (fresh.Count > 0) return (TranslationSources.Engine, fresh[^1].Length == 0 ? null : fresh[^1]);
+            if (glossaryLines > 0) return (TranslationSources.Glossary, null);
+            if (hits > 0) return (TranslationSources.Cache, null);
+            return (TranslationSources.Engine, null);
+        }
+    }
 
     /// <summary>"çeviri:&lt;motor&gt;" (motor yeni çevirdi), "önbellek" (her parça önbellekten geldi) ya da bilinmiyorsa "çeviri:&lt;yedek ad&gt;".</summary>
     public string Outcome(string fallbackEngine = "motor")

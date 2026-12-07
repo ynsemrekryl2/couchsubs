@@ -449,9 +449,16 @@ struct RunningScreen: View {
                 Tile {
                     Text(LocalizedStringKey(TVOpenText.openOnTV(tv.brand))).font(Mobile.TypeScale.body)
                         .fixedSize(horizontal: false, vertical: true)
+                    // 8787 başka bir uygulamadaysa TV bu telefonu adres verilmeden bulamayabilir (#1709; Mac, Windows, Android ile aynı).
+                    if model.serverPortBusy {
+                        MobileNote(text: String(localized: String.LocalizationValue(TVOpenText.serverPortBusyReason)))
+                    }
                     // Samsung'da Host PC IP bu telefonun şimdiki adresi değilse genel neden yerine iki adres ve sabit IP önerisi.
                     if model.tvOpenProblem != nil, let drift = model.hostPcDrift {
                         MobileNote(text: String(format: String(localized: String.LocalizationValue(TVOpenText.hostPcChangedReason)), drift.device, drift.hostPcIp))
+                    } else if model.tvOpenProblem != nil, model.lgDevModeExpired {
+                        // LG'de TV yanıt verdiği hâlde geliştirici modu kapalı: Developer Mode süresi dolmuş olabilir (#1725).
+                        MobileNote(text: String(localized: String.LocalizationValue(TVOpenText.lgDevModeExpiredReason)))
                     } else if let reason = TVOpenText.reason(model.tvOpenProblem) {
                         MobileNote(text: String(localized: String.LocalizationValue(reason)))
                     }

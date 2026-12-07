@@ -426,8 +426,8 @@ public static class ScreenFit
     public const double ExactFont = 0.95;
     /// <summary>Sığmayan etiket (ve grubu) yazı boyunda en çok bu orana kadar küçülür; sonra satır kırılır.</summary>
     public const double ExactGroupMin = 0.7;
-    /// <summary>Çok satırlı yazı en çok bu orana kadar küçülür; sonra kutu aşağı uzar.</summary>
-    public const double ExactParagraphMin = 0.8;
+    /// <summary>Çok satırlı yazı en çok bu orana kadar küçülür; sonra kutu aşağı uzar. 0,65 (eskiden 0,8; #1717): GTA 6 sol üst ipucu kutusunun Türkçesi ("İpucu: Uçak uçururken…") 0,8 boyda üç satıra düşüp örtüyü aşağı uzatıyor, oyunun ipucu kutusundan taşıyordu.</summary>
+    public const double ExactParagraphMin = 0.65;
     /// <summary>Satır kırılan etiketin satır aralığı, yazı boyunun katı.</summary>
     public const double ExactWrapGap = 1.2;
 

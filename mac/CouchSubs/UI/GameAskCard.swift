@@ -102,6 +102,11 @@ private struct GameAskCard: View {
                 Button(String(format: String(localized: "Not listed: use “%@”"), typed)) { choice.choose(typed) }
                     .buttonStyle(.secondary)
             }
+            // Seçilen oyun kaldırılabilir; oyun yine paketten ya da konsoldan tanınır (#1731). iPhone, Android, Windows aynı.
+            Button("Clear selection (game is detected automatically)") { choice.clear() }
+                .buttonStyle(.plain)
+                .font(.csCaption)
+                .foregroundStyle(Color.csSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .tile()

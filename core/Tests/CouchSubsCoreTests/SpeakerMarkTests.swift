@@ -23,6 +23,8 @@ final class SpeakerMarkTests: XCTestCase {
         struct Prefixed: Decodable { let source: String; let previous: String; let reread: Bool }
         let speaker: [Speaker]
         let prefixedReread: [Prefixed]
+        struct Trailing: Decodable { let `in`: String; let others: String; let out: String }
+        let trailing: [Trailing]
     }
 
     private func vectors() throws -> Vectors {
@@ -36,6 +38,25 @@ final class SpeakerMarkTests: XCTestCase {
 
     func testJoinedRowDropsLeadingMark() throws {
         for vector in try vectors().joined { XCTAssertEqual(OcrNoise.withoutLeadingMark(vector.in), vector.out, vector.in) }
+    }
+
+    /// Satır sonundaki eşsiz kapanış imi ("You in?)") atılır; eşli parantez ve gülen yüz kalır (#1735 beta.124).
+    func testTrailingCloserIsDropped() throws {
+        for vector in try vectors().trailing {
+            XCTAssertEqual(OcrNoise.withoutTrailingMark(vector.in, others: vector.others), vector.out, vector.in)
+        }
+    }
+
+    /// Ayrı okunan ")" satır birleşince cümleye yapışmaz; iki satıra bölünen parantez ("(Laughs and" / "coughs)") kalır.
+    func testReadingDropsTrailingCloser() {
+        let split = Reading(lines: [TextLine("Lucia: Yeah. You in?", box: TextBox(left: 0.30, top: 0.80, right: 0.60, bottom: 0.85)),
+                                    TextLine(")", box: TextBox(left: 0.61, top: 0.80, right: 0.62, bottom: 0.85))])
+        XCTAssertEqual(split.withoutOcrNoise().joiningRows().withoutLeadingMarks().lines.map(\.text), ["Lucia: Yeah. You in?"])
+        let glued = Reading(lines: [TextLine("Lucia: Yeah. You in?)", box: TextBox(left: 0.30, top: 0.80, right: 0.60, bottom: 0.85))])
+        XCTAssertEqual(glued.withoutOcrNoise().lines.map(\.text), ["Lucia: Yeah. You in?"])
+        let wrapped = Reading(lines: [TextLine("(Laughs and", box: TextBox(left: 0.30, top: 0.80, right: 0.60, bottom: 0.85)),
+                                      TextLine("coughs)", box: TextBox(left: 0.30, top: 0.86, right: 0.50, bottom: 0.91))])
+        XCTAssertEqual(wrapped.withoutOcrNoise().lines.map(\.text), ["(Laughs and", "coughs)"])
     }
 
     func testJoiningRowsKeepsMarkOutOfSentence() {

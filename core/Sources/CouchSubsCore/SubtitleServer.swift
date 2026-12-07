@@ -224,6 +224,8 @@ public final class SubtitleServer: @unchecked Sendable {
     public enum ServerError: Error { case failedToStart(String) }
 
     private let requestedPort: UInt16
+    /// İstenen port doluysa sırayla denenen portlar (8787 için `AppIdentity.serverFallbackPorts`, #1709).
+    private let fallbackPorts: [UInt16]
     private let queue = DispatchQueue(label: "couchsubs.subtitle-server")
     private var listener: NWListener?
     private var clients: [ObjectIdentifier: NWConnection] = [:]
@@ -378,10 +380,11 @@ public final class SubtitleServer: @unchecked Sendable {
     /// ya da telefonunu adres değişse de bununla tanır; eskiden ağda ilk bulduğuna bağlanıyordu (GitHub #425).
     public let instanceId: String
 
-    public init(port: UInt16 = 8787, pingInterval: TimeInterval = 15, key: String? = nil,
+    public init(port: UInt16 = AppIdentity.serverPort, pingInterval: TimeInterval = 15, key: String? = nil,
                 allowLegacy: Bool = SubtitleAccess.allowLegacyClients, instanceId: String = SubtitleServer.installationId,
-                pairing: SubtitlePairing = SubtitlePairing()) {
+                pairing: SubtitlePairing = SubtitlePairing(), fallbackPorts: [UInt16]? = nil) {
         requestedPort = port
+        self.fallbackPorts = fallbackPorts ?? (port == AppIdentity.serverPort ? AppIdentity.serverFallbackPorts : [])
         self.pairing = pairing
         self.pingInterval = pingInterval
         self.ackTimeout = Self.ackTimeout(pingInterval: pingInterval)
@@ -412,6 +415,13 @@ public final class SubtitleServer: @unchecked Sendable {
 
     public var connectedClients: Int {
         queue.sync { clients.count - viewers.count }
+    }
+
+    /// TV uygulaması bağlı ya da eşleştirme onayını bekliyor (bir TV eşleştirme istedi, onay ya da süre dolması bekleniyor). Samsung bekçisi buna bakar: eşleşme sürerken uygulama kapatılıp açılmasın (#1709).
+    /// Kapatılıp açılan uygulama yeni bir eşleştirme isteği gönderiyor, ekrandaki kod geçersiz kalıyordu. Windows ve
+    /// Android ile aynı.
+    public var tvConnectedOrPairing: Bool {
+        connectedClients > 0 || pairing.pending != nil
     }
 
     private var reportedPort: Int?
@@ -504,14 +514,45 @@ public final class SubtitleServer: @unchecked Sendable {
     /// Sabit portta "Address already in use" gelirse kısa aralıklarla yeniden denenir: az önce kapatılan dinleyici portu
     /// birkaç milisaniye sonra bırakır. Eskiden `stop()` ardından `start()` hep bu hatayı veriyor, çağıran rastgele bir
     /// porta düşüyordu; ağı yalnız 8787'de tarayan TV uygulaması (Android TV) telefonu bir daha bulamıyordu.
+    ///
+    /// İstenen port gerçekten başka bir uygulamadaysa (#1709: Mac'te `python3 -m http.server 8787`) sabit yedek portlar
+    /// (`AppIdentity.serverFallbackPorts`) sırayla denenir; TV uygulaması adres verilmeden ararken onları da sorar. Hepsi
+    /// doluysa hata verilir (çağıran rastgele porta geçer).
     public func start() async throws -> UInt16 {
+        var lastReason = ""
+        for (index, port) in ([requestedPort] + fallbackPorts).enumerated() {
+            do {
+                let started = try await startRetrying(port)
+                queue.sync { busyRequestedPort = index == 0 ? nil : requestedPort }
+                return started
+            } catch PortBusy.busy(let reason) {
+                lastReason = reason
+            }
+        }
+        queue.sync { busyRequestedPort = requestedPort }
+        throw ServerError.failedToStart(lastReason)
+    }
+
+    /// İstenen port başka bir uygulamada olduğu için yedek porta geçildiyse (ya da hiç açılamadıysa) istenen port; ana ekran
+    /// uyarısı ve günlük için (#1709).
+    public var busyPort: UInt16? { queue.sync { busyRequestedPort } }
+    private var busyRequestedPort: UInt16?
+
+    /// Her oturumda günlüğe yazılan port satırı (#1709: günlükte port yoktu, 8787'nin başka uygulamada olduğu görünmüyordu).
+    /// Windows ve Android'deki satırla aynı.
+    public static func portLogLine(listening port: Int, busy: Int?) -> String {
+        guard let busy else { return "Altyazı sunucusu \(port) portunda dinliyor" }
+        return "Altyazı sunucusu \(port) portunda dinliyor; \(busy) başka bir uygulamada (TV adres verilmeden bulamayabilir)"
+    }
+
+    private func startRetrying(_ port: UInt16) async throws -> UInt16 {
         var attempt = 0
         while true {
             do {
-                return try await startOnce()
+                return try await startOnce(port)
             } catch PortBusy.busy(let reason) {
                 attempt += 1
-                guard requestedPort != 0, attempt < Self.busyRetries else { throw ServerError.failedToStart(reason) }
+                guard port != 0, attempt < Self.busyRetries else { throw PortBusy.busy(reason) }
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
         }
@@ -520,8 +561,8 @@ public final class SubtitleServer: @unchecked Sendable {
     private enum PortBusy: Error { case busy(String) }
     static let busyRetries = 10
 
-    private func startOnce() async throws -> UInt16 {
-        let port: NWEndpoint.Port = requestedPort == 0 ? .any : NWEndpoint.Port(rawValue: requestedPort)!
+    private func startOnce(_ requested: UInt16) async throws -> UInt16 {
+        let port: NWEndpoint.Port = requested == 0 ? .any : NWEndpoint.Port(rawValue: requested)!
         // Sessizce kaybolan TV'ler (fişten çekme, Wi-Fi kopması) TCP canlılık denetimiyle fark edilir.
         let tcp = NWProtocolTCP.Options()
         tcp.enableKeepalive = true

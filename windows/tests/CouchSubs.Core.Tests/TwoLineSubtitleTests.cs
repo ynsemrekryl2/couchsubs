@@ -93,4 +93,24 @@ public class TwoLineSubtitleTests
         // Görev satırı hiçbir altyazıya karışmaz.
         Assert.DoesNotContain(translator.Requested, text => text.Contains("Go to the bank") && text.Trim() != Objective);
     }
+
+    /// <summary>
+    /// GitHub #1713 (Dark Souls Remastered, mobil): "…the fate of the" ile biten satırın altındaki, büyük harfle başlayan ve
+    /// kutusu daha alçak ikinci satır cümlenin devamıdır; yazı boyu farkıyla ayrı blok sayılıp görev satırı gibi atılmamalı
+    /// (yalnız üst satır çevriliyordu). Mac ve Android aynı.
+    /// </summary>
+    [Fact]
+    public void CapitalContinuationAfterDanglingWord()
+    {
+        var upper = Row(".When thou ringeth the Bell of Awakening, the fate of the", 0.8, 0.7);
+        var lower = Row("Undead thou shalt know.", 0.8 + Line * 1.5, 0.3, Line * 0.75);
+        var area = new TextBox(0, 0, 1, 1);
+        Assert.Equal(upper.Text + "\n" + lower.Text, new Reading([upper, lower]).SubtitleBlock(area).Text);
+        // Cümlesi bitmiş konuşmanın altındaki kısa satır eskisi gibi görev sayılır.
+        var done = Row("When thou ringeth the Bell of Awakening, thou shalt know.", 0.8, 0.7);
+        Assert.Equal(done.Text, new Reading([done, lower]).SubtitleBlock(area).Text);
+        Assert.True(Reading.EndsMidSentence(upper.Text));
+        Assert.False(Reading.EndsMidSentence("Plan A"));
+        Assert.False(Reading.EndsMidSentence("I saw the."));
+    }
 }

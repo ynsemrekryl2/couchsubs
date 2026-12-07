@@ -168,7 +168,12 @@ final class LivePhoneServices: PhoneServices {
         case .lg:
             let client = SSAPClient(tv: tv, clientKey: key)
             defer { client.close() }
-            let newKey = try await client.connect()
+            let newKey: String
+            do { newKey = try await client.connect() } catch {
+                // Her adresin neden bağlanmadığı (#1725; Mac ve Windows ile aynı).
+                if let line = TVReach.connectFailuresLine(client.connectFailures) { InstallLog.shared.write(line) }
+                throw error
+            }
             let launched = (try? await client.launch(appId: AppIdentity.tvAppId, params: ["server": server, "key": accessKey])) != nil
             return TVPairing(key: newKey, launched: launched)
         }

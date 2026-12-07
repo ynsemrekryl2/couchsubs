@@ -479,6 +479,29 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(store.load(Data.self, for: StoreKey.accountId), id)
     }
 
+    /// Başka bir PSN hesabıyla yeniden girilince eski hesabın PS5 eşleşmesi (kayıt anahtarı o hesaba bağlı) ve giriş şifresi
+    /// silinir, PS5 yeni hesapla yeniden eşlenir; aynı hesapla yeniden girişte eşleşme kalır (iPhone, Windows, Android ile aynı).
+    func testSigningInWithAnotherAccountDropsOldPS5Pairing() async throws {
+        let store = MemoryStore()
+        let main = Data(repeating: 9, count: 8)
+        store.save(main, for: StoreKey.accountId)
+        store.save(RegisteredConsole(host: "192.168.1.253", name: "PS5", registKey: Data(repeating: 0x31, count: 16), morning: Data(repeating: 2, count: 16)), for: StoreKey.console)
+        let model = AppModel(services: FakeServices(), store: store, defaults: .isolated())
+        XCTAssertTrue(model.setLoginPasscode("4321"))
+
+        XCTAssertTrue(model.useManualAccountId(main.base64EncodedString()))
+        XCTAssertNotNil(model.console, "aynı hesap: eşleşme kalır")
+        XCTAssertTrue(model.hasLoginPasscode)
+
+        try await model.completePSNLogin(redirect: URL(string: "https://example.com")!)
+        XCTAssertEqual(model.accountId, Data(repeating: 1, count: 8))
+        XCTAssertNil(model.console)
+        XCTAssertFalse(model.hasLoginPasscode)
+        XCTAssertNil(store.load(RegisteredConsole.self, for: StoreKey.console))
+        XCTAssertNil(store.load(String.self, for: StoreKey.loginPasscode))
+        XCTAssertTrue(model.needsPS5Link)
+    }
+
     func testInvalidManualAccountIdIsRejected() {
         for value in ["", "AQIDBAUGBw==", "AQIDBAUGBwgJ", "AQIDBAUGBw!=", "1234567890"] {
             let store = MemoryStore()
@@ -862,6 +885,25 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(model.usesFreeGemini)
     }
 
+    /// Kota hatası alan anahtar kaydedilir ama altında hizmete göre not çıkar (X @rithimfall: Gemini 429 uyarısız
+    /// kaydediliyordu). Gemini'de Google AI Studio'daki proje, diğerlerinde bakiye; model reddi ve dakikalık sınırın da notu var.
+    func testQuotaExceededKeyIsSavedWithANote() async {
+        let services = FakeServices()
+        services.aiResult = .failure(.quotaExceeded)
+        let model = AppModel(services: services, store: MemoryStore(), defaults: .isolated())
+        _ = await model.setAIKey("AIza-quota", for: .gemini)
+        XCTAssertTrue(model.hasKey(.gemini))
+        XCTAssertTrue(OnlineIssueText.keySavedNote(.quotaExceeded, engine: .gemini)?.contains("Google AI Studio") == true)
+        XCTAssertNotEqual(OnlineIssueText.keySavedNote(.quotaExceeded, engine: .deepSeek),
+                          OnlineIssueText.keySavedNote(.quotaExceeded, engine: .gemini))
+        XCTAssertNotNil(OnlineIssueText.keySavedNote(.modelRejected, engine: .openAI))
+        XCTAssertNotNil(OnlineIssueText.keySavedNote(.busy, engine: .claude))
+        XCTAssertNil(OnlineIssueText.keySavedNote(.valid, engine: .gemini))
+        XCTAssertNil(OnlineIssueText.keySavedNote(.invalid, engine: .gemini))
+        XCTAssertNil(OnlineIssueText.keySavedNote(.quotaExceeded, engine: .deepL))
+        XCTAssertNil(OnlineIssueText.keySavedNote(.quotaExceeded, engine: .local))
+    }
+
     /// Ayarlardaki "Ücretsiz anahtar al" Gemini'yi seçer; anahtar gelene dek ücretsiz çeviri sürer.
     func testChooseFreeGeminiSelectsGeminiWithoutAKey() {
         let model = AppModel(services: FakeServices(), store: MemoryStore(), defaults: .isolated())
@@ -974,6 +1016,28 @@ final class AppModelRunTests: XCTestCase {
         XCTAssertEqual(model.hostPcDrift, SamsungHostPcDrift(device: "192.168.1.34", hostPcIp: "192.168.1.50"))
         model.retryTVOpen()
         XCTAssertNil(model.hostPcDrift)
+        model.stop()
+    }
+
+    /// #1725 (LG OLED55B7V-Z, beta.123): TV yanıt veriyor ama 9922 kapalı; Developer Mode süresi dolunca TV uygulaması
+    /// silinir. Ana ekran genel neden yerine süreyi uzatıp yeniden kurmayı söyler.
+    func testLGOpenFailureFindsExpiredDeveloperMode() async throws {
+        let services = FakeServices()
+        services.devMode = false
+        let model = readyModel(services)
+        model.settings.output = .tv
+        await model.start()
+        services.onOpenResult?(.unreachable)
+        for _ in 0..<100 where !model.lgDevModeExpired { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertNotNil(model.tvOpenProblem)
+        XCTAssertTrue(model.lgDevModeExpired)
+        model.retryTVOpen()
+        XCTAssertFalse(model.lgDevModeExpired)
+        // TV hiç yanıt vermiyorsa (kapalı) süre dolmuş sayılmaz.
+        services.silentHosts.insert("127.0.0.1")
+        services.onOpenResult?(.unreachable)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(model.lgDevModeExpired)
         model.stop()
     }
 
@@ -2161,6 +2225,14 @@ final class TVAppInstallTests: XCTestCase {
         XCTAssertNotEqual(timeout, generic)
         XCTAssertNotEqual(timeout, refused)
         XCTAssertEqual(generic, TVStep.pairingMessage(for: SamsungClient.SamsungError.cannotConnect, brand: .lg))
+    }
+
+    /// #1725: LG'de SSAP kapıları bağlanmayınca LG Connect Apps ayarı söylenir; başka hatalarda genel ileti.
+    func testLGPairingThatCannotConnectPointsToLGConnectApps() {
+        let connectApps = TVStep.pairingMessage(for: SSAPClient.SSAPError.cannotConnect, brand: .lg)
+        XCTAssertTrue(connectApps.contains("LG Connect Apps"))
+        XCTAssertFalse(TVStep.pairingMessage(for: SSAPClient.SSAPError.rejected("timeout"), brand: .lg).contains("LG Connect Apps"))
+        XCTAssertFalse(TVStep.pairingMessage(for: SSAPClient.SSAPError.cannotConnect, brand: .samsung).contains("LG Connect Apps"))
     }
 
     func testHelperErrorKeepsItsReason() {

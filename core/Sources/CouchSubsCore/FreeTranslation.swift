@@ -163,6 +163,12 @@ public final class FreeLineTranslator: @unchecked Sendable {
     private func translateSentence(_ sentence: String, context: String?, engine: (String) async throws -> String) async throws -> String {
         // Konuşan etiketlerinden öğrenilen adlar cümle içinde de korunur ("Price, get down!"; #287).
         let glossary = glossaryStore.glossary.keepingNames(names.protected, in: context.map { $0 + "\n" + sentence } ?? sentence)
+        // Sözlükte tam satır karşılığı olan cümle önbelleğe bakılmadan sözlükten gelir (sonuç aynı; günlükte "sözlük"
+        // sayılır). Android ve Windows aynı.
+        if let fixed = glossary.line(sentence) {
+            TranslationProbe.current?.noteGlossary()
+            return TurkishPostEdit.apply(source: sentence, translation: fixed)
+        }
         let key = FreeTranslation.cacheKey(sentence, context: context, glossary: glossary)
         if let cached = cache.value(for: key) { return cached }
         let known = names.all.union(glossary.capitalWords)

@@ -161,8 +161,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          # Gerçek kare gerileme seti önceki etiketle karşılaştırır: etiketler gerekli.
-          fetch-depth: 0
       # Paketler depoda değil (özel R2). Sır yoksa (dış katkıcı PR'ı) atlanır, gerçek paket testleri kendini atlar.
       - name: Oyun paketleri (özel R2)
         shell: bash
@@ -180,21 +178,46 @@ jobs:
           swift --version
           # XCTest'in sıralı çalışmasında xUnit çıktısı Swift sürümüne göre eksik olabilir.
           # Ham test kaydı, XCTSkip gerekçelerini ve toplamları da korur.
-          swift test 2>&1 | tee "$RUNNER_TEMP/test-results/swift.log"
-      # Gerçek oyun kareleri gerçek Apple Vision ile: altyazı yakalama, yanlış kabul, telefon/harita sınıflama, kutu örtme ve
-      # telefon çevirisi son etiketin altına düşerse kırmızı (scripts/regression-frames.sh). Sürüm iş akışında zorunlu kapı.
-      - name: Gerçek kare gerileme seti
-        if: ${{ !cancelled() }}
-        shell: bash
-        env:
-          REGRESSION_OUT: ${{ runner.temp }}/regression-frames
-        run: scripts/regression-frames.sh 2>&1 | tee "$RUNNER_TEMP/test-results/regression-frames.log"
+          # -O: gerçek kare testleri (telefon arama, ekran yazısı bulucu) piksel döngüleri; iyileştirmesiz derlemede
+          # tek test 13 dk sürüyordu (GamePhoneFirstSightingTests.testFramesWithoutPhoneNeverOpenOrHoldIt) ve iş 45 dk
+          # sınırına takılıyordu. Hata ayıklama yapılandırması kalır (@testable için -enable-testing), yalnız kod iyileştirilir.
+          swift test -Xswiftc -O 2>&1 | tee "$RUNNER_TEMP/test-results/swift.log"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: pr-swift-test-results
+          path: ${{ runner.temp }}/test-results/swift.log
+          if-no-files-found: error
+          retention-days: 7
+
+  # Gerçek oyun kareleri gerçek Apple Vision ile: altyazı yakalama, yanlış kabul, telefon/harita sınıflama, kutu örtme ve
+  # telefon çevirisi son etiketin altına düşerse kırmızı (scripts/regression-frames.sh). Sürüm iş akışında zorunlu kapı.
+  # İki çekirdeği (bu dal + önceki etiket) ayrı derlediği için Swift testleriyle aynı işte 45 dk'yı aşıyordu: ayrı iş, paralel.
+  swift-frames:
+    name: macOS / Gerçek kare gerileme seti
+    needs: changes
+    if: ${{ needs.changes.outputs.swift == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          # Önceki etiketle karşılaştırır: etiketler gerekli.
+          fetch-depth: 0
+      - name: Gerçek kare gerileme seti
+        shell: bash
+        env:
+          REGRESSION_OUT: ${{ runner.temp }}/regression-frames
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/test-results"
+          scripts/regression-frames.sh 2>&1 | tee "$RUNNER_TEMP/test-results/regression-frames.log"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: pr-regression-frames
           path: |
-            ${{ runner.temp }}/test-results/swift.log
             ${{ runner.temp }}/test-results/regression-frames.log
             ${{ runner.temp }}/regression-frames/*.json
           if-no-files-found: error

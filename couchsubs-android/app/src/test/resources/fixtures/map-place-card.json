@@ -1,5 +1,5 @@
 {
- "about": "Haritanın konum kartı (#1391, GTA 6 haritası: dükkân ve garaj açıklaması). Sentetik yerleşim, beta.105 günlüğündeki kart düzeninden (başlık, fiyat satırı, 2-4 satıra sarılmış açıklama; sağ ucu GTA 6'nın hazır 'Messages' alanına taşar); oyun karesi değildir. Kutular kareye oranla [sol, üst, sağ, alt]. 'cards': MissionCard.find ile bulunan kart; 'place': başlık yer adı (çevrilmez, grubu yok), 'subtitles', 'body' (sarılmış satırlar tek paragraf), 'details' grupların yazıları. 'titles': MissionCard.isPlaceTitle. 'areas': 'region' [sol, üst, sağ, alt] otomatik alanı GTA 6 hazır alanlarıyla birlikte verilince RegionWatcher.yieldingPresets'ten kalan alan kimlikleri (sırayla: hazır alanlar, sonra otomatik alan 'auto-1'). 'fragments': hazır 'Messages' alanında (alana oranlı kutular) okunan satırlar; 'cut': alanın sol kenarına değen kesik parça (RegionWatcher.cutAtAreaLeftEdge). Mac MapPlaceCardTests.swift, Windows MapPlaceCardTests.cs ve Android MapPlaceCardTest.kt aynı dosyayı okur.",
+ "about": "Haritanın konum kartı (#1391, GTA 6 haritası: dükkân ve garaj açıklaması). Sentetik yerleşim, beta.105 günlüğündeki kart düzeninden (başlık, fiyat satırı, 2-4 satıra sarılmış açıklama; sağ ucu GTA 6'nın hazır 'Messages' alanına taşar); oyun karesi değildir. Kutular kareye oranla [sol, üst, sağ, alt]. 'cards': MissionCard.find ile bulunan kart; 'place': başlık yer adı (çevrilmez, grubu yok), 'subtitles', 'body' (sarılmış satırlar tek paragraf), 'details' grupların yazıları. 'titles': MissionCard.isPlaceTitle. 'areas': 'region' [sol, üst, sağ, alt] otomatik alanı GTA 6 hazır alanlarıyla birlikte verilince RegionWatcher.yieldingPresets'ten kalan alan kimlikleri (sırayla: hazır alanlar, sonra otomatik alan 'auto-1'). 'fragments': hazır 'Messages' alanında (alana oranlı kutular; alan y 0,45-0,98, 0,80'de bitiyordu, kutular aynı ekran yerine göre yeniden oranlandı) okunan satırlar; 'cut': alanın sol kenarına değen kesik parça (RegionWatcher.cutAtAreaLeftEdge). Mac MapPlaceCardTests.swift, Windows MapPlaceCardTests.cs ve Android MapPlaceCardTest.kt aynı dosyayı okur.",
  "cards": [
   {
    "name": "dükkân: başlık, fiyat satırı, üç satıra sarılmış açıklama",
@@ -303,9 +303,9 @@
    "text": "ell",
    "box": [
     0.0,
-    0.08,
+    0.0528,
     0.06,
-    0.19
+    0.1255
    ],
    "cut": true
   },
@@ -313,9 +313,9 @@
    "text": "ctibles, like",
    "box": [
     0.004,
-    0.21,
+    0.1387,
     0.13,
-    0.32
+    0.2113
    ],
    "cut": true
   },
@@ -323,9 +323,9 @@
    "text": "nd",
    "box": [
     0.0,
-    0.34,
+    0.2245,
     0.035,
-    0.45
+    0.2972
    ],
    "cut": true
   },
@@ -333,9 +333,9 @@
    "text": "Just saw Moses. Thx",
    "box": [
     0.2,
-    0.5,
+    0.3302,
     0.8,
-    0.58
+    0.383
    ],
    "cut": false
   },
@@ -343,9 +343,9 @@
    "text": "RECENTER",
    "box": [
     0.62,
+    0.5943,
     0.9,
-    0.9,
-    0.97
+    0.6406
    ],
    "cut": false
   }

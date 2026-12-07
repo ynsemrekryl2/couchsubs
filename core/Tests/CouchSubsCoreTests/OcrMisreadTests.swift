@@ -42,6 +42,19 @@ final class OcrMisreadTests: XCTestCase {
         XCTAssertEqual(OcrLetters.repairCaps("Watch your hands'"), "Watch your hands'")
     }
 
+    /// Eşya alma bildirimi altyazının başına yapışınca atılır (#1713 Dark Souls Remastered); tek başına bildirim, üç noktasız
+    /// ya da küçük harfli sayı satırı dokunulmaz.
+    func testPickupNoticeIsCutFromSpeech() {
+        XCTAssertEqual(OcrNoise.withoutLeadingMark("5 Estus Flask...I would hate to harm you after death...So, go now..."),
+                       "...I would hate to harm you after death...So, go now...")
+        XCTAssertEqual(OcrNoise.withoutLeadingMark("1 Undead Asylum F2 East Key ...Oh, and take this, too."),
+                       "...Oh, and take this, too.")
+        XCTAssertEqual(OcrNoise.withoutLeadingMark("5 Estus Flask"), "5 Estus Flask")
+        XCTAssertEqual(OcrNoise.withoutLeadingMark("3 men came...They took it all."), "3 men came...They took it all.")
+        XCTAssertEqual(OcrNoise.withoutLeadingMark("2 Days Later. We found him."), "2 Days Later. We found him.")
+        XCTAssertEqual(OcrNoise.withoutLeadingMark("5 Estus Flask...OK"), "5 Estus Flask...OK")
+    }
+
     func testRepeatedSpeakerNameIsCollapsed() throws {
         for vector in try vectors().repeatedName {
             XCTAssertEqual(SpeakerPrefix.collapsingRepeatedName(vector.in), vector.out, vector.in)

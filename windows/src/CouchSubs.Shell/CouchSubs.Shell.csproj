@@ -4,6 +4,7 @@
     <PackageReference Include="HtmlAgilityPack" Version="1.13.1" />
     <ProjectReference Include="..\CouchSubs.Core\CouchSubs.Core.csproj" />
     <ProjectReference Include="..\CouchSubs.RemotePlay\CouchSubs.RemotePlay.csproj" />
+    <InternalsVisibleTo Include="CouchSubs.Shell.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

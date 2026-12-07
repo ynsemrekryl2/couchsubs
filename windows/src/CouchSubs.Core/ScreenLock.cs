@@ -687,11 +687,23 @@ internal sealed class ScreenLock
     /// iki okuma) ikisi de çiziliyordu; yalnız farklı öncelikteki yollar ayıklanıyordu, kart Türkçesi kartın içinde ve
     /// solunda gri kutuda iki kez görünüyordu. Mac/iPhone ve Android aynı.
     /// </summary>
+    /// <remarks>
+    /// #1717 (Xbox, GTA 6 portreli kart): alanın kenarında kesik okunan kart başlığı o alanda yalnız kaldığı için sahne yazısı
+    /// sayılıp yanına yazılıyordu; yanına yazılan kutu büyük olduğu için kartın kendi alanındaki yerinde örtüyü gölgeliyor,
+    /// başlık kişi resminin üstüne yazılıyordu. Aynı yer için yerinde örtü yanına yazılandan önce gelir; ikisi de aynı
+    /// kipteyse büyüğü kalır. Mac/iPhone ve Android aynı.
+    /// </remarks>
     internal static bool Shadowed(string id, ScreenTranslation.Item item, IEnumerable<(string Id, ScreenTranslation.Item Item)> peers)
     {
         var size = Extent(item);
-        return peers.Any(peer => peer.Id != id && SameSpot(peer.Item, item)
-            && (Extent(peer.Item) > size || (Extent(peer.Item) == size && string.CompareOrdinal(peer.Id, id) < 0)));
+        var inPlace = item.Paint is not { } own || own.Mode == PaintMode.Cover;
+        return peers.Any(peer =>
+        {
+            if (peer.Id == id || !SameSpot(peer.Item, item)) return false;
+            var peerInPlace = peer.Item.Paint is not { } paint || paint.Mode == PaintMode.Cover;
+            if (peerInPlace != inPlace) return peerInPlace;
+            return Extent(peer.Item) > size || (Extent(peer.Item) == size && string.CompareOrdinal(peer.Id, id) < 0);
+        });
     }
 
     /// <summary>İzleyicinin istediği, yollar arası çakışması çözülmüş hâli: alanlar öncelik sırasıyla yerleşir; daha öncelikli

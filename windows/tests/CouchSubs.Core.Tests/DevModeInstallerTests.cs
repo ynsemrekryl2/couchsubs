@@ -29,8 +29,10 @@ public class DevModeInstallerTests
         return file;
     }
 
-    private static DevModeInstaller Installer(FakeShell shell) =>
-        new(shell, TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(200));
+    /// <param name="verify">Sürümün görünmesi için en çok beklenen süre. Başarılı kurulum testleri uzun süre verir: sürüm
+    /// göründüğü an biter; 200 ms CI'de iş parçacığı havuzu tıkanınca üç okumaya yetmiyordu.</param>
+    private static DevModeInstaller Installer(FakeShell shell, TimeSpan? verify = null) =>
+        new(shell, TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(200), verify ?? TimeSpan.FromMilliseconds(200));
 
     private static bool IsInstall(string line) => line.Contains("appInstallService");
 
@@ -138,7 +140,7 @@ public class DevModeInstallerTests
         };
         var package = Package();
         var remote = "/media/developer/temp/" + Path.GetFileName(package);
-        await Installer(shell).InstallAsync(package, "0.6.1");
+        await Installer(shell, TimeSpan.FromSeconds(30)).InstallAsync(package, "0.6.1");
         // Önce TV'nin modeli ve UHD olup olmadığı sorulur (#1098; yanıt yoksa paket olduğu gibi gider).
         Assert.Equal(LgHdPackage.SystemInfoCommand, shell.Calls[0].Command);
         Assert.Equal(package, shell.Calls[1].Input);
@@ -258,7 +260,7 @@ public class DevModeInstallerTests
             Answer = line => IsInstall(line) ? new CommandResult(0, "{\"details\":{\"state\":\"installed\"},\"returnValue\":true}")
                 : line.Contains("appinfo.json") ? new CommandResult(0, "\"version\": \"0.6.1\"") : null,
         };
-        await Installer(shell).InstallAsync(Package(), "0.6.1");
+        await Installer(shell, TimeSpan.FromSeconds(30)).InstallAsync(Package(), "0.6.1");
         Assert.Contains("rm -f '/media/developer/temp/couchsubs-test-", shell.Calls[^2].Command);
         Assert.Equal(DevModeInstaller.CloseCommand, shell.Calls[^1].Command);
     }

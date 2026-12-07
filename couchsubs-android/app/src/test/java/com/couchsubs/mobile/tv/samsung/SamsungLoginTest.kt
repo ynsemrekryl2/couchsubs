@@ -55,6 +55,14 @@ class SamsungLoginTest {
     }
 
     @Test
+    fun oversizedOrMalformedContentLengthIsRejected() {
+        for (header in listOf("Content-Length: 2000000000", "Content-Length: -1", "Content-Length: abc")) {
+            val raw = "POST /signin/callback HTTP/1.1\r\n$header\r\n\r\n"
+            assertEquals(Triple("", "", ""), SamsungLogin.readRequest(ByteArrayInputStream(raw.toByteArray())))
+        }
+    }
+
+    @Test
     fun requestIsReadWithItsBody() {
         val raw = "POST /signin/callback HTTP/1.1\r\nHost: localhost\r\nContent-Length: 7\r\n\r\ncode=ab"
         val (method, path, body) = SamsungLogin.readRequest(ByteArrayInputStream(raw.toByteArray()))

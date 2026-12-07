@@ -1,0 +1,17 @@
+{
+  "_": "#1717 CS-YE6CTV (Windows beta.125, Xbox, GTA 6 haritası): hazır mesaj alanının (preset-phone) haritanın tuş çubuğunu okuduğu 5 olay (12:04:34, 12:04:37, 12:04:46, 12:05:09, 12:05:11). Yer adları ve kartın etiketi tuş çubuğuyla birleşip 5,6-6,3 boyda örtüler çiziliyordu. 'dropped': mesaj alanı bu okumayı çizmez (tuş çubuğu yalnız otomatik alandan). 'kept': gerçek mesaj kartı ve tuş çubuğu olmayan satırlar, okunur. Windows, Mac/iPhone ve Android aynı dosyayı okur.",
+  "dropped": [
+    ["RECENTER", "2D VIEW", "ADD MARKER", "SET DESTINATION", "EXIT"],
+    ["RECENTER 2D VIEW", "ADD MARKER", "SET DESTINATION", "EXIT"],
+    ["DONKS", "RECENTER 2D VIEW ADD MARKER", "SET DESTINATION EXIT"],
+    ["Bayside", "RECENTER", "2D VIEW", "ADD MARKER", "SET DESTINATION", "EXIT"],
+    ["STREETWEAR Bayside RECENTER 2D VIEW ADD MARKER SET DESTINATION EXIT"]
+  ],
+  "kept": [
+    ["Lucia", "Where you at? Come back to the dock."],
+    ["Boobie", "Got that lure, boy"],
+    ["HOOK FISH LURE", "Attracts small species."],
+    ["Messages", "Cal: Set the destination on your map, I'll be there."],
+    ["DONKS", "STREETWEAR"]
+  ]
+}

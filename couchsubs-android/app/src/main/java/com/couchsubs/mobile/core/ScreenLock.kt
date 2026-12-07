@@ -595,10 +595,19 @@ class ScreenLock {
          * öncelikteki yollar ayıklanıyordu, kart Türkçesi kartın içinde ve solunda gri kutuda iki kez görünüyordu. Mac/iPhone
          * ve Windows aynı.
          */
+        /**
+         * #1717 (Xbox, GTA 6 portreli kart): alanın kenarında kesik okunan kart başlığı o alanda yalnız kaldığı için sahne
+         * yazısı sayılıp yanına yazılıyordu; yanına yazılan kutu büyük olduğu için kartın kendi alanındaki yerinde örtüyü
+         * gölgeliyor, başlık kişi resminin üstüne yazılıyordu. Aynı yer için yerinde örtü yanına yazılandan önce gelir; ikisi de
+         * aynı kipteyse büyüğü kalır. Mac/iPhone ve Windows aynı.
+         */
         fun shadowed(id: String, item: ScreenTranslation.Item, peers: List<Pair<String, ScreenTranslation.Item>>): Boolean {
             val size = extent(item)
+            val inPlace = item.paint?.let { it.mode == TextPaint.MODE_COVER } ?: true
             return peers.any { (peerId, peer) ->
                 if (peerId == id || !sameSpot(peer, item)) return@any false
+                val peerInPlace = peer.paint?.let { it.mode == TextPaint.MODE_COVER } ?: true
+                if (peerInPlace != inPlace) return@any peerInPlace
                 val other = extent(peer)
                 other > size || (other == size && peerId < id)
             }

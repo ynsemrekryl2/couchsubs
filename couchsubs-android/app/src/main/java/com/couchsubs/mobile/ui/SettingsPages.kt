@@ -681,6 +681,8 @@ private fun EngineTile(settings: AppSettings, onEngine: (EngineChoice) -> Unit =
     var deepLRejection by remember(engine) { mutableStateOf<KeyCheck.DeepLUsage?>(null) }
     // Reddedilen yapay zekâ anahtarının nedeni (anahtar geçersiz ya da hizmete ulaşılamadı); Mac, Windows ve iPhone ile aynı metinler.
     var aiRejection by remember(engine) { mutableStateOf<OnlineKeyState?>(null) }
+    // Kaydedilen anahtarın denemesi kota, model reddi ya da dakikalık sınırla bittiyse anahtarın altındaki not (X @rithimfall).
+    var keyNote by remember(engine) { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
     val segment = when (engine) {
         EngineChoice.FREE -> 0
@@ -734,7 +736,9 @@ private fun EngineTile(settings: AppSettings, onEngine: (EngineChoice) -> Unit =
                 GhostButton(stringResource(R.string.settings_key_remove)) {
                     settings.setApiKey(engine, null)
                     saved = false
+                    keyNote = null
                 }
+                AnimatedNote(keyNote?.let { stringResource(it) })
                 // Mac ve Windows'taki kullanım satırı (#625): kayıtlı DeepL anahtarının bu ayki karakter kullanımı.
                 if (engine == EngineChoice.DEEPL) DeepLUsageNote(settings)
             } else {
@@ -749,6 +753,7 @@ private fun EngineTile(settings: AppSettings, onEngine: (EngineChoice) -> Unit =
                     keyNotStored = false
                     deepLRejection = null
                     aiRejection = null
+                    keyNote = null
                     scope.launch {
                         val logName = choice.aiProvider?.id ?: "deepl"
                         Backend.breadcrumb("API anahtarı testi başladı: $logName")
@@ -774,6 +779,7 @@ private fun EngineTile(settings: AppSettings, onEngine: (EngineChoice) -> Unit =
                             if (engine == choice) {
                                 saved = true
                                 key = ""
+                                keyNote = keySavedNote(state, choice)
                             }
                         } else if (engine == choice) {
                             if (KeyCheck.accepted(state)) keyNotStored = true else keyRejected = true
@@ -790,6 +796,24 @@ private fun EngineTile(settings: AppSettings, onEngine: (EngineChoice) -> Unit =
             }
         }
         Text(stringResource(R.string.settings_engine_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
+    }
+}
+
+
+/**
+ * Kaydedilen yapay zekâ anahtarının denemesi hatayla bittiyse anahtarın altındaki notun metni: anahtar yine kaydedilir
+ * (kota geçici olabilir) ama kullanıcı sorunu çeviri başlamadan görür (X @rithimfall: yeni Gemini anahtarı 429 aldı,
+ * uyarısız kaydedildi; Gemini hiç çalışmadı). Kota: Gemini'de proje/ücretsiz kullanım, diğerlerinde bakiye; model reddi:
+ * diğer model; dakikalık sınır: meşgul. Diğer durumlarda null. Mac/iPhone OnlineIssueText.keySavedNote, Windows
+ * Contracts.KeySavedNote ile aynı.
+ */
+internal fun keySavedNote(state: OnlineKeyState, engine: EngineChoice): Int? {
+    if (engine.aiProvider == null || engine == EngineChoice.LOCAL) return null
+    return when (state) {
+        OnlineKeyState.QUOTA_EXCEEDED -> if (engine == EngineChoice.GEMINI) R.string.settings_key_note_quota_gemini else R.string.settings_key_note_quota
+        OnlineKeyState.MODEL_REJECTED -> R.string.settings_key_note_model
+        OnlineKeyState.BUSY -> R.string.settings_key_note_busy
+        else -> null
     }
 }
 

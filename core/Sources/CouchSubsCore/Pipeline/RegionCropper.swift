@@ -25,6 +25,29 @@ public enum RegionCropper {
         return image.cropping(to: rect.integral) ?? image
     }
 
+    /// Görüntünün `box` (görüntüye oranla, 0–1, üstten ve soldan) kısmı siyaha boyanmış kopyası; kutu görüntüyle
+    /// kesişmiyorsa görüntünün kendisi. Satır yeri vermeyen yedek okuyucuda (Canlı Metin, #1704) telefonun ekranındaki
+    /// yazı okunmadan önce kapatılır: satırların yeri bilinmeyince telefonun satırları altyazıdan ayıklanamıyor,
+    /// mesaj listesi altyazıya karışıyordu.
+    public static func masking(_ image: CGImage, out box: TextBox) -> CGImage {
+        let left = max(0, box.left), right = min(1, box.right), top = max(0, box.top), bottom = min(1, box.bottom)
+        guard right > left, bottom > top else { return image }
+        let width = image.width, height = image.height
+        var result: CGImage?
+        autoreleasepool {
+            guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+            // Core Graphics'in ekseni alttan yukarı.
+            context.fill(CGRect(x: Double(width) * left, y: Double(height) * (1 - bottom),
+                                width: Double(width) * (right - left), height: Double(height) * (bottom - top)).integral)
+            result = context.makeImage()
+        }
+        return result ?? image
+    }
+
     /// Bölgenin küçültülmüş gri kopyası: iki kareyi yazı tanımaya gerek kalmadan karşılaştırmaya yeter.
     public static func signature(of image: CGImage) -> [UInt8] {
         let width = ReadScheduler.signatureWidth, height = ReadScheduler.signatureHeight

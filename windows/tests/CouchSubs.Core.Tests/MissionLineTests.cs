@@ -123,4 +123,84 @@ public class MissionLineTests
         ]);
         Assert.Equal("Lucia: Just drive the car.", reading.SubtitleBlock(new TextBox(0, 0, 1, 1)).Text);
     }
+
+    /// <summary>
+    /// GitHub #1735 (Windows beta.123–125, GTA 6, günlük g1330): görev yazısı karanlıkta okumadan kaçıp ya da menüden/
+    /// konuşmadan sonra yeniden belirdikçe görev kutusu unutuluyor, satır her dönüşünde altyazı olarak yeniden gösteriliyordu.
+    /// Görev sayılan satır kalktıktan sonra da hatırlanır: aynı yerde geri gelince (yarım okunuşu da) altyazı olmaz, beklemeden
+    /// görev kutusunda gösterilir. Başka yerde okunan aynı yazı ve cümle sonu imli satır hatırlanmaz.
+    /// </summary>
+    [Fact]
+    public void ObjectiveComingBackIsClaimedAtOnce()
+    {
+        var mission = new MissionLine();
+        var area = new TextBox(0, 0, 1, 1);
+        var place = new TextBox(0.38, 0.95, 0.62, 0.97);
+        var objective = new TextLine("Find a way into the bunker", place);
+        for (long time = 0; time <= 3500; time += 500) mission.Observe([objective], area, time);
+        Assert.NotNull(mission.Region);
+        mission.Observe([], area, 9000);
+        Assert.Null(mission.Region);
+        // 1,5 dakika sonra (menüden dönüş) aynı yerde: tek başına da altyazı değil.
+        var back = mission.Claim(new Reading([objective]), area);
+        Assert.Single(back.Claimed);
+        Assert.Empty(back.Kept.Lines);
+        Assert.True(mission.Observe(back.Claimed, area, 99_000));
+        Assert.NotNull(mission.Region);
+        // Karanlıkta yarım okunuş da görevin kendisi.
+        Assert.Single(mission.Claim(new Reading([new TextLine("Fitld a way into the", place)]), area).Claimed);
+        // Aynı yazı ekranın ortasında (konuşma) alınmaz; başka görev de alınmaz.
+        Assert.Empty(mission.Claim(new Reading([new TextLine("Find a way into the bunker", new TextBox(0.3, 0.5, 0.7, 0.53))]), area).Claimed);
+        Assert.Empty(mission.Claim(new Reading([new TextLine("Tail the bodybuilders", place)]), area).Claimed);
+    }
+
+    [Fact]
+    public void SentenceSettledAsMissionIsNotRemembered()
+    {
+        var mission = new MissionLine();
+        var area = new TextBox(0, 0, 1, 1);
+        var line = new TextLine("Okay, you know.", new TextBox(0.38, 0.9, 0.62, 0.93));
+        for (long time = 0; time <= 3500; time += 500) mission.Observe([line], area, time);
+        mission.Observe([], area, 9000);
+        Assert.Empty(mission.Claim(new Reading([line]), area).Claimed);
+    }
+
+    /// <summary>
+    /// #1735 hattın tamamında: görev konuşmanın altında görev sayıldı, kalktı, sonra tek başına iki kez geri geldi (menü
+    /// dönüşü, yarım okunuşla). Görevin Türkçesi TV'ye altyazı olarak yalnız ilk belirişinde gider.
+    /// </summary>
+    [Fact]
+    public async Task ObjectiveComingBackAloneIsNotSentAsSubtitleAgain()
+    {
+        const string objective = "Find a way into the bunker";
+        static TextLine Row(string text, double top, double width = 0.6) =>
+            new(text, new TextBox(0.5 - width / 2, top, 0.5 + width / 2, top + 0.04), 0.95);
+        var alone = new Reading([Row(objective, 0.9, 0.3)]);
+        var frames = new List<Reading>();
+        frames.AddRange(Enumerable.Repeat(alone, 6));
+        foreach (var said in new[] { "Hey. I got a visual on your approach.", "Uh, yeah. I'm back to test your defenses again." })
+            frames.AddRange(Enumerable.Repeat(new Reading([Row(said, 0.82), Row(objective, 0.9, 0.3)]), 6));
+        frames.AddRange(Enumerable.Repeat(Reading.Empty, 16));
+        frames.AddRange(Enumerable.Repeat(alone, 6));
+        frames.AddRange(Enumerable.Repeat(Reading.Empty, 16));
+        frames.AddRange(Enumerable.Repeat(new Reading([Row("Fitld a way into the", 0.9, 0.25)]), 3));
+        frames.AddRange(Enumerable.Repeat(alone, 6));
+        frames.AddRange(Enumerable.Repeat(Reading.Empty, 16));
+        long clock = 0;
+        var sender = new FakeSender();
+        var pipeline = new SubtitlePipeline(new SequenceReader(frames), new FakeTranslator(), sender, clock: () => clock)
+        { PackWait = 0, CleanWait = 0 };
+        var regions = new List<CropRegion?>();
+        pipeline.MissionChanged += regions.Add;
+        foreach (var _ in frames)
+        {
+            await pipeline.ProcessAsync(Frame.Blank(64, 64), new CropRegion(0, 1, 0, 1));
+            await pipeline.WaitForTranslationsAsync();
+            clock += 500;
+        }
+        var shown = sender.Sent.Where(text => text.Contains("way into")).ToList();
+        Assert.True(shown.Count == 1, $"görev altyazı olarak {shown.Count} kez gösterildi: {string.Join(" | ", sender.Sent)}");
+        // Görev her dönüşünde kendi kutusunda gösterildi.
+        Assert.Equal(3, regions.Count(region => region is not null));
+    }
 }

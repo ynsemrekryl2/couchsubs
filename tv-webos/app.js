@@ -6,7 +6,7 @@
   'use strict';
 
   // TV uygulamasının sürümü: appinfo.json, tv-tizen/config.xml ve tv-android/app/build.gradle ile aynı tutulur.
-  var APP_VERSION = '0.9.134';
+  var APP_VERSION = '0.9.140';
   var t = window.t;
   var config = window.COUCHSUBS_CONFIG || {};
   var platform = window.COUCHSUBS_PLATFORM;
@@ -2369,7 +2369,8 @@
   // zaman "…" ile kesilmez. Alanları göndermeyen eski bilgisayarda eski çizim sürer.
   var EXACT_FONT = 0.95;
   var EXACT_GROUP_MIN = 0.7;
-  var EXACT_PARAGRAPH_MIN = 0.8;
+  // Çok satırlı yazı en çok bu orana kadar küçülür; sonra kutu aşağı uzar. 0,65 (eskiden 0,8; #1717): GTA 6 sol üst ipucu kutusunun Türkçesi ("İpucu: Uçak uçururken…") 0,8 boyda üç satıra düşüp örtüyü aşağı uzatıyor, oyunun ipucu kutusundan taşıyordu.
+  var EXACT_PARAGRAPH_MIN = 0.65;
   var EXACT_WRAP_GAP = 1.2;
 
   function isExact(item) {
@@ -2717,6 +2718,34 @@
     }
   }
 
+  // Çevirinin içindeki kumanda simgeleri (fillText, .icon: 1.15em boy + iki yanda 0.2em) yerleşimde yer kaplar (TV 0.9.138,
+  // #1735): ölçü yalnız yazıyı ölçüyordu, GTA 6 tuş çubuğunun Türkçesi ("FOTOĞRAF STÜDYOSU ▢ SEÇ ✕ GERİ ○") ayrılan yerden
+  // geniş çizilip sağındaki İngilizcenin ("PHOTO STUDIO") üstüne biniyordu. Simge kareye yakın sayılır (1.55em); çizilen
+  // simge yüklenince fitDrawn yeniden ölçer.
+  var EXACT_ICON_EM = 1.55;
+  function exactIconCount(item, text) {
+    var list = item && item.icons, n = 0;
+    if (!list || !list.length || !text) return 0;
+    var start = String(item.text).indexOf(text);
+    if (start < 0) return 0;
+    for (var i = 0; i < list.length; i++) {
+      var icon = list[i];
+      if (icon && typeof icon.at === 'number' && typeof icon.src === 'string' && icon.src.indexOf('data:image/') === 0 &&
+        icon.at >= start && icon.at <= start + text.length) n++;
+    }
+    return n;
+  }
+
+  // Simge resmi çizimden sonra yüklenir (data: adresi bile eşzamanlı çözülmez): fitDrawn ilk çağrıda simgeyi 0 genişlikte
+  // görüyordu. Her resim yüklenince satır yeniden ölçülür, kutuya sığmıyorsa yazı küçülür.
+  function refitOnLoad(el, width) {
+    var images = el.getElementsByTagName('img');
+    function refit() { fitDrawn(el, width, parseFloat(el.style.fontSize) || 1); }
+    for (var i = 0; i < images.length; i++) {
+      if (!images[i].complete) images[i].onload = refit;
+    }
+  }
+
   function placeExact(host, items, width, height) {
     var probe = document.createElement('span');
     probe.style.position = 'absolute';
@@ -2733,8 +2762,8 @@
       probe.style.fontWeight = items[index].weight === 700 ? '700' : '400';
       probe.style.fontSize = size + 'px';
       probe.textContent = text;
-      // Ölçü yukarı yuvarlanır: kesirli piksel yazıyı kutudan taşırmasın.
-      return Math.ceil(pageRect(probe.getBoundingClientRect(), scale).width) + 1;
+      // Ölçü yukarı yuvarlanır: kesirli piksel yazıyı kutudan taşırmasın. Satırdaki kumanda simgeleri de yer kaplar.
+      return Math.ceil(pageRect(probe.getBoundingClientRect(), scale).width + exactIconCount(items[index], text) * EXACT_ICON_EM * size) + 1;
     }
     var placed = exactLayout(inputs, measure);
     host.removeChild(probe);
@@ -2782,6 +2811,7 @@
       }
       host.appendChild(el);
       fitDrawn(el, place.width, place.fontSize);
+      refitOnLoad(el, place.width);
       drawn.push(el);
     }
     return drawn;
@@ -2796,14 +2826,20 @@
     placeItems(host, items);
     clearTimeout(screenTimer);
     screenTimer = setTimeout(hideScreen, duration || 20000);
+    // Ekran yazısı da ek alanlar gibi çakışma çözücüden geçer: hem kendisi altyazıdan/ek alanlardan uzağa kayar
+    // hem de kısmen örtüştüğü alan kaydırılır (hideRegion ile aynı; eskiden yalnız gizleme yapılıyordu).
     resolveLayers();
+    avoidRegions();
   }
 
   function hideScreen() {
     clearTimeout(screenTimer);
     $('screen').className = 'hidden';
     $('screen').innerHTML = '';
+    // Ekranın altında gizlenen ek alan yeniden görünür: altyazıdan kaçmak için kayması gerekir (hideRegions ile aynı;
+    // eskiden yalnız gizleme çözülüyor, kutu bir sonraki altyazı olayına dek altyazının üstünde kalıyordu).
     resolveLayers();
+    avoidRegions();
   }
 
   // --- Ek alanlar ---
@@ -4233,6 +4269,11 @@
   // en çok /22 (4 x 254 adres) ile sınırlıdır, daha geniş ağlarda TV'nin çevresindeki /22 taranır.
 
   var SERVER_PORT = 8787;
+  // 8787 başka bir uygulamadaysa CouchSubs sırayla bu yedek portlara geçer (#1709: Mac'te python3 -m http.server 8787;
+  // eskiden rastgele porta düşüyor, adres verilmeden açılan TV onu hiç bulamıyordu). Bilinen ağlarda 8787 taramasından
+  // sonra TV'nin kendi bloğunda bunlar da sorulur (tahminli ağlarda sorulmaz, tarama çok uzardı). Mac/iPhone, Windows ve
+  // Android'deki listeyle aynı. 8788 Linux sunucusunun panel portu olduğu için atlanır.
+  var FALLBACK_PORTS = [8790, 8791];
   var SCAN_PARALLEL = 24;
   var SCAN_TIMEOUT_MS = 1200;
   var SCAN_PAUSE_MS = 30000;
@@ -4466,9 +4507,20 @@
       for (var s = 0; s < subnets.length; s++) {
         for (var host = 1; host <= 254; host++) addresses.push('http://' + subnets[s] + '.' + host + ':' + SERVER_PORT);
       }
+      // Yedek portlar 8787'deki bütün bloklardan sonra, yalnız ilk blokta (TV'nin kendi bloğu; bilinmiyorsa kayıtlı adresinki).
+      if (!guessed && subnets.length) {
+        for (var p = 0; p < FALLBACK_PORTS.length; p++) {
+          for (var fh = 1; fh <= 254; fh++) addresses.push('http://' + subnets[0] + '.' + fh + ':' + FALLBACK_PORTS[p]);
+        }
+      }
       var next = 0, active = 0, done = false, found = [];
-      // Tahmin edilen ağlar birer birer taranır: CouchSubs bulunan ağda durulur (bilinen ağlar hep birlikte).
-      var stop = guessed ? Math.min(254, addresses.length) : addresses.length;
+      // Ağlar /24 blok blok taranır (TV'nin kendi bloğu önce). Tahmin edilen ağlarda CouchSubs bulunan blokta durulur.
+      // Bilinen ağlarda da kayıtlı kimlik yoksa (ilk açılış, uygulama yeniden kuruldu) bulunan blokta durulur: #1709
+      // (Samsung Q70, Deco /22 ağ, TV uygulaması yeniden kuruldu) TV kimliksiz olduğu için /22'nin dört bloğunu (1016
+      // adres, ~50 sn) bitirmeden seçim yapmıyordu; bilgisayar "açık ama bağlanmadı" diye uygulamayı 20-45 sn'de bir
+      // kapatıp açtığı için tarama hiç bitmiyor, TV bekleme ekranında ("Demoyu izle") kalıyordu. Kayıtlı kimlik varsa
+      // eskisi gibi bütün ağ taranır (o kimlik bulununca hemen biter; #425 başka evin CouchSubs'ı seçilmesin).
+      var stop = Math.min(254, addresses.length);
       function pump() {
         // Tahminli tarama uzun sürer; bu arada CouchSubs adresini kendisi verip bağlantı açıldıysa tarama bırakılır.
         if (guessed && !done && !fallback && !idleServer && eventSource && eventSource.readyState === 1) {
@@ -4481,7 +4533,7 @@
           tryAddress(addresses[next++]);
         }
         if (done || active || next < stop) return;
-        if (found.length || stop >= addresses.length) return finish(pickServer(found, serverId, server));
+        if (stop >= addresses.length || (found.length && (guessed || !serverId))) return finish(pickServer(found, serverId, server));
         stop = Math.min(stop + 254, addresses.length);
         pump();
       }

@@ -134,6 +134,9 @@
                                 <TextBlock Text="{Binding TvStatusText}" Style="{StaticResource HintText}" Margin="{t:Sp '0,xs,0,0'}" />
                                 <!-- Çeviri sürüyor ama TV uygulaması bağlı değil: CouchSubs TV'de nerede, otomatik açma neden olmadı. -->
                                 <StackPanel Visibility="{Binding ShowTvOpenHint, Converter={StaticResource VisibleIf}}">
+                                    <!-- 8787 başka bir uygulamada: TV bu bilgisayarı adres verilmeden bulamayabilir (#1709). -->
+                                    <TextBlock Text="{Binding ServerPortBusyText}" Style="{StaticResource ErrorText}" Margin="{t:Sp '0,xs,0,0'}"
+                                               Visibility="{Binding ServerPortBusy, Converter={StaticResource VisibleIf}}" />
                                     <TextBlock Text="{Binding TvOpenHintText}" Style="{StaticResource HintText}" Margin="{t:Sp '0,xs,0,0'}" />
                                     <TextBlock Text="{Binding TvOpenReasonText}" Style="{StaticResource ErrorText}" Margin="{t:Sp '0,xs,0,0'}"
                                                Visibility="{Binding HasTvOpenReason, Converter={StaticResource VisibleIf}}" />
@@ -387,6 +390,8 @@
                         <Button x:Name="GameCustom" Content="{t:T 'Not in the List'}" HorizontalAlignment="Stretch" Margin="{t:Sp '0,0,xxs,0'}" Click="OnCustomGame" />
                         <Button Content="{t:T 'Don\'t Ask'}" HorizontalAlignment="Stretch" Margin="{t:Sp 'xxs,0,0,0'}" Click="OnDontAskGame" />
                     </UniformGrid>
+                    <Button Content="{t:T 'Clear Selection'}" HorizontalAlignment="Stretch" Margin="{t:Sp '0,xs,0,0'}" Click="OnClearGame"
+                            ToolTip="{t:T 'The game is detected automatically from packs or the console.'}" />
                 </StackPanel>
             </Border>
         </Grid>

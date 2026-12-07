@@ -58,6 +58,8 @@ targets:
       - path: ../mac/CouchSubs/UI/LocalAIText.swift
       # Çevrimiçi motor hatasının ana ekran uyarısı Mac uygulamasıyla ortak (GitHub #1322).
       - path: ../mac/CouchSubs/UI/OnlineIssueText.swift
+      # Kaydedilen anahtarın altındaki kota/model/meşgul notu Mac uygulamasıyla ortak.
+      - path: ../mac/CouchSubs/UI/KeySavedNoteText.swift
       # Altyazı bölgesinin canlı önizlemesi (sürüklenen çerçeve).
       - path: ../mac/CouchSubs/UI/RegionPreview.swift
       # Ekran yazısının yerinde birebir çizimi (ScreenFit.exact; Mac yayın penceresiyle aynı görünüm).

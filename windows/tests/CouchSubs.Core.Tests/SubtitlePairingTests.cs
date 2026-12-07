@@ -4,6 +4,21 @@ using CouchSubs.Core;
 namespace CouchSubs.Core.Tests;
 public class SubtitlePairingTests
 {
+    /// <summary>#1709: eşleştirme onayını bekleyen TV, Samsung bekçisine bağlı görünür (kapatılıp açılmaz); onaydan sonra
+    /// akış açılmadıysa bağlı sayılmaz.</summary>
+    [Fact] public void TvWaitingForPairingApprovalCountsAsConnected()
+    {
+        var pairing = new SubtitlePairing();
+        using var server = new SubtitleServer(0, pairing: pairing);
+        Assert.False(server.TvConnectedOrPairing);
+        pairing.SetSession(true);
+        var ticket = pairing.Begin("192.168.68.109");
+        Assert.NotNull(ticket);
+        Assert.True(server.TvConnectedOrPairing);
+        Assert.True(pairing.Resolve(ticket!.Id, true));
+        Assert.False(server.TvConnectedOrPairing);
+    }
+
     [Fact] public void SharedLifecycleVectors()
     {
         using var fixture = JsonDocument.Parse(File.ReadAllText(PackFixtures.Path("subtitle-pairing.json")));

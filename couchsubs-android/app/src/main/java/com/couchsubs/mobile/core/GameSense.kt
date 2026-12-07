@@ -293,6 +293,8 @@ class GameSense {
         const val XBOX_UNKNOWN_LOG = "Xbox: oyun tanınmadı, oyuna özel okumalar (telefon) kapalı"
         fun xboxRecalledLog(name: String) = "Xbox: son seçilen oyun kullanılıyor: $name"
         fun xboxChosenLog(name: String) = "Xbox: oyun elle seçildi: $name"
+        /** Oyun seçimi kaldırıldı (#1731). */
+        const val CLEARED_LOG = "oyun seçimi kaldırıldı: oyun paketten ya da konsoldan tanınacak, hatırlanan oyun silindi"
 
         /** Kimliğiyle toplanmış otomatik paket ("pool-ppsa01234", "pool-cusa00419-00") oyunun kimliğini taşır. */
         fun titleIdFromPack(id: String): String? =

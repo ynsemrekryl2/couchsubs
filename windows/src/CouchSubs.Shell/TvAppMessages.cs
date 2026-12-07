@@ -108,6 +108,10 @@ public static class TvAppMessages
         return result + "\n\n" + text.Format(SendLogLine, samsungLog);
     }
 
+    /// <summary>LG'de eşleşme bağlantısı kurulamadı (Mac/iPhone TVStep ile aynı katalog anahtarı; #1725).</summary>
+    public const string LgConnectAppsMessage =
+        "The TV did not accept the connection. On the TV, turn on LG Connect Apps (Settings › Network; on newer TVs it is called Mobile TV On), make sure the TV is on and on the same network, then press Connect again.";
+
     /// <summary>
     /// TV'ye bağlanılamayınca ne yapılacağı. Samsung'da izin kutusu süresinde onaylanmadıysa ya da TV reddettiyse bunu
     /// söyler; önceden hepsi "TV yanıt vermedi" diyordu ve kullanıcı kutu çıkana kadar körlemesine yeniden deniyordu.
@@ -124,6 +128,9 @@ public static class TvAppMessages
                 return text["The TV's permission box was not accepted within 60 seconds. If no box appeared, open the TV's home screen and press Connect again. If CouchSubs was denied before, allow it in Settings › General › External Device Manager › Device Connection Manager › Device List."];
             return text[noAnswer];
         }
+        // LG kumanda kapıları (3001/3000) bağlanmadı: webOS'ta LG Connect Apps (yeni TV'lerde Mobile TV On) kapalıyken TV
+        // bağlantıyı kabul etmez, izin sorusu hiç çıkmaz (#1725, OLED55B7V-Z webOS 3.5; ayar açılınca eşleşti).
+        if (brand == TvBrand.Lg && error is SsapException { Reason: "cannot connect" }) return text[LgConnectAppsMessage];
         // TV yanıt verdi ama reddetti ya da süre doldu: gerçek nedeni göster.
         return error is SsapException ssap && ssap.Reason != "cannot connect" ? $"{text[noAnswer]} ({ssap.Reason})" : text[noAnswer];
     }

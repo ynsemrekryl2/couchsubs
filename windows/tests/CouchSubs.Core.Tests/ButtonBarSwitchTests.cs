@@ -101,7 +101,9 @@ public class ButtonBarSwitchTests
         foreach (var (area, original) in MapAreas(out var image))
         {
             if (!ScreenTextKinds.Reads(area, Allows)) continue;
-            var reading = ScreenTextKinds.DropsButtonBar(area, Allows) ? ScreenTextKinds.WithoutButtonBar(original) : original;
+            // Harita açıkken hazır mesaj alanı tuş çubuğunu okumaz (#1717, CS-YE6CTV); RegionWatcher.ReadCandidate ile aynı.
+            var source = ScreenTextKinds.DropsMapBar(area, original.Lines.Select(line => line.Text)) ? Reading.Empty : original;
+            var reading = ScreenTextKinds.DropsButtonBar(area, Allows) ? ScreenTextKinds.WithoutButtonBar(source) : source;
             var made = RegionWatcher.MakeCandidate(reading, area.Region, RegionCropper.Crop(image, area.Region), auto: area.Auto,
                 menu: area.Menu, styled: true, kind: ScreenTextKinds.Of(area), screen: image, beside: false);
             if (made.Paragraphs.Count == 0) continue;
@@ -133,5 +135,30 @@ public class ButtonBarSwitchTests
         Assert.True(drawn.TryGetValue("auto-bar", out var bar), string.Join(" | ", drawn.Keys));
         Assert.Contains(bar, paragraph => paragraph.Contains("MARKER"));
         Assert.Contains("auto-2", drawn.Keys);
+        // Gerçek karede mesaj alanı tuş çubuğunu ("RECENTER L3", "2D VIEW") ve kartın kesik satırlarını okuyor; çizilmez,
+        // tuş çubuğu yalnız otomatik alandan (#1717, CS-YE6CTV).
+        Assert.DoesNotContain("preset-phone", drawn.Keys);
+    }
+
+    /// <summary>
+    /// #1717 (CS-YE6CTV, Windows beta.125, Xbox): harita açıkken hazır mesaj alanı tuş çubuğunu okuyunca yer adları
+    /// ("STREETWEAR", "Bayside", kartın "DONKS" etiketi) satıra katılıyor, örtüler 5,6-6,3 boyda çiziliyordu. Günlükteki 5
+    /// okuma mesaj alanında çizilmez; otomatik alanda ve gerçek mesaj kartında okuma sürer. Ortak veri
+    /// (testdata/frames/ocr/map-bar-messages.json): Mac/iPhone ve Android aynı dosyayı okur.
+    /// </summary>
+    [Fact]
+    public void MessagesAreaLeavesTheMapButtonBarToTheAutoArea()
+    {
+        using var data = JsonDocument.Parse(File.ReadAllText(Path.Combine(Directory(), "ocr", "map-bar-messages.json")));
+        var messages = GameAreaPresets.Areas("GTA 6").Single(area => area.Id == GameAreaPresets.PhoneId);
+        var auto = new WatchedArea("auto-2", ScreenTextDetector.AreaName, new CropRegion(0.69, 1.0, 0.84, 1.0)) { Auto = true };
+        static List<string> Lines(JsonElement item) => [.. item.EnumerateArray().Select(line => line.GetString()!)];
+        foreach (var item in data.RootElement.GetProperty("dropped").EnumerateArray())
+        {
+            Assert.True(ScreenTextKinds.DropsMapBar(messages, Lines(item)), string.Join(" | ", Lines(item)));
+            Assert.False(ScreenTextKinds.DropsMapBar(auto, Lines(item)), string.Join(" | ", Lines(item)));
+        }
+        foreach (var item in data.RootElement.GetProperty("kept").EnumerateArray())
+            Assert.False(ScreenTextKinds.DropsMapBar(messages, Lines(item)), string.Join(" | ", Lines(item)));
     }
 }

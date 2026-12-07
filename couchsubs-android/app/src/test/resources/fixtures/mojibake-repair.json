@@ -96,6 +96,30 @@
     "broken": false
   },
   {
+    "note": "X @bbzzcc85 CS-ZKMCM6 (iPhone 1.0.22, Gemini, GTA 6 harita kartı): çözülmemiş JSON kaçışı \\u0131 \\u00fc",
+    "input": "SOYGUN FIRSATI: \\u015e\\u00fcpheli bir adam bu marketin arka odas\\u0131na dald\\u0131.",
+    "repaired": "SOYGUN FIRSATI: Şüpheli bir adam bu marketin arka odasına daldı.",
+    "broken": false
+  },
+  {
+    "note": "CS-ZKMCM6: iki kez kaçışlanmış (\\\\u0131)",
+    "input": "bu kay\\\\u0131t st\\\\u00fcdyosundan \\\\u00e7ok para ge\\\\u00e7iriyormu\\\\u015f.",
+    "repaired": "bu kayıt stüdyosundan çok para geçiriyormuş.",
+    "broken": false
+  },
+  {
+    "note": "Büyük harfli onaltılık, vekil çifti, kaçışlı tırnak işareti",
+    "input": "G\\u00D6REV \\ud83d\\ude00 \\u201cevet\\u201d",
+    "repaired": "GÖREV 😀 “evet”",
+    "broken": false
+  },
+  {
+    "note": "Çözülmez: denetim karakteri, tek vekil, eksik onaltılık, düz ters bölü",
+    "input": "a\\u0007b \\ud83d x \\u12 C:\\users \\uZZZZ",
+    "repaired": "a\\u0007b \\ud83d x \\u12 C:\\users \\uZZZZ",
+    "broken": false
+  },
+  {
     "note": "Düz ASCII",
     "input": "Plain English.",
     "repaired": "Plain English.",

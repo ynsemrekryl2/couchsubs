@@ -36,6 +36,10 @@ data class LiveStatus(
     val tvOpenProblem: com.couchsubs.mobile.tv.TvOpenProblem? = null,
     /** Samsung: açma olmadı ve TV'deki Host PC IP bu telefonun şimdiki adresi değil (ana ekran iki adresi söyler). */
     val hostPcDrift: com.couchsubs.mobile.tv.SamsungHostPcDrift? = null,
+    /** LG: açma olmadı, TV yanıt veriyor ama geliştirici modu kapalı (Developer Mode süresi dolmuş olabilir, #1725). */
+    val lgDevModeExpired: Boolean = false,
+    /** 8787 başka bir uygulamada, sunucu başka bir portta: TV adres verilmeden bu telefonu bulamayabilir (#1709). */
+    val serverPortBusy: Boolean = false,
     /** Son gösterilen çeviriler, yeniden eskiye. */
     val recent: List<ShownPair> = emptyList(),
     /** Telefon ekranında şu an gösterilen altyazı (yoksa boş). */

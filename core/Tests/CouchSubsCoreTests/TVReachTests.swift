@@ -54,4 +54,31 @@ final class TVReachTests: XCTestCase {
         XCTAssertEqual(TVReach.movedLine(from: "192.168.1.238", to: "192.168.1.156"),
                        "TV'nin adresi değişmiş: 192.168.1.238 → 192.168.1.156")
     }
+
+    /// #1725 (LG OLED55B7V-Z, beta.123): TV yanıt veriyor ama geliştirici modu kapıları kapalı → Developer Mode süresi dolmuş.
+    func testLGDevModeExpiryNeedsAnAnsweringTVWithDevModeOff() async {
+        XCTAssertTrue(LGDevModeExpiry.detect(tvResponds: true, devModeOn: false))
+        XCTAssertFalse(LGDevModeExpiry.detect(tvResponds: true, devModeOn: true))
+        XCTAssertFalse(LGDevModeExpiry.detect(tvResponds: false, devModeOn: false))
+        XCTAssertTrue(LGDevModeExpiry.logLine(host: "192.168.0.4").contains("192.168.0.4"))
+        XCTAssertTrue(TVOpenText.lgDevModeExpiredReason.contains("Extend"))
+        let empty = await LGDevModeExpiry.check(host: "")
+        XCTAssertFalse(empty)
+    }
+
+    /// #1725: TV adımındaki arama ve eşleşme günlüğe yazılır (Windows TvReach ile aynı metin).
+    func testPairingLines() {
+        let lg = LGTV(name: "[LG] webOS TV OLED55B7V-Z", host: "192.168.0.4")
+        XCTAssertEqual(TVReach.searchLine([]), "TV araması: ağda TV bulunamadı (TV açık ve aynı ağda mı?)")
+        XCTAssertEqual(TVReach.searchLine([lg, LGTV(name: "Samsung", host: "192.168.0.7", brand: .samsung)]),
+                       "TV araması: 2 TV (LG 192.168.0.4, Samsung 192.168.0.7)")
+        XCTAssertEqual(TVReach.pairStartLine(lg), "--- TV eşleştirme: LG 192.168.0.4 (TV ekranında izin sorusu bekleniyor, en çok 60 sn)")
+        XCTAssertEqual(TVReach.pairDoneLine(lg, launched: false), "TV eşleşti: LG 192.168.0.4; TV uygulaması açılamadı (TV'de kurulu değil)")
+        XCTAssertEqual(TVReach.pairFailedLine(lg, error: SSAPClient.SSAPError.cannotConnect),
+                       "TV eşleşmedi: LG 192.168.0.4: TV'nin kumanda kapıları (3001/3000) bağlantı kabul etmedi; TV'de LG Connect Apps (Ayarlar › Ağ) kapalı ya da adres yanlış")
+        XCTAssertEqual(TVReach.pairFailedLine(lg, error: SSAPClient.SSAPError.rejected("timeout")),
+                       "TV eşleşmedi: LG 192.168.0.4: TV'deki izin sorusu 60 sn içinde onaylanmadı (soru TV ekranında çıkar)")
+        XCTAssertEqual(TVReach.pairFailedLine(lg, error: SSAPClient.SSAPError.rejected("403 User denied access")),
+                       "TV eşleşmedi: LG 192.168.0.4: 403 User denied access")
+    }
 }

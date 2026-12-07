@@ -343,6 +343,8 @@ public sealed class GameSense
     public const string XboxUnknownLog = "Xbox: oyun tanınmadı, oyuna özel okumalar (telefon) kapalı";
     public static string XboxRecalledLog(string name) => $"Xbox: son seçilen oyun kullanılıyor: {name}";
     public static string XboxChosenLog(string name) => $"Xbox: oyun elle seçildi: {name}";
+    /// <summary>Oyun seçimi kaldırıldı (#1731).</summary>
+    public const string ClearedLog = "oyun seçimi kaldırıldı: oyun paketten ya da konsoldan tanınacak, hatırlanan oyun silindi";
 
     /// <summary>Kimliğiyle toplanmış otomatik paket ("pool-ppsa01234", "pool-cusa00419-00") oyunun kimliğini taşır.</summary>
     public static string? TitleIdFromPack(string id) =>

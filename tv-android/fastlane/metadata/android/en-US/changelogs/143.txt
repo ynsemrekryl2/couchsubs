@@ -1,0 +1,1 @@
+0.9.140: CouchSubs is also found on its backup ports (8790, 8791) when another app uses 8787.

@@ -72,6 +72,37 @@ public enum TVOpenText {
     /// Host PC IP her seferinde değiştirilmek zorunda kalınmasın diye (Samsung kurulum hatalarında): adres modemin DHCP'sinden
     /// geliyor; telefonun rastgele (özel) Wi-Fi adresi de modemin her seferinde başka IP vermesine yol açıyor.
     public static let fixedAddressHint = "If this device's address keeps changing, give it a fixed IP in the modem (DHCP reservation); on a phone, also turn off the private (random) Wi-Fi address for this network. Then Host PC IP doesn't need changing again."
+
+    /// Altyazı sunucusu 8787'yi alamadı (başka bir uygulama tutuyor, #1709); TV uygulaması adres verilmeden ararken bu
+    /// cihazı bulamayabilir. Ana ekranda TV bağlı değilken gösterilir.
+    public static let serverPortBusyReason = "Port 8787 is being used by another app (the TV may not find you); close that app and reopen CouchSubs."
+
+    /// LG: TV uygulaması kendiliğinden açılmadı, TV yanıt veriyor ama geliştirici modu kapalı (bkz. `LGDevModeExpiry`).
+    public static let lgDevModeExpiredReason = "Couldn't open it automatically: the TV answers, but its Developer Mode is off. LG Developer Mode may have expired; when it expires, the TV removes the CouchSubs TV app. On the TV, open the Developer Mode app and sign in (turn Dev Mode Status on if it's off), press Extend to extend the session, then reinstall the TV app."
+}
+
+/// LG'de TV uygulaması kendiliğinden açılmadığında TV yanıt verdiği hâlde geliştirici modu kapıları (9922/9991) kapalı mı.
+///
+/// LG Developer Mode oturumu uzatılmazsa (yaklaşık 50 saat) kapanır ve geliştirici moduyla kurulan uygulamalar TV'den silinir.
+/// #1725 (LG OLED55B7V-Z, Windows beta.123): TV ağda yanıt veriyordu ama 9922 kapalıydı; ana ekran yalnız genel "TV yanıt
+/// vermedi"yi söylüyor, kullanıcı sorunu yeni sürümde sanıyordu. Artık ana ekran nedeni ve yapılacağı söyler, günlüğe satır
+/// düşer. Windows ve Android telefondaki LgDevModeExpiry ile aynı.
+public enum LGDevModeExpiry {
+    /// TV adreste yanıt veriyor (kapı açık ya da reddediyor) ve geliştirici modu kapıları kapalıysa evet.
+    public static func detect(tvResponds: Bool, devModeOn: Bool) -> Bool { tvResponds && !devModeOn }
+
+    /// Yoklama: önce geliştirici modu; kapalıysa TV'nin yanıt verip vermediği.
+    public static func check(host: String) async -> Bool {
+        guard !host.isEmpty else { return false }
+        let devModeOn = await DevModeInstaller.isDevModeOn(host: host)
+        if devModeOn { return false }
+        return detect(tvResponds: await TVReach.responds(host: host, brand: .lg), devModeOn: false)
+    }
+
+    /// subtitles.log satırı.
+    public static func logLine(host: String) -> String {
+        "LG: TV uygulaması kendiliğinden açılmadı; TV \(host) adresinde yanıt veriyor ama geliştirici modu kapalı (9922/9991 kapalı): Developer Mode süresi dolmuş, TV uygulaması TV'den silinmiş olabilir"
+    }
 }
 
 /// Samsung'da TV uygulaması kendiliğinden açılmadığında TV'deki Host PC IP ile bu cihazın TV'ye giden adresi farklı mı.

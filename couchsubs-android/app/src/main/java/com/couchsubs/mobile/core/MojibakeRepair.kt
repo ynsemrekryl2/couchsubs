@@ -46,14 +46,66 @@ object MojibakeRepair {
 
     /** Metnin onarılmış hali; bozuk dizi yoksa metin aynen döner. İki kez bozulmuş metin için en çok üç tur. */
     fun repair(text: String): String {
-        if (text.none { it.code >= 0x80 }) return text
-        var points = text.codePoints().toArray()
+        val plain = unescaped(text)
+        if (plain.none { it.code >= 0x80 }) return plain
+        var points = plain.codePoints().toArray()
         repeat(3) {
             val next = repairOnce(points)
             if (next.contentEquals(points)) return String(points, 0, points.size)
             points = next
         }
         return String(points, 0, points.size)
+    }
+
+    /**
+     * Çözülmemiş JSON kaçışları (X @bbzzcc85, CS-ZKMCM6, Gemini ekran çevirisi): model Türkçe harfleri `\u0131` (ı),
+     * `\u00fc` (ü) diye yazıyor ya da kaçışı iki kez yapıyor (`\\u0131`); JSON çözümünden sonra metinde düz `\u0131`
+     * kalıyor, ekranda "f\u0131rsat" görünüyordu. Bir ya da iki ters bölüyle gelen `\uXXXX` harfine çevrilir; vekil
+     * çifti birleşir. Denetim karakterleri (U+0000–U+001F, U+007F) ve tek kalan vekil çözülmez. Mac/iPhone ve Windows aynı.
+     */
+    fun unescaped(text: String): String {
+        if (!text.contains("\\u")) return text
+        fun hex(start: Int): Int? {
+            if (start + 4 > text.length) return null
+            var value = 0
+            for (i in start until start + 4) {
+                val digit = Character.digit(text[i], 16)
+                if (digit < 0) return null
+                value = value shl 4 or digit
+            }
+            return value
+        }
+        // `\uXXXX` ya da `\\uXXXX`: kaçışın uzunluğu ve değeri.
+        fun escape(index: Int): Pair<Int, Int>? {
+            var start = index
+            if (start >= text.length || text[start] != '\\') return null
+            if (start + 1 < text.length && text[start + 1] == '\\') start++
+            if (start + 1 >= text.length || text[start + 1] != 'u') return null
+            val value = hex(start + 2) ?: return null
+            return Pair(start + 6 - index, value)
+        }
+        val output = StringBuilder(text.length)
+        var index = 0
+        while (index < text.length) {
+            val first = escape(index)
+            if (first != null) {
+                val value = first.second
+                val second = if (value in 0xD800..0xDBFF) escape(index + first.first) else null
+                if (second != null && second.second in 0xDC00..0xDFFF) {
+                    output.append(value.toChar()).append(second.second.toChar())
+                    index += first.first + second.first
+                    continue
+                }
+                if (value >= 0x20 && value != 0x7F && value !in 0xD800..0xDFFF) {
+                    output.append(value.toChar())
+                    index += first.first
+                    continue
+                }
+            }
+            output.append(text[index])
+            index++
+        }
+        return output.toString()
     }
 
     private fun repairOnce(points: IntArray): IntArray {
