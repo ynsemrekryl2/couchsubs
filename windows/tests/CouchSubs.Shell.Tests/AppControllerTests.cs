@@ -298,6 +298,14 @@ internal sealed class FakeServices : IAppServices
         RespondsAsked.Add(host);
         return Task.FromResult(!SilentHosts.Contains(host));
     }
+    /// <summary>Android TV'nin yeni adresi (#1757): bağlanan adres buradaysa aynı TV o adrese geçmiş sayılır.</summary>
+    public HashSet<string> MovedAndroidTvHosts { get; } = [];
+    public List<string> MovedAndroidTvAsked { get; } = [];
+    public Task<(LgTv Tv, TvMatch How)?> FindMovedAndroidTvAsync(LgTv saved, string reporter)
+    {
+        MovedAndroidTvAsked.Add(reporter);
+        return Task.FromResult<(LgTv Tv, TvMatch How)?>(MovedAndroidTvHosts.Contains(reporter) ? (saved with { Host = reporter }, TvMatch.OnlyOne) : null);
+    }
     /// <summary>Kurulumun gittiği adresler.</summary>
     public List<string> InstallHosts { get; } = [];
     public Task<string> FetchDevKeyAsync(string host, string passphrase)
@@ -3592,6 +3600,50 @@ public class TvAppInstallTests
         Assert.Equal(0, services.Installs);
         controller.TvAppReported("0.5.0", "192.168.1.153");
         Assert.Equal(new TvAppOutdated("0.5.0", "0.6.1"), controller.TvAppOutdated);
+    }
+
+    /// <summary>
+    /// #1757 CS-SZ4Q7R: Android TV yeni adres aldı (.40 → .41); TV uygulaması yeni adresten bağlanınca kayıt taşınır, günlüğe
+    /// "Android TV yeni adreste" yazılır. LG kayıtlıyken ya da aynı TV değilse kayıt değişmez.
+    /// </summary>
+    [Fact]
+    public async Task AndroidTvAppConnectingFromANewAddressMovesTheSavedTv()
+    {
+        var services = new FakeServices();
+        var store = new MemoryStore();
+        store.Save(StoreKeys.Tv, new LgTv("Salon TV", "192.168.1.40", TvBrand.AndroidTv));
+        var controller = Make(services, store);
+        services.MovedAndroidTvHosts.Add("192.168.1.41");
+        controller.TvAppReported("0.9.134", "192.168.1.42");
+        await Task.Yield();
+        Assert.Equal("192.168.1.40", controller.Tv?.Host);
+        controller.TvAppReported("0.9.134", "192.168.1.41");
+        for (var i = 0; i < 100 && controller.Tv?.Host != "192.168.1.41"; i++) await Task.Delay(10);
+        // İki kayıtsız adresten (.42 ve .41) bağlantı geldi: hangisi olduğu bilinemez, .41'e de bakılmaz.
+        Assert.Equal("192.168.1.40", controller.Tv?.Host);
+        Assert.Equal(["192.168.1.42"], services.MovedAndroidTvAsked);
+
+        var fresh = new FakeServices();
+        fresh.MovedAndroidTvHosts.Add("192.168.1.41");
+        var next = Make(fresh, store);
+        next.TvAppReported("0.9.134", "192.168.1.41");
+        for (var i = 0; i < 100 && next.Tv?.Host != "192.168.1.41"; i++) await Task.Delay(10);
+        Assert.Equal(new LgTv("Salon TV", "192.168.1.41", TvBrand.AndroidTv), next.Tv);
+        Assert.Contains("Android TV yeni adreste: 192.168.1.40 → 192.168.1.41 (ağdaki tek TV)", fresh.InstallLog);
+    }
+
+    [Fact]
+    public async Task LgDoesNotFollowAnotherTvApp()
+    {
+        var services = new FakeServices();
+        var store = new MemoryStore();
+        store.Save(StoreKeys.Tv, new LgTv("LG TV", "192.168.1.40"));
+        var controller = Make(services, store);
+        services.MovedAndroidTvHosts.Add("192.168.1.41");
+        controller.TvAppReported("0.9.134", "192.168.1.41");
+        await Task.Delay(20);
+        Assert.Equal("192.168.1.40", controller.Tv?.Host);
+        Assert.Empty(services.MovedAndroidTvAsked);
     }
 
     /// <summary>Eski TV uygulaması bağlı (eksik değil) ve geliştirici modu kapalı: TV adımında Developer Mode adımları

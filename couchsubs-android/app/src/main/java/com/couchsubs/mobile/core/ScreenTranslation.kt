@@ -297,6 +297,9 @@ object ScreenTranslation {
      * "@" ya da baştaki tek harf olarak okunur) satırdan atılır; kutu yalnız yazının sözcüklerini kapsar (#827). Önceden
      * çeviri kutusu simgeyi de örtüyordu. Sözcük yerleri bilinmiyorsa harf sayısına göre kestirilir. Kumanda simgeli
      * satıra (simge çeviride yerinde gösterilir), sayıya, noktalamaya ve geriye iki harf kalmayacaksa dokunulmaz.
+     * Baştaki tek rakam da simgedir, ardı sözlükteki bir arayüz komutuysa (#1606: GTA 6 duraklatma menüsünde dükkân
+     * simgesi "9" okunuyor, "9 Store"; çeviri [UiCommands.translateCommand] ile rakamsız yapılıyor ama kutu simgeyi de
+     * örtüyordu). "5 Estus Flask" gibi sayılı satıra dokunulmaz.
      */
     fun withoutEdgeMarks(line: TextLine): TextLine {
         val box = line.box ?: return line
@@ -306,6 +309,7 @@ object ScreenTranslation {
         var start = 0
         var end = words.size
         while (start < end - 1 && isEdgeMark(words[start].text, leading = true)) start++
+        if (start == 0 && isDigitMark(words)) start = 1
         while (end - 1 > start && isEdgeMark(words[end - 1].text, leading = false)) end--
         if (start == 0 && end == words.size) return line
         val kept = words.subList(start, end)
@@ -317,6 +321,11 @@ object ScreenTranslation {
             words = if (measured) kept.toList() else null,
         )
     }
+
+    /** Baştaki tek rakam simgeden okunmuş ve ardındaki yazı sözlükteki bir arayüz komutu ("9 Store") mu (#1606). */
+    internal fun isDigitMark(words: List<TextWord>): Boolean =
+        words.size >= 2 && words[0].text.length == 1 && words[0].text[0].isDigit() &&
+            UiCommands.translateCommand(words.drop(1).joinToString(" ") { it.text }) != null
 
     /** Yalnız noktalamadan oluşan parça simge değildir ("...", "-"). */
     private const val PUNCTUATION = ".,!?…:;-–—'\"’”"

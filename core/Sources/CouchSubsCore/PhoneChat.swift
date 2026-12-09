@@ -350,6 +350,7 @@ enum PhoneChat {
     private static func continues(_ row: Row, after last: Row, first: Row, median: Double) -> Bool {
         guard row.spot.top - last.spot.bottom < median * bubbleGap else { return false }
         if abs(row.spot.left - first.spot.left) <= leftAlign { return true }
+        if wrapsOnto(last.text, last.spot, row.text, row.spot) { return true }
         return min(row.spot.left, first.spot.left) > 0.2 && abs(row.spot.right - last.spot.right) <= rightAlign
     }
 
@@ -358,6 +359,7 @@ enum PhoneChat {
     /// ya da birden çok satır) sohbetin altındaki cevap seçeneğidir (`option`): X (26 Kas, beta.104) "Thanks for the heads
     /// up." ortalı tek satır olduğu için not sayılıp soluk ortalı yazıyla, öbür seçenek sarı giden balonla çiziliyordu.
     static func role(of bubble: [Row]) -> ScreenPhoneCard.Role {
+        if isSystemNote(bubble.map(\.text).joined(separator: " ")) { return .note }
         let spot = bubble.dropFirst().reduce(bubble[0].spot) { $0.union($1.spot) }
         let left = max(0, spot.left), right = max(0, 1 - spot.right)
         if abs((spot.left + spot.right) / 2 - 0.5) <= noteCenter, left >= noteMargin, right >= noteMargin {
@@ -368,6 +370,29 @@ enum PhoneChat {
         if right < left * sideRatio { return .outgoing }
         if left < right * sideRatio { return .incoming }
         return .message
+    }
+
+    /// Telefonun kendi durum satırı ("Jason has notifications turned off."): kimsenin mesajı ya da cevap seçeneği değil,
+    /// ortalı nottur. #1606 (CS-YZRMUJ, Android beta.125): satır ikiye bölünüp alttaki "off." cevap seçeneği sayılıyor, tek
+    /// başına "Defol!" çevriliyordu. Windows ve Android ile aynı.
+    private static let systemNote = try! NSRegularExpression(
+        pattern: #"\bnotifications\s+(?:are\s+)?(?:turned\s+)?(?:off|silenced|muted)\b"#, options: [.caseInsensitive])
+
+    static func isSystemNote(_ text: String) -> Bool {
+        systemNote.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
+    /// Alt satıra sarılmış satırın ortası üst satırın yanları içinde bu payla kalır (ortalı not, ortalı seçenek).
+    static let wrapSlack = 0.02
+
+    /// Alt satır üsttekinin devamı: üst satır cümleyi bitirmiyor, alt satır küçük harfle başlıyor ve ortası üst satırın
+    /// altında (ortalı yazı sola/sağa hizalı değildir: "Jason has notifications turned" / "off."; #1606). Boşluk denetimi
+    /// çağırandadır. Windows ve Android ile aynı.
+    static func wrapsOnto(_ previous: String, _ previousSpot: TextBox, _ next: String, _ nextSpot: TextBox) -> Bool {
+        guard !endsSentence(previous), let first = next.trimmingCharacters(in: .whitespaces).first,
+              first.isLetter, first.isLowercase else { return false }
+        let center = (nextSpot.left + nextSpot.right) / 2
+        return center >= previousSpot.left - wrapSlack && center <= previousSpot.right + wrapSlack
     }
 
     /// Not satırı en çok bu kadar sözcük ("Today 9:41 PM", "New messages", "Delivered").

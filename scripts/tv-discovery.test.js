@@ -1578,3 +1578,63 @@ test('akış hata verince TV kopma nedenini ve akışın ne kadar açık kaldı�
   assert.ok(tvLogLines(tv).some((m) => /^link drop \(stream error rs\d; open 20\ds, quiet \d+s\)$/.test(m)),
     JSON.stringify(tvLogLines(tv)));
 });
+
+// #1757 (TV uygulaması 0.9.141): Android TV altyazı akışını saniyede ~20 kez açıp kapatıyordu (karşı tarafta her bağlantı
+// "TV kapattı" ile bitiyor, TV'de "link drop" yok). 5 sn'de 3'ten çok akış açılacaksa sıradaki artan beklemeyle ertelenir,
+// günlüğe "link storm (N bağlantı/5 sn, açan yol: <yol>, bekleme S sn)" yazılır; uzun açık kalan akış beklemeyi sıfırlar.
+function stormTv() {
+  const tv = startTv({
+    saved: 'http://192.168.1.42:8787',
+    alive: new Set(['http://192.168.1.42:8787']),
+    hasLocalAddress: true,
+    localIp: null,
+    reconnectOnRelaunch: true
+  });
+  tv.clock.advance(5000);
+  return tv;
+}
+function stormBurst(tv, times) {
+  for (let i = 0; i < times; i++) { tv.relaunch({}); tv.clock.advance(50); }
+}
+const stormLines = (tv) => JSON.parse(tv.stored('tvlog') || '[]').map((item) => item.m).filter((m) => /^link storm/.test(m));
+
+test('bağlantı fırtınası: 5 sn içinde 3\'ten çok akış açılmaz, sıradaki ertelenip tek akış açılır, günlüğe yol yazılır', () => {
+  const tv = stormTv();
+  const before = tv.streamCount();
+  stormBurst(tv, 20);
+  assert.ok(tv.streamCount() - before <= 3, 'fırtınada açılan akış: ' + (tv.streamCount() - before));
+  assert.deepStrictEqual(stormLines(tv), ['link storm (4 bağlantı/5 sn, açan yol: relaunch, bekleme 1 sn)']);
+  const during = tv.streamCount();
+  tv.clock.advance(1500);
+  // Ertelenen istekler tek akışa toplanır; açık akış tektir.
+  assert.strictEqual(tv.streamCount(), during + 1);
+  assert.strictEqual(tv.openStreams().length, 1);
+  assert.strictEqual(tv.lastOpened(), 'http://192.168.1.42:8787/events');
+});
+
+test('bağlantı fırtınası: olağan yeniden bağlanma (5 sn\'de bir) yavaşlamaz, günlüğe fırtına yazılmaz', () => {
+  const tv = stormTv();
+  const before = tv.streamCount();
+  for (let i = 0; i < 10; i++) {
+    tv.failStream();
+    tv.clock.advance(5200);
+  }
+  assert.strictEqual(tv.streamCount() - before, 10);
+  assert.deepStrictEqual(stormLines(tv), []);
+});
+
+test('bağlantı fırtınası: bekleme her fırtınada artar, uzun açık kalan akış onu sıfırlar', () => {
+  const tv = stormTv();
+  stormBurst(tv, 6);
+  tv.clock.advance(16000);
+  stormBurst(tv, 6);
+  tv.clock.advance(5000);
+  // Akış 30 sn'den uzun açık kalır, ping gelir: bekleme sıfırlanır.
+  tv.clock.advance(31000);
+  tv.emit('ping');
+  tv.clock.advance(16000);
+  stormBurst(tv, 6);
+  assert.deepStrictEqual(stormLines(tv).map((m) => m.replace(/^.*bekleme (\d+) sn.*$/, '$1')), ['1', '2', '1']);
+  tv.clock.advance(3000);
+  assert.strictEqual(tv.openStreams().length, 1);
+});

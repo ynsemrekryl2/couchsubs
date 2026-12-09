@@ -47,6 +47,27 @@ final class PhoneOptionTests: XCTestCase {
         XCTAssertEqual(PhoneChat.withOptions([.incoming, .outgoing, .note]), [.incoming, .outgoing, .note])
     }
 
+    /// #1606 (CS-YZRMUJ, Android beta.125): "Jason has notifications turned" / "off." ikiye bölünüyor, alttaki "off." cevap
+    /// seçeneği sayılıp tek başına "Defol!" çevriliyordu. Durum satırı nottur; ortalı alt satır üsttekinin devamıdır.
+    func testNotificationsOffIsOneNote() {
+        func row(_ text: String, _ left: Double, _ top: Double, _ right: Double) -> PhoneChat.Row {
+            PhoneChat.Row(lines: [], spot: TextBox(left: left, top: top, right: right, bottom: top + 0.024), text: text)
+        }
+        let first = row("Jason has notifications turned", 0.16, 0.88, 0.84)
+        let second = row("off.", 0.46, 0.914, 0.54)
+        XCTAssertTrue(PhoneChat.wrapsOnto(first.text, first.spot, second.text, second.spot))
+        XCTAssertEqual(PhoneChat.role(of: [first, second]), .note)
+        XCTAssertEqual(PhoneChat.role(of: [row("Jason has notifications turned off.", 0.12, 0.9, 0.88)]), .note)
+        // Ayrı cevap seçenekleri birleşmez: üstteki cümleyi bitiriyor ya da alttaki büyük harfle başlıyor.
+        let option = row("Thanks for the heads up.", 0.21, 0.8, 0.77)
+        XCTAssertFalse(PhoneChat.wrapsOnto(option.text, option.spot, "sure thing.", TextBox(left: 0.4, top: 0.83, right: 0.6, bottom: 0.854)))
+        XCTAssertFalse(PhoneChat.wrapsOnto("Yeah I don't need your", TextBox(left: 0.3, top: 0.8, right: 0.7, bottom: 0.824),
+                                           "Opinion thanks.", TextBox(left: 0.4, top: 0.83, right: 0.6, bottom: 0.854)))
+        XCTAssertFalse(PhoneChat.wrapsOnto("Where are", TextBox(left: 0.1, top: 0.8, right: 0.3, bottom: 0.824),
+                                           "you going", TextBox(left: 0.6, top: 0.83, right: 0.9, bottom: 0.854)))
+        XCTAssertEqual(PhoneChat.role(of: [option]), .option)
+    }
+
     /// Yanda Panel: seçenekler oyuncunun tarafında ayrı balonlar, ikisi de aynı renkte (okunan örnek ya da yedek).
     func testOptionsShareOneLookInThePanel() {
         let handset = ScreenPhoneCard.Handset(pose: GamePhoneGeometry.Pose(topX: 0.6087, topY: 0.1026, bottomX: 0.5528, bottomY: 0.8395),

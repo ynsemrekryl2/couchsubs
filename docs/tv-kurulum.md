@@ -249,8 +249,10 @@ portuna (5555) yanıt vermedi" diyorsa bu yolu kullanın. Bilgisayar, iPhone ve 
    **Eşlenen cihazlar** listesinde bu bilgisayar görünür.
 
 Bir kez eşlenen TV bir daha kod istemez: sonraki kurulumlarda ve çeviri başlarken CouchSubs son bağlantı portunu
-hatırlar. TV yeniden başlayınca ya da kablosuz hata ayıklama kapatılıp açılınca port değişir; o zaman yalnız yeni
-**IP adresi ve bağlantı noktası**'nı yazıp **Eşleştir ve kur**'a basın (kod kutusu boş kalır).
+hatırlar. TV yeniden başlayınca ya da kablosuz hata ayıklama kapatılıp açılınca port değişir; kayıtlı port bağlantıyı
+reddedince CouchSubs yeni portu ağda (mDNS) kendisi bulur, kaydı günceller ve günlüğe "kablosuz hata ayıklama portu
+değişti: eski → yeni" yazar. Bulamazsa (ağ çok noktaya yayını engelliyorsa) yalnız yeni **IP adresi ve bağlantı
+noktası**'nı yazıp **Eşleştir ve kur**'a basın (kod kutusu boş kalır).
 
 - **"Eşleme olmadı"**: kod yanlış yazıldı ya da TV'deki eşleme penceresi kapandı. Pencereyi yeniden açın, yeni kodu ve
   portu yazıp tekrar deneyin.

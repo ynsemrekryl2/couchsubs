@@ -377,7 +377,7 @@ object GamePhoneText {
         for (line in reading.lines.filter { it.box != null }.sortedBy { box(it).top }) {
             run.lastOrNull()?.let {
                 val gapShare = if (flat && !home) PhoneChat.BUBBLE_GAP else if (flat && endsSentence(it.text)) 0.65 else 1.0
-                if (listed || breaksBlock(box(it), box(line), gapShare)) finish()
+                if (listed || (breaksBlock(box(it), box(line), gapShare) && !wraps(it, line, gapShare))) finish()
             }
             run.add(line)
         }
@@ -498,6 +498,18 @@ object GamePhoneText {
             placed[index] = placed[index].copy(phone = placed[index].phone!!.copy(role = roles[position]))
         }
         return placed
+    }
+
+    /**
+     * Düz telefon ekranında ortalı satırın alt satıra sarılmış devamı ([PhoneChat.wrapsOnto]; boşluk dar): sola/sağa hizalı
+     * olmasa da aynı parçadır. #1606: "Jason has notifications turned" / "off." ikiye bölünüp alttaki cevap seçeneği
+     * sayılıyordu. iPhone/Mac ve Windows ile aynı.
+     */
+    private fun wraps(previous: TextLine, next: TextLine, gapShare: Double): Boolean {
+        val a = previous.phoneBox ?: return false
+        val b = next.phoneBox ?: return false
+        val lineHeight = maxOf(a.bottom - a.top, b.bottom - b.top)
+        return b.top - a.bottom <= lineHeight * gapShare && PhoneChat.wrapsOnto(previous.text, a, next.text, b)
     }
 
     private fun endsSentence(text: String): Boolean = text.trimEnd().lastOrNull()?.let { it in ".!?" } ?: false

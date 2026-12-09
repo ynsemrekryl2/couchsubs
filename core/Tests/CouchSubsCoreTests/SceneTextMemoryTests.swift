@@ -62,7 +62,8 @@ final class SceneTextMemoryTests: XCTestCase {
     /// Ortak dosyadaki nedenler çekirdeğin nedenleriyle aynı yazılır (biri değişirse dosya da değişmeli).
     func testRememberedReasonsMatchTheGate() {
         for reason in [SceneText.signReason, SceneText.numberReason, SceneText.plateNumberReason, SceneText.menuItemReason,
-                       SceneText.tiltedReason, InkTone.reason, Reading.offBandReason, SceneTextMemory.phoneReason] {
+                       SceneText.tiltedReason, InkTone.reason, Reading.offBandReason, SceneTextMemory.phoneReason,
+                       SceneText.badgeReason] {
             XCTAssertTrue(SceneTextMemory.remembers(reason), reason)
         }
         for reason in [SceneMotion.reason, PackageText.reason, Reading.listReason, "karenin ortasında kısa satır"] {

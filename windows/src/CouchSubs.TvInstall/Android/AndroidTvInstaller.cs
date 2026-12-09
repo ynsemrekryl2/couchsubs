@@ -398,7 +398,7 @@ public sealed partial class AndroidTvInstaller(string host, string keyDirectory,
         int port = DefaultPort, TvLane? lane = null, Action<string>? log = null, CancellationToken cancellationToken = default)
     {
         // 5555 kapalıysa bu TV'nin kablosuz hata ayıklama portu (bir kez eşlendiyse hatırlanır; AdbWireless) denenir.
-        if (port == DefaultPort) port = await AdbWireless.PortForAsync(host, keyDirectory, TimeSpan.FromSeconds(2));
+        if (port == DefaultPort) port = await AdbWireless.PortForAsync(host, keyDirectory, TimeSpan.FromSeconds(2), log);
         if (!await IsReachableAsync(host, port, TimeSpan.FromSeconds(2)))
             throw new AndroidInstallException(AndroidInstallError.Unreachable, "ADB kapalı");
         return await (lane ?? TvLane.Shared).RunAsync(host, restart ? "kapatıp açma" : "açma", async () =>

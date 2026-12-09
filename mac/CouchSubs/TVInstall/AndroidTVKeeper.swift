@@ -60,7 +60,9 @@ final class AndroidTVKeeper: KeeperControlling, @unchecked Sendable {
     static let openWithHelper: @Sendable (String, String?, Bool) async throws -> String = { host, params, restart in
         try await TVLane.shared.runAsync(host: host, restart ? "kapatıp açma" : "açma", log: { TVInstallLog.write($0) }) {
             let result = try await TVHelper.run(["android-open", "--host", host,
-                                                 "--key-dir", TVHelper.dataDirectory.appendingPathComponent("adb").path]
+                                                 "--key-dir", TVHelper.dataDirectory.appendingPathComponent("adb").path,
+                                                 // Yardımcı kablosuz hata ayıklama portu değişince (#1757) bunu günlüğe yazar.
+                                                 "--log", TVInstallLog.file.path]
                                                 + (params.map { ["--params", $0] } ?? []) + (restart ? ["--restart"] : []))
             return result.version ?? ""
         }

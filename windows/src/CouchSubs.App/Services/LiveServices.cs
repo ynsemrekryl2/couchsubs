@@ -234,6 +234,7 @@ public sealed class LiveServices : IAppServices
     public Task<bool> IsDevModeOnAsync(string host) => DevModeInstaller.IsDevModeOnAsync(host);
 
     public Task<bool> TvRespondsAsync(string host, TvBrand brand) => TvReach.RespondsAsync(host, brand);
+    public Task<(LgTv Tv, TvMatch How)?> FindMovedAndroidTvAsync(LgTv saved, string reporter) => AndroidTvFollow.FindAsync(saved, reporter);
 
     // LG kurulumunun adımları da tvinstall.log'a telefonlardaki satırlarla yazılır (LgInstallLog); önceden yalnız Samsung
     // ve Android TV kurulumu günlük tutuyordu.
@@ -440,7 +441,8 @@ public sealed class LiveServices : IAppServices
         void Approve() => onEvent(new TvInstallEvent(TvInstallEventKind.ApproveOnTv));
         // Kablosuz hata ayıklama (Android 11+): TV'de yazan port ve ilk kurulumda eşleme kodu; yoksa 5555 ya da bu TV'nin
         // hatırlanan kablosuz hata ayıklama portu.
-        var port = wireless?.Port ?? await AdbWireless.PortForAsync(host, DataDirectory("adb"));
+        var port = wireless?.Port ?? await AdbWireless.PortForAsync(host, DataDirectory("adb"),
+            log: new TvInstall.InstallLog(TvInstallLogPath).Write);
         var installer = new AndroidTvInstaller(host, DataDirectory("adb"), port)
         {
             Pairing = wireless is { Pairs: true } ? new AdbPairingCode(wireless.PairPort!.Value, wireless.Code!) : null,

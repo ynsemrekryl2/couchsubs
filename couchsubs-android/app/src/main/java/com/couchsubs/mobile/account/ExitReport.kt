@@ -110,6 +110,24 @@ object SessionHealth {
     fun line(minutes: Long, memoryMb: Long, availableMb: Long?, memoryWarnings: Int, thermal: Int): String =
         "oturum ${maxOf(0L, minutes)} dk; bellek $memoryMb MB" + (availableMb?.let { " (boş $it MB)" } ?: "") +
             "; bellek uyarısı $memoryWarnings; ısı ${thermalName(thermal)}"
+
+    /** Debug.MemoryInfo.getMemoryStats anahtarları (KB) ve satırdaki adları. */
+    private val breakdownParts = listOf(
+        "summary.java-heap" to "java", "summary.native-heap" to "yerel", "summary.graphics" to "grafik",
+        "summary.code" to "kod", "summary.stack" to "yığın", "summary.private-other" to "diğer", "summary.system" to "sistem",
+    )
+
+    /**
+     * Bellek dökümü (CS-U6WG2E; iPhone/Mac "bellek dökümü:" satırının Android karşılığı): toplam PSS ve parçaları.
+     * "bellek dökümü: ayak izi 900 MB; java 120 MB, yerel 300 MB, grafik 200 MB, kod 60 MB, yığın 2 MB, diğer 40 MB, sistem 10 MB"
+     * Okunamayan parça yazılmaz. `stats`: Debug.MemoryInfo.getMemoryStats() (değerler KB).
+     */
+    fun breakdownLine(stats: Map<String, String>): String {
+        fun mb(key: String) = stats[key]?.trim()?.toLongOrNull()?.let { it / 1024 }
+        val parts = breakdownParts.mapNotNull { (key, name) -> mb(key)?.let { "$name $it MB" } }
+        return listOfNotNull("bellek dökümü: ayak izi ${mb("summary.total-pss") ?: 0} MB",
+            parts.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString("; ")
+    }
 }
 
 /** Önceki kapanış; Crashlytics'te ölümcül olmayan hata olarak görünür (yığın izi yok, neden iletide). */

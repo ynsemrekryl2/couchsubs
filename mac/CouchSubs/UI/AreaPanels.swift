@@ -173,16 +173,35 @@ private struct FreeAreaView: View {
         .onExitCommand(perform: close)
     }
 
+    /// Çeviri balonu seçilen alanın altına konur; alan ekranın alt kısmındaysa (ve üstte yer daha genişse) üstüne. Balon
+    /// kalan yere sığmazsa yazı küçülür (en çok yarıya), ekranın dışına taşmaz. #1776 (Windows beta.125, 2560x1440): uzun
+    /// çeviri ekranın altından taşıyordu; burada da yer sınırı yoktu (balon üstten taşabiliyordu). Windows
+    /// (FreeAreaWindow.ShowResult) ile aynı kural.
     private func bubble(_ text: String, below area: CGRect, in size: CGSize) -> some View {
         let width = min(size.width * 0.5, max(min(area.width, 480), 360))
         let x = min(max(0, area.minX), max(0, size.width - width))
-        // Metin alanın altına konur; alan ekranın alt kısmındaysa üstüne.
-        let below = area.maxY < size.height * 0.7
+        let roomBelow = max(0, size.height - area.maxY - 16), roomAbove = max(0, area.minY - 16)
+        let below = area.maxY < size.height * 0.7 || roomBelow >= roomAbove
         let busy = text == String(localized: "Translating…")
-        return VStack(alignment: .leading, spacing: 4) {
+        let fontSize = max(16, size.height * 0.02)
+        return ViewThatFits(in: .vertical) {
+            ForEach([1.0, 0.85, 0.7, 0.6, 0.5] as [CGFloat], id: \.self) { scale in
+                card(busy ? "…" : text, busy: busy, width: width, fontSize: max(10, fontSize * scale))
+            }
+        }
+            .frame(width: width, height: below ? roomBelow : roomAbove, alignment: below ? .topLeading : .bottomLeading)
+            .padding(.leading, x)
+            .padding(.top, below ? area.maxY + 8 : 0)
+            .padding(.bottom, below ? 0 : size.height - area.minY + 8)
+            .frame(width: size.width, height: size.height, alignment: below ? .topLeading : .bottomLeading)
+            .allowsHitTesting(false)
+    }
+
+    private func card(_ text: String, busy: Bool, width: CGFloat, fontSize: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
             Text(busy ? "Translating…" : "Translation").font(.system(size: 11)).foregroundStyle(Color(red: 0.639, green: 0.62, blue: 0.584))
-            Text(verbatim: busy ? "…" : text)
-                .font(.system(size: max(16, size.height * 0.02), weight: .semibold))
+            Text(verbatim: text)
+                .font(.system(size: fontSize, weight: .semibold))
                 .foregroundStyle(.white)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -190,11 +209,6 @@ private struct FreeAreaView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .background(Color(red: 0.063, green: 0.063, blue: 0.078).opacity(0.9), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .padding(.leading, x)
-            .padding(.top, below ? area.maxY + 8 : 0)
-            .padding(.bottom, below ? 0 : size.height - area.minY + 8)
-            .frame(width: size.width, height: size.height, alignment: below ? .topLeading : .bottomLeading)
-            .allowsHitTesting(false)
     }
 
     /// Görüntünün oranı korunarak pencereye sığdırılmış yeri.

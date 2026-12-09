@@ -20,11 +20,14 @@ protocol StreamControlling: AnyObject {
     func setPlayAudio(_ enabled: Bool)
     /// PS5: bağlanırken son adım; "Bağlanıyor…" 30 sn'yi geçince nedeni söylenir (Xbox ve deneme modunda yok).
     var connectStep: ConnectStep? { get }
+    /// Görüntü çözücü kuyruğunda bekleyen kare (bellek dökümü, CS-U6WG2E); çözücüsü olmayan oturumda nil.
+    var pendingDecodes: Int? { get }
 }
 
 extension StreamControlling {
     func setPlayAudio(_ enabled: Bool) {}
     var connectStep: ConnectStep? { nil }
+    var pendingDecodes: Int? { nil }
 }
 
 /// TV uygulamasını açık tutan görevli (gerçekte `TVKeeper`).
@@ -34,7 +37,9 @@ protocol KeeperControlling: AnyObject {
     func reconnect()
 }
 
-extension StreamSession: StreamControlling {}
+extension StreamSession: StreamControlling {
+    var pendingDecodes: Int? { decodeBacklog }
+}
 /// Bu cihazın ev ağı adresini izleyen görevli (gerçekte `SenderAddressWatcher`).
 protocol AddressWatching: AnyObject { func stop() }
 extension SenderAddressWatcher: AddressWatching {}
@@ -200,7 +205,10 @@ final class LivePhoneServices: PhoneServices {
             let locator = AndroidTVLocator(tv: tv, onMoved: { moved in DispatchQueue.main.async { onMoved(moved) } },
                                            log: { InstallLog.shared.write($0) })
             return AndroidTVKeeper(host: tv.host, port: InstalledTVApp.adbPort(for: tv.host), server: server, appConnected: appConnected,
-                                   locator: locator, onOpenResult: onOpenResult)
+                                   locator: locator, onOpenResult: onOpenResult, onPortChanged: { port in
+                // Kablosuz hata ayıklamanın portu değişti, yeni portla açıldı (#1757): kayıt PhoneModel'de güncellenir.
+                NotificationCenter.default.post(name: .androidTVPortChanged, object: nil, userInfo: ["host": tv.host, "port": port])
+            })
         case .samsung:
             SamsungAppKnowledge.installLog = { InstallLog.shared.write($0) }
             let token = SamsungTokenHolder(token: key, onChange: onKey)

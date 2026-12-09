@@ -29,9 +29,10 @@ public class LogShareTests
         File.WriteAllText(Path.Combine(source, "settings.json"), "{}");
         var old = Path.Combine(source, "eski.log");
         File.WriteAllText(old, "eski");
-        File.SetLastWriteTime(old, DateTime.Now.AddDays(-30));
-
+        // Eski dosya, sabit "şimdi"ye göre eskidir (gerçek saate göre ayarlanınca test tarih ilerledikçe bozuluyordu).
         var now = new DateTime(2026, 11, 22, 18, 30, 0);
+        File.SetLastWriteTime(old, now.AddDays(-30));
+
         var zip = LogShare.MakeZip(source, target, "CouchSubs 1.0, Windows", now);
 
         Assert.Equal("CouchSubs-gunluk-20261122-1830.zip", Path.GetFileName(zip));

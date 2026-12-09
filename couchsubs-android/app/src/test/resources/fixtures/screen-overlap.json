@@ -16,7 +16,13 @@
   { "name": "sondaki tek harf adın parçası", "text": "Plan B", "box": [0.1, 0.1, 0.2, 0.13], "expect": { "text": "Plan B", "box": [0.1, 0.1, 0.2, 0.13] } },
   { "name": "kontrol şemasında tuş etiketin parçası", "text": "(✕) JUMP", "box": [0.1, 0.1, 0.2, 0.13], "expect": { "text": "(✕) JUMP", "box": [0.1, 0.1, 0.2, 0.13] } },
   { "name": "sondaki tuş adı", "text": "SELECT ✕", "box": [0.1, 0.1, 0.2, 0.13], "expect": { "text": "SELECT ✕", "box": [0.1, 0.1, 0.2, 0.13] } },
-  { "name": "fiyat dokunulmaz", "text": "$ 10", "box": [0.1, 0.1, 0.2, 0.13], "expect": { "text": "$ 10", "box": [0.1, 0.1, 0.2, 0.13] } }
+  { "name": "fiyat dokunulmaz", "text": "$ 10", "box": [0.1, 0.1, 0.2, 0.13], "expect": { "text": "$ 10", "box": [0.1, 0.1, 0.2, 0.13] } },
+  { "name": "#1606 dükkân simgesi '9' okunmuş, ardı arayüz komutu", "text": "9 Store", "box": [0.03, 0.4, 0.125, 0.44],
+    "words": [ { "text": "9", "box": [0.03, 0.4, 0.055, 0.44] }, { "text": "Store", "box": [0.068, 0.4, 0.125, 0.44] } ],
+    "expect": { "text": "Store", "box": [0.068, 0.4, 0.125, 0.44] } },
+  { "name": "#1606 dükkân simgesi '9', sözcük yerleri kestirilir", "text": "9 STORE", "box": [0.1, 0.1, 0.2, 0.13],
+    "expect": { "text": "STORE", "box": [0.1285714285714286, 0.1, 0.2, 0.13] } },
+  { "name": "sayılı eşya satırı dokunulmaz", "text": "5 Estus Flask", "box": [0.1, 0.1, 0.2, 0.13], "expect": { "text": "5 Estus Flask", "box": [0.1, 0.1, 0.2, 0.13] } }
  ],
  "overlap": [
   { "name": "yarısı üstte", "a": [0.07, 0.26, 0.11, 0.29], "b": [0.07, 0.245, 0.26, 0.275], "share": 0.5 },

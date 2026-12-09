@@ -15,7 +15,9 @@ import Foundation
 /// Bu yüzden güvenilir nedenle (`remembers`) atılan satırlar `holdMs` boyunca hatırlanır; okumadaki satır onlardan birine
 /// `similarity` oranında benziyorsa altyazı bloğu seçilmeden çıkarılır. Gerçek konuşmayı düşürmemek için:
 /// - kamerayla kayan yazı (`SceneMotion`), düşük güven, ortadaki kısa satır, ürün yazısı ve menü listesi hatırlanmaz
-///   (bunlar konuşmayı da bir kare atabiliyor);
+///   (bunlar konuşmayı da bir kare atabiliyor); ortadaki tek, sözlükte olmayan uzun sözcük (araç rozeti,
+///   `SceneText.badgeWord`, #1777) hatırlanır ama yalnız yine rozet biçimli okunuşu çıkarır (`badgeSimilarity`) ve
+///   bloğun kalanını götürmez;
 /// - kısa satır (`minLetters` harften az: "Yeah.", "BOB") ne hatırlanır ne çıkarılır; `exactLetters` harften kısa satır
 ///   yalnız harfleri birebir aynıysa çıkarılır ("BOB RU" plakası "Bob, run!" konuşmasını götürmez);
 /// - konuşan adlı satır hiç çıkarılmaz;
@@ -52,8 +54,12 @@ public struct SceneTextMemory {
     /// Hatırlanan nedenler: konuşmayı atmayan kurallar.
     static let remembered: Set<String> = [
         SceneText.signReason, SceneText.numberReason, SceneText.plateNumberReason, SceneText.menuItemReason,
-        SceneText.tiltedReason, InkTone.reason, Reading.offBandReason, phoneReason,
+        SceneText.tiltedReason, InkTone.reason, Reading.offBandReason, phoneReason, SceneText.badgeReason,
     ]
+    /// Rozet sözcüğü (`SceneText.badgeWord`) olarak hatırlanan satır yalnız yine rozet biçimli okunuşla, baştaki/sondaki
+    /// noktalama ve kırıntı atılmış sözcükleri en az bu oranda benzerse çıkarılır (#1777: "Carbonizzare" rozeti
+    /// "Carbonierare!", "Cartonizzare!", "Carbonizzare L" diye okunuyordu; her atılan okunuş da hatırlanır).
+    public static let badgeSimilarity = 0.6
 
     struct Entry: Equatable {
         var text: String
@@ -82,6 +88,12 @@ public struct SceneTextMemory {
     public mutating func remember(_ lines: [String], reason: String, at time: Int) {
         guard Self.remembers(reason) else { return }
         for line in lines {
+            if reason == SceneText.badgeReason {
+                guard let word = SceneText.badgeWord(line) else { continue }
+                entries.removeAll { $0.text == word }
+                entries.append(Entry(text: word, reason: reason, seenAt: time))
+                continue
+            }
             let key = TextMatch.normalize(line)
             guard Self.isLongEnough(key) || (reason == Self.phoneReason && Self.letters(key).count >= Self.phoneLetters)
             else { continue }
@@ -113,7 +125,9 @@ public struct SceneTextMemory {
         if let area {
             let memory = self
             let boxed = lines.indices.filter { lines[$0].box != nil }
-            for block in Reading.blocks(boxed.map { lines[$0] }, in: area).map({ $0.map { boxed[$0] } }) {
+            for whole in Reading.blocks(boxed.map { lines[$0] }, in: area).map({ $0.map { boxed[$0] } }) {
+                // Rozet okunuşu bloğun kalanını götürmez: rozet altyazıyla aynı bloğa düşebiliyor (#1777).
+                let block = whole.filter { reasons[$0] != SceneText.badgeReason }
                 let gone = block.filter { reasons[$0] != nil }
                 guard !gone.isEmpty, gone.count < block.count else { continue }
                 // Konuşan adlı satırın bloğu konuşmadır; bloğu oyunun altyazısının okunduğu yükseklikteyse altyazıdır.
@@ -146,7 +160,12 @@ public struct SceneTextMemory {
             guard letters.count >= Self.phoneLetters, !SceneText.looksSpoken(text) else { return nil }
             return entries.last { $0.reason == Self.phoneReason && Self.letters($0.text) == letters }
         }
+        let badge = SceneText.badgeWord(text)
         return entries.last { entry in
+            if entry.reason == SceneText.badgeReason {
+                guard let badge else { return false }
+                return TextMatch.isSimilar(badge, entry.text, threshold: Self.badgeSimilarity)
+            }
             let other = Self.letters(entry.text)
             if letters.count < Self.exactLetters || other.count < Self.exactLetters { return letters == other }
             return TextMatch.isSimilar(key, entry.text, threshold: Self.similarity)

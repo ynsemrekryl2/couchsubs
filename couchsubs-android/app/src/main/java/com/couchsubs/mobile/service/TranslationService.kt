@@ -1440,7 +1440,7 @@ class TranslationService : Service() {
             // Kare sayacıyla "oyunun kendi altyazısını açın" ipucu da güncellenir (SubtitleOffTip; GitHub #503, #566).
             session?.let { s -> LiveState.update { it.withFrames(s.framesReceived, System.currentTimeMillis()) } }
         }, 2, 2, TimeUnit.SECONDS)
-        background.scheduleWithFixedDelay({ writeHealth() }, SessionHealth.INTERVAL_MS, SessionHealth.INTERVAL_MS, TimeUnit.MILLISECONDS)
+        background.scheduleWithFixedDelay({ writeHealth(); writeMemoryBreakdown() }, SessionHealth.INTERVAL_MS, SessionHealth.INTERVAL_MS, TimeUnit.MILLISECONDS)
         // Bellek hızla artarsa on dakikayı beklemeden ara satır (#1488, #1490, #1492; iPhone ile aynı).
         healthMemoryMb = android.os.Debug.getPss() / 1024
         background.scheduleWithFixedDelay({ writeMemoryRise() }, SessionHealth.RISE_INTERVAL_MS, SessionHealth.RISE_INTERVAL_MS,
@@ -1545,6 +1545,22 @@ class TranslationService : Service() {
             settings.lastHealth = text
         } catch (error: RuntimeException) {
             Log.w(TAG, "health", error)
+        }
+    }
+
+    /**
+     * Sağlık satırının yanında bellek dökümü (CS-U6WG2E; iPhone ve Mac ile aynı "bellek dökümü:" ön eki): PSS'in java, yerel,
+     * grafik, kod parçaları kalıcı ceviri.log'a. Debug.getMemoryInfo smaps okur (birkaç on ms); arka plan işinde, on dakikada
+     * bir. Davranış değişmez.
+     */
+    private fun writeMemoryBreakdown() {
+        if (startedAt <= 0 || destroyed) return
+        try {
+            val info = android.os.Debug.MemoryInfo()
+            android.os.Debug.getMemoryInfo(info)
+            com.couchsubs.mobile.translation.TranslationLog.write(SessionHealth.breakdownLine(info.memoryStats))
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "memory breakdown", error)
         }
     }
 

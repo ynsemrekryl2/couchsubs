@@ -290,7 +290,7 @@ public sealed class LinuxServices : IAppServices
     {
         void Approve() => onEvent(new TvInstallEvent(TvInstallEventKind.ApproveOnTv));
         // Kablosuz hata ayıklama (Android 11+): Windows ve Mac ile aynı yol (AdbWireless, AdbPairing).
-        var port = wireless?.Port ?? await AdbWireless.PortForAsync(host, AppPaths.Folder("adb"));
+        var port = wireless?.Port ?? await AdbWireless.PortForAsync(host, AppPaths.Folder("adb"), log: message => Log.Write("tv", message));
         var installer = new AndroidTvInstaller(host, AppPaths.Folder("adb"), port)
         {
             OnApprovalNeeded = Approve,

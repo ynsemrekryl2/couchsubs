@@ -363,6 +363,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         {
             if (lastOtherTvReport != host) SubtitleLog.Write(SubtitleServer.OtherTvReportLine(host, tv?.Host ?? "", version));
             lastOtherTvReport = host;
+            // Android TV yeni adres almış olabilir: aynı TV ise kayıt taşınır, bildirim yeniden işlenir (#1757).
+            _ = FollowAndroidTvAsync(host, version);
             return;
         }
         if (tv?.Brand == TvBrand.Lg && LgRunningReported(version)) return;
@@ -385,6 +387,40 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         lastTvAppAutoUpdate = DateTime.UtcNow;
         SubtitleLog.Write($"TV uygulaması eski: TV {installed}, bu bilgisayardaki paket {bundled}; güncelleme deneniyor.");
         _ = RefreshTvAppAsync();
+    }
+
+    /// <summary>Kayıtsız adreslerden bağlanan TV uygulamalarının izi (Android TV'nin yeni adresi; #1757).</summary>
+    private readonly AndroidTvFollow.Tracker androidTvFollow = new();
+
+    /// <summary>
+    /// Kayıtlı Android TV'nin adresi dışından TV uygulaması bağlandı (CS-SZ4Q7R: modem TV'ye .101 vermiş, eski .100'ü PS5
+    /// almıştı; kayıtlı adreste ADB reddedildiği için TV ağda hiç aranmıyordu). Son dakikalarda kayıtsız tek adresten bağlantı
+    /// geldiyse ve aynı Android TV olduğu doğrulanırsa kayıt o adrese taşınır, bekçi yeni adresle yeniden kurulur. Mac, iPhone
+    /// ve Android ile aynı kural (<see cref="AndroidTvFollow"/>).
+    /// </summary>
+    private async Task FollowAndroidTvAsync(string host, string version)
+    {
+        host = host.Trim();
+        var now = Clock();
+        var saved = tv;
+        if (!AndroidTvFollow.WorthChecking(saved, host, androidTvFollow.Note(host, now)) || !androidTvFollow.Due(host, now)) return;
+        try
+        {
+            if (await services.FindMovedAndroidTvAsync(saved!, host) is not { } found) return;
+            // Arada kayıt değiştiyse (eşleşme kaldırıldı, başka TV seçildi) eski kayıt için taşınmaz.
+            if (tv != saved) return;
+            var line = AndroidTvFollow.MovedLine(saved!.Host, found.Tv.Host, found.How);
+            services.WriteTvInstallLog(line);
+            SubtitleLog.Write(line);
+            TvMoved(found.Tv);
+            RestartKeeperForMovedTv();
+            TvNotResponding = false;
+            TvAppReported(version, host);
+        }
+        catch (Exception error)
+        {
+            SubtitleLog.Write($"Android TV yeni adres denetimi olmadı: {error.Message}");
+        }
     }
 
     /// <summary>

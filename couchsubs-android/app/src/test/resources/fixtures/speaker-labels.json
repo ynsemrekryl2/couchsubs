@@ -1,0 +1,212 @@
+[
+  {
+    "name": "1735 g1209: kenardan kesik, im taşıyan okunuş bilinen ada düzeltilir",
+    "learn": [
+      "Francisco: Hey.",
+      "Satipo: Señor.",
+      "Indy: Let's go.",
+      "Nate: Right here."
+    ],
+    "steps": [
+      {
+        "line": "ancic;co: In Spanish: Son of a bitch. That's close, mami.",
+        "expect": "Francisco: In Spanish: Son of a bitch. That's close, mami."
+      }
+    ]
+  },
+  {
+    "name": "1735 g1209: hiçbir ada benzemeyen küçük harfli etiket atılır, cümle kalır",
+    "learn": [
+      "Nate: Right here, check this guy out.",
+      "Local: Now that's a physique.",
+      "Local: Aye, okay!",
+      "Francisco: Hey.",
+      "Satipo: Señor.",
+      "Indy: Go.",
+      "Judd: Yeah.",
+      "Lucia: What?",
+      "Barranca: Ah.",
+      "Raina: What?",
+      "Tyrone: Yo.",
+      "Marion: Hm."
+    ],
+    "steps": [
+      {
+        "line": "acai: Let me see that rear double bicep, son!",
+        "expect": "Let me see that rear double bicep, son!"
+      }
+    ]
+  },
+  {
+    "name": "1735 g1209: temiz ama bozuk okunan ad, sık geçen bilinen ada yakın",
+    "learn": [
+      "Nate: Right here.",
+      "Local: Now that's a physique.",
+      "Local: Aye, okay!"
+    ],
+    "steps": [
+      {
+        "line": "Cecal: Hit 'em with a most muscular, son! Ha! Yes!",
+        "expect": "Local: Hit 'em with a most muscular, son! Ha! Yes!"
+      }
+    ]
+  },
+  {
+    "name": "1735 g1209: kısa gerçek ad ve küçük harfle süren satır dokunulmaz",
+    "learn": [
+      "Nate: Right here.",
+      "Local: Now that's a physique.",
+      "Local: Aye, okay!",
+      "Indy: Go.",
+      "Indy: Now."
+    ],
+    "steps": [
+      {
+        "line": "Iao: in Oh hey, mami. What you doing?",
+        "expect": "Iao: in Oh hey, mami. What you doing?"
+      },
+      {
+        "line": "Iao: Oh hey, mami. What you doing?",
+        "expect": "Iao: Oh hey, mami. What you doing?"
+      },
+      {
+        "line": "Cal: Hey, man.",
+        "expect": "Cal: Hey, man."
+      },
+      {
+        "line": "Jay: Hey, man.",
+        "expect": "Jay: Hey, man."
+      }
+    ]
+  },
+  {
+    "name": "bilinen ad ve bilinmeyen temiz ad dokunulmaz",
+    "learn": [
+      "Lucia: Hey.",
+      "Lucia: Come on.",
+      "Jason: Yeah."
+    ],
+    "steps": [
+      {
+        "line": "Lucia: Let's go.",
+        "expect": "Lucia: Let's go."
+      },
+      {
+        "line": "Brian: You know what, forget it.",
+        "expect": "Brian: You know what, forget it."
+      },
+      {
+        "line": "Note: Press the button.",
+        "expect": "Note: Press the button."
+      }
+    ]
+  },
+  {
+    "name": "bilinen ada yakın gerçek ad ikinci cümlede kendi adıyla kalır",
+    "learn": [
+      "Lucia: Hey.",
+      "Lucia: Come on."
+    ],
+    "steps": [
+      {
+        "line": "Lucas: You made it.",
+        "expect": "Lucia: You made it."
+      },
+      {
+        "line": "Lucas: You made it!",
+        "expect": "Lucia: You made it!"
+      },
+      {
+        "line": "Lucas: Where's the money?",
+        "expect": "Lucas: Where's the money?"
+      }
+    ]
+  },
+  {
+    "name": "yalnız bir kez geçen bilinen ad temiz etiketi düzeltmez; imli etiketi düzeltir",
+    "learn": [
+      "Satipo: Señor."
+    ],
+    "steps": [
+      {
+        "line": "Sotipo: Señor, the Hovitos could be watching us.",
+        "expect": "Sotipo: Señor, the Hovitos could be watching us."
+      },
+      {
+        "line": "Sat.po: You would be crazy.",
+        "expect": "Satipo: You would be crazy."
+      }
+    ]
+  },
+  {
+    "name": "etiket değil ya da cümle değil: dokunulmaz",
+    "learn": [
+      "Francisco: Hey."
+    ],
+    "steps": [
+      {
+        "line": "10:30 Meet me there.",
+        "expect": "10:30 Meet me there."
+      },
+      {
+        "line": "https://example.com",
+        "expect": "https://example.com"
+      },
+      {
+        "line": "ancic;co:",
+        "expect": "ancic;co:"
+      },
+      {
+        "line": "ancic;co: WANTED",
+        "expect": "ancic;co: WANTED"
+      },
+      {
+        "line": "look: There it is.",
+        "expect": "look: There it is."
+      }
+    ]
+  },
+  {
+    "name": "1735 g1257: boşluklu ve imli okunuş, harfleri aynı ya da yakın bilinen ada düzeltilir",
+    "learn": [
+      "Dre'Quan: What up, Jay?",
+      "Jason: Yeah.",
+      "Lucia: Hey.",
+      "Randy: Hey-hey-hey!"
+    ],
+    "steps": [
+      {
+        "line": "Dre Quan: You play at VYB,",
+        "expect": "Dre'Quan: You play at VYB,"
+      },
+      {
+        "line": "IDI VQ)uan: 'Ey, bruh...",
+        "expect": "Dre'Quan: 'Ey, bruh..."
+      },
+      {
+        "line": "Jac Oil: She felt some, like...",
+        "expect": "Jac Oil: She felt some, like..."
+      },
+      {
+        "line": "Crowex Dealer: In Russian: Drive! This guy's crazy.",
+        "expect": "Crowex Dealer: In Russian: Drive! This guy's crazy."
+      }
+    ]
+  },
+  {
+    "name": "çok parçalı cümle başı etiket sayılıp atılmaz",
+    "learn": [
+      "Francisco: Hey."
+    ],
+    "steps": [
+      {
+        "line": "you know what: It's fine.",
+        "expect": "you know what: It's fine."
+      },
+      {
+        "line": "Wait, listen: Go now.",
+        "expect": "Wait, listen: Go now."
+      }
+    ]
+  }
+]

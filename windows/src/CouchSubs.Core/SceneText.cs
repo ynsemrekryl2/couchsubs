@@ -74,10 +74,69 @@ public static class SceneText
         if (learned || subtitleLike) return null;
         if (block.Confidence is { } confidence && confidence < LowConfidence && words <= LowConfidenceWords)
             return $"düşük tanıma güveni ({confidence.ToString("0.00", CultureInfo.InvariantCulture)})";
-        if (block.Lines.Count == 1 && words <= ShortWords && !LooksSpoken(block.Lines[0].Text) && middle > EdgeBand && middle < 1 - EdgeBand)
-            return "karenin ortasında kısa satır";
+        if (block.Lines.Count == 1 && words <= ShortWords && middle > EdgeBand && middle < 1 - EdgeBand)
+        {
+            // Rozet/ad: sondaki ünlem ya da nokta konuşma izi sayılmaz (#1777); hatırlanır (SceneTextMemory).
+            if (BadgeWord(block.Lines[0].Text) is not null) return BadgeReason;
+            if (!LooksSpoken(block.Lines[0].Text)) return MiddleReason;
+        }
         return null;
     }
+
+    internal const string MiddleReason = "karenin ortasında kısa satır";
+    internal const string BadgeReason = "karenin ortasında tek, sözlükte olmayan uzun sözcük (araç rozeti, ad)";
+    /// <summary>Rozet sözcüğünün en az harfi (<see cref="BadgeWord"/>).</summary>
+    internal const int BadgeLetters = 8;
+    /// <summary>Rozet sözcüğünün ardından okunan kırıntının en çok karakteri ("Carbonizzare L!", "Cartonierare I!").</summary>
+    internal const int BadgeCrumb = 2;
+
+    /// <summary>
+    /// Satır araç rozeti ya da ad gibi tek, sözlükte olmayan uzun sözcükse sözcüğün küçük harfli hali; değilse null.
+    /// Kullanıcı bildirimi (#1777, iPhone 1.0.22, GTA 6): arabanın arkasındaki "Grotti Carbonizzare" rozeti 80'den fazla
+    /// farklı okunuşla ("Carbonierare!", "Cartonizzare!", "Contorierare!", "Carbonizzare L") altyazı alanına düşüyordu;
+    /// yazı tanıma harfin sonundaki kıvrımı "!" ya da "." okuyunca satır konuşma izi (<see cref="LooksSpoken"/>) taşıdığı
+    /// için "karenin ortasında kısa satır" kuralının dışında kalıp çevriliyordu. Rozet: sondaki . ! ? … atıldıktan sonra
+    /// virgül, noktalı virgül, tırnak ve rakam yok; ilk sözcük yalnız harf, en az <see cref="BadgeLetters"/> harfli; ardından
+    /// en çok <see cref="BadgeCrumb"/> karakterlik kırıntılar; sözcük (uzatılmış yazımı da: "Noooooo") sık İngilizce sözcük
+    /// ya da ünlem ("Hahahaha") değil. "Hey!", "Jason!", "What?!" kısa olduğu için, "Absolutely!", "Everybody!" sözlükte
+    /// olduğu için konuşmadır. Mac/iPhone (SceneText.badgeWord) ve Android (SceneText.badgeWord) aynı.
+    /// </summary>
+    internal static string? BadgeWord(string text)
+    {
+        var body = text.Trim();
+        while (body.Length > 0 && ".!?…".Contains(body[^1])) body = body[..^1];
+        if (body.Length == 0 || LooksSpoken(body) || body.Any(char.IsDigit)) return null;
+        var tokens = body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length == 0) return null;
+        var word = tokens[0];
+        if (word.Length < BadgeLetters || !word.All(char.IsLetter) || tokens.Skip(1).Any(token => token.Length > BadgeCrumb))
+            return null;
+        var lower = word.ToLowerInvariant();
+        if (IsSpokenWord(lower) || IsSpokenWord(Interjection.Squeezed(lower))) return null;
+        return Interjection.IsOnly(word) ? null : lower;
+    }
+
+    private static bool IsSpokenWord(string key) =>
+        ReadPlausibility.IsKnown(key) || OcrNoise.CommonWords.Contains(key) || SpokenWords.Contains(key);
+
+    /// <summary>
+    /// Tek başına söylenebilen, en az <see cref="BadgeLetters"/> harfli İngilizce sözcükler (<see cref="BadgeWord"/> bunları
+    /// rozet saymaz). Mac/iPhone ve Android aynı liste.
+    /// </summary>
+    internal static readonly HashSet<string> SpokenWords =
+    [
+        "absolutely", "seriously", "everybody", "everyone", "everything", "anything", "somebody",
+        "something", "incredible", "unbelievable", "definitely", "certainly", "obviously", "goodnight", "whatever",
+        "fantastic", "beautiful", "wonderful", "brilliant", "terrific", "congratulations", "understood", "interesting",
+        "outstanding", "excellent", "impossible", "ridiculous", "hallelujah", "honestly", "actually", "probably",
+        "possibly", "basically", "literally", "apparently", "naturally", "precisely", "affirmative", "negative",
+        "attention", "surprise", "touchdown", "checkmate", "motherfucker", "motherfuckers", "bullshit", "goddammit",
+        "goddamnit", "sweetheart", "detective", "sergeant", "lieutenant", "commander", "anywhere", "everywhere",
+        "somewhere", "tomorrow", "yesterday", "together", "upstairs", "downstairs", "backwards", "incoming",
+        "reloading", "covering", "goodmorning", "afternoon", "disgusting", "gorgeous", "hilarious", "horrible",
+        "terrible", "unacceptable", "unfortunately", "fortunately", "hopefully", "remember", "whenever", "wherever",
+        "otherwise", "meanwhile", "dangerous", "nevermind",
+    ];
 
     /// <summary>
     /// Sözcük yerleri biliniyorsa satır eğik mi (perspektifli tabela, yan duran tişört). Altyazı yatay yazılır. Eğiklik tek

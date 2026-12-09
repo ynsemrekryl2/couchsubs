@@ -527,6 +527,8 @@
     <string name="tvinstall_lg_none">LG TV bulunamadı. TV açık ve aynı Wi-Fi\'da mı? Adresini aşağıya elle de yazabilirsin (TV\'de Ayarlar › Genel › Ağ › bağlı ağ).</string>
     <string name="tvinstall_lg_passphrase">Passphrase (TV ekranında, 6 karakter)</string>
     <string name="tvinstall_lg_passphrase_saved">Passphrase (anahtar kayıtlı; gerekirse yaz)</string>
+    <string name="tvinstall_lg_block_passphrase">Kurmak için TV\'deki Developer Mode uygulamasında görünen 6 karakterli Passphrase\'i yazın.</string>
+    <string name="tvinstall_lg_block_address">TV\'yi yukarıdan seçin ya da adresini yazın.</string>
     <string name="tvinstall_lg_steps_title">TV\'de geliştirici modunu aç</string>
     <string name="tvinstall_lg_step1">1. webostv.developer.lge.com\'da ücretsiz LG geliştirici hesabı aç.</string>
     <string name="tvinstall_lg_step2">2. TV\'de LG Content Store\'dan Developer Mode uygulamasını kur, açıp hesabınla giriş yap ve Dev Mode Status\'u aç. TV yeniden başlar.</string>

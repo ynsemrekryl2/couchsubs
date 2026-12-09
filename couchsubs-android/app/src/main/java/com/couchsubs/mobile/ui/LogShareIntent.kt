@@ -59,9 +59,14 @@ internal fun collectCrashSummaries(app: Context): List<com.couchsubs.mobile.core
         now - info.timestamp <= CrashSummaries.MAX_AGE_MS && info.reason in ExitReport.SUMMARIZED &&
             !(info.reason == ExitReport.REASON_CRASH && own.any { kotlin.math.abs(it.date.time - info.timestamp) < 60_000 })
     }.map { info ->
-        val trace = if (info.reason == ExitReport.REASON_ANR) runCatching {
-            info.traceInputStream?.use { stream -> String(stream.readBytes().let { it.copyOf(minOf(it.size, 1 shl 20)) }, Charsets.UTF_8) }
-        }.getOrNull() else null
+        val trace = when (info.reason) {
+            ExitReport.REASON_ANR -> runCatching {
+                info.traceInputStream?.use { stream -> String(stream.readBytes().let { it.copyOf(minOf(it.size, 1 shl 20)) }, Charsets.UTF_8) }
+            }.getOrNull()
+            // Yerel çökme: tombstone (protobuf, Android 12+) sinyal/abort/iş parçacığı/ilk 8 çerçeve özetine çevrilir.
+            ExitReport.REASON_CRASH_NATIVE -> nativeCrashSummary(info)?.let { com.couchsubs.mobile.core.Tombstone.text(it) }
+            else -> null
+        }
         com.couchsubs.mobile.core.CrashSummary(
             "cikis-${ExitReport.reasonName(info.reason)}-${info.pid}",
             java.util.Date(info.timestamp),
@@ -71,6 +76,13 @@ internal fun collectCrashSummaries(app: Context): List<com.couchsubs.mobile.core
     }
     return own + listed
 }
+
+/** Yerel çökmenin tombstone özeti (Android 12+; [com.couchsubs.mobile.core.Tombstone]); okunamazsa null. */
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+internal fun nativeCrashSummary(info: android.app.ApplicationExitInfo): com.couchsubs.mobile.core.Tombstone.Summary? =
+    // Android 11'de yerel çökmenin izi protobuf değildir.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || info.reason != ExitReport.REASON_CRASH_NATIVE) null
+    else runCatching { info.traceInputStream?.use { com.couchsubs.mobile.core.Tombstone.read(it) } }.getOrNull()
 
 /**
  * Profil › Hakkında › "Günlükleri paylaş": bu uygulamanın günlüğü (logcat; Remote Play, altyazı ve TV satırları; iPhone'daki

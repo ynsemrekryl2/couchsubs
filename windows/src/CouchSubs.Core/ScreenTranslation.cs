@@ -330,6 +330,9 @@ public static class ScreenTranslation
     /// "@" ya da baştaki tek harf olarak okunur) satırdan atılır; kutu yalnız yazının sözcüklerini kapsar (#827). Önceden
     /// çeviri kutusu simgeyi de örtüyordu. Sözcük yerleri bilinmiyorsa harf sayısına göre kestirilir. Kumanda simgeli
     /// satıra (simge çeviride yerinde gösterilir), sayıya, noktalamaya ve geriye iki harf kalmayacaksa dokunulmaz.
+    /// Baştaki tek rakam da simgedir, ardı sözlükteki bir arayüz komutuysa (#1606: GTA 6 duraklatma menüsünde dükkân
+    /// simgesi "9" okunuyor, "9 Store"; çeviri <see cref="UiCommands.TranslateCommand"/> ile rakamsız yapılıyor ama kutu
+    /// simgeyi de örtüyordu). "5 Estus Flask" gibi sayılı satıra dokunulmaz.
     /// </summary>
     public static TextLine WithoutEdgeMarks(TextLine line)
     {
@@ -338,6 +341,7 @@ public static class ScreenTranslation
         var words = measured ? line.Words! : ButtonIcons.Estimate(line.Text, box);
         int start = 0, end = words.Count;
         while (start < end - 1 && IsEdgeMark(words[start].Text, leading: true)) start++;
+        if (start == 0 && IsDigitMark(words)) start = 1;
         while (end - 1 > start && IsEdgeMark(words[end - 1].Text, leading: false)) end--;
         if (start == 0 && end == words.Count) return line;
         var kept = words.Skip(start).Take(end - start).ToList();
@@ -350,6 +354,11 @@ public static class ScreenTranslation
             Words = measured ? kept : null,
         };
     }
+
+    /// <summary>Baştaki tek rakam simgeden okunmuş ve ardındaki yazı sözlükteki bir arayüz komutu ("9 Store") mu (#1606).</summary>
+    internal static bool IsDigitMark(IReadOnlyList<TextWord> words) =>
+        words.Count >= 2 && words[0].Text.Length == 1 && char.IsDigit(words[0].Text[0])
+        && UiCommands.TranslateCommand(string.Join(' ', words.Skip(1).Select(word => word.Text))) is not null;
 
     /// <summary>Yalnız noktalamadan oluşan parça simge değildir ("...", "-").</summary>
     private const string Punctuation = ".,!?…:;-–—'\"’”";

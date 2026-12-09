@@ -28,4 +28,15 @@ class AdbModeTest {
         assertEquals("192.168.1.40", AdbMode.hostOnly(" 192.168.1.40 "))
         assertEquals("tv.local", AdbMode.hostOnly("tv.local:37000"))
     }
+
+    /** #1757: kayıtlı port reddedince ağda bulunan yeni port; aynı port, bulunamayan ya da bağlantı kabul etmeyen port değil. */
+    @Test
+    fun changedWirelessPortIsFollowedOnlyWhenItAnswers() {
+        assertEquals(38981, AdbMode.followPort(41153, reachable = { it == 38981 }, discover = { 38981 }))
+        assertEquals(null, AdbMode.followPort(41153, reachable = { true }, discover = { 41153 }))
+        assertEquals(null, AdbMode.followPort(41153, reachable = { true }, discover = { null }))
+        assertEquals(null, AdbMode.followPort(41153, reachable = { false }, discover = { 38981 }))
+        assertEquals(null, AdbMode.followPort(41153, reachable = { true }, discover = { 0 }))
+        assertEquals("kablosuz hata ayıklama portu değişti: 41153 → 38981", AdbMode.portChangedLine(41153, 38981))
+    }
 }

@@ -554,6 +554,23 @@ struct AndroidTVInstallSection: View {
                     return
                 }
             }
+            if found.1 != 0, found.1 != AdbConnection.defaultPort {
+                // Kablosuz hata ayıklamanın portu TV yeniden başlayınca değişir (#1757, CS-DS23XU: kayıtlı 41153 reddediliyor,
+                // TV 38981'de): yazılan port bağlantı kabul etmiyorsa aynı adreste ağda (mDNS) aranır. Windows, Mac, Android ile aynı.
+                let (host, port) = found
+                let moved = await Task.detached { () -> UInt16? in
+                    if let socket = try? PosixSocket.connect(host: host, port: port, timeout: 1.5) {
+                        socket.close()
+                        return nil
+                    }
+                    return await AndroidTVKeeper.followPortOnNetwork(host, port)
+                }.value
+                if let moved {
+                    InstallLog.shared.write(AdbDiscovery.portChangedLine(old: Int(port), new: Int(moved)))
+                    found = (host, moved)
+                    address = "\(host):\(moved)"
+                }
+            }
             let target = found
             let chosenPairing = installPairing
             do {

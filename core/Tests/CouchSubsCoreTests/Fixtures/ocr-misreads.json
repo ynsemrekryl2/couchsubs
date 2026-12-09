@@ -1,5 +1,5 @@
 {
-  "about": "Yazı tanımanın altyazıda yaptığı iki okuma hatası (GTA 6 kayıtlarından): Latin satırda tek tük Kiril/Yunan harf (\"Cop: С'mon…\", С = Kiril; paket anahtarı tutmuyor, satır motora gidiyordu) ve altyazı değişirken iki kez okunan konuşan adı (\"Dunk: You Dunk: You gotta…\"; TV'de \"Dunk: You Dunk: Uyuklarsam…\" görünüyordu). Mac/iPhone OcrMisreadTests.swift, Windows OcrMisreadTests.cs ve Android OcrMisreadTest.kt bu dosyayı okur. latin: LatinLookalikes.fold (harflerin çoğu Latinse görünüşü aynı Kiril/Yunan harfler Latin karşılığına çevrilir; Rusça/Yunanca altyazıya dokunulmaz); repeatedName: SpeakerPrefix.collapsingRepeatedName; pipeline: altyazı hattına okunan satır ve çevirmene giden cümle. letters: OcrLetters.repair (#1576 beta.121 GTA 6 ve Mortal Shell II: cümle sonundaki ünlemin kesme okunuşu \"!\" olur, söyleyiş kesmesi ve açılmış alıntı kalır; sözcük başındaki \"VV\" \"W\"; büyük harfli yazıda \"-r HE\" \"THE\"; satır başında bölünmüş \"Y o\"/\"Y up\" birleşir).",
+  "about": "Yazı tanımanın altyazıda yaptığı iki okuma hatası (GTA 6 kayıtlarından): Latin satırda tek tük Kiril/Yunan harf (\"Cop: С'mon…\", С = Kiril; paket anahtarı tutmuyor, satır motora gidiyordu) ve altyazı değişirken iki kez okunan konuşan adı (\"Dunk: You Dunk: You gotta…\"; TV'de \"Dunk: You Dunk: Uyuklarsam…\" görünüyordu). Mac/iPhone OcrMisreadTests.swift, Windows OcrMisreadTests.cs ve Android OcrMisreadTest.kt bu dosyayı okur. latin: LatinLookalikes.fold (harflerin çoğu Latinse görünüşü aynı Kiril/Yunan harfler Latin karşılığına çevrilir; Rusça/Yunanca altyazıya dokunulmaz); repeatedName: SpeakerPrefix.collapsingRepeatedName; pipeline: altyazı hattına okunan satır ve çevirmene giden cümle. letters: OcrLetters.repair (#1576 beta.121 GTA 6 ve Mortal Shell II: cümle sonundaki ünlemin kesme okunuşu \"!\" olur, söyleyiş kesmesi ve açılmış alıntı kalır; sözcük başındaki \"VV\" \"W\"; büyük harfli yazıda \"-r HE\" \"THE\"; satır başında bölünmüş \"Y o\"/\"Y up\" birleşir). letters ayrıca ince yazı tipinde harf karışmasını (rn→m, ri→n, cl→d, li→h; GTA 5, CS-5EVH2Y) sınar: OcrLetters.repairWords; variants: aynı yerde art arda okunan satırlar, hat yalnız requested satırlarını çevirmene gönderir (az önce çevrilen satırın bozuk okunuşu yeniden çevrilmez; Rereads.isMisreadVariant).",
   "latin": [
     { "in": "Cop: С'mon, move it!", "out": "Cop: C'mon, move it!" },
     { "in": "Lucia: Gоt it.", "out": "Lucia: Got it." },
@@ -83,6 +83,22 @@
     { "in": "I M HERE, WHO S THERE?", "out": "I'M HERE, WHO'S THERE?" },
     { "in": "THE S CLASS AND PLAN B", "out": "THE S CLASS AND PLAN B" },
     { "in": "You re late.", "out": "You re late." },
-    { "in": "Şimdi gidiyoruz.", "out": "Şimdi gidiyoruz." }
+    { "in": "Şimdi gidiyoruz.", "out": "Şimdi gidiyoruz." },
+    { "in": "He's dead to rie, alright?", "out": "He's dead to me, alright?" },
+    { "in": "At's awaste of tirne, All the way to Nor", "out": "At's awaste of time, All the way to Nor" },
+    { "in": "Corme on, Come on. Let's yo.", "out": "Come on, Come on. Let's yo." },
+    { "in": "This is rriy mission, dog Wsre goirng.", "out": "This is my mission, dog Wsre going." },
+    { "in": "This is riy rissiori, clog. We're going.", "out": "This is my mission, dog. We're going." },
+    { "in": "We rg wornen, hear our shout.", "out": "We rg women, hear our shout." },
+    { "in": "Hlel's deacl to ne, alrigh?", "out": "Hlel's dead to ne, alrigh?" },
+    { "in": "Pass the corn, I'll burn it.", "out": "Pass the corn, I'll burn it." },
+    { "in": "Clear the area. Don't lie to me.", "out": "Clear the area. Don't lie to me." },
+    { "in": "Clay and Maria started a riot.", "out": "Clay and Maria started a riot." },
+    { "in": "THIS IS RRIY MISSION", "out": "THIS IS RRIY MISSION" }
+  ],
+  "variants": [
+    { "reads": ["He's dead to rie, alright?", "Hlel's deacl to ne, alrigh?"], "requested": ["He's dead to me, alright?"] },
+    { "reads": ["Corme on, Come on. Let's yo.", "Conmion. Corns on Lers gjo."], "requested": ["Come on, Come on. Let's yo."] },
+    { "reads": ["Come on, let's go.", "We need to get out of here."], "requested": ["Come on, let's go.", "We need to get out of here."] }
   ]
 }

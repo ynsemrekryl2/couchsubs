@@ -1,6 +1,8 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "To install, type the 6-character Passphrase shown in the Developer Mode app on the TV.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "To install, type the 6-character Passphrase shown in the Developer Mode app on the TV."}}, "tr": {"stringUnit": {"state": "translated", "value": "Kurmak için TV'deki Developer Mode uygulamasında görünen 6 karakterli Passphrase'i yazın."}}}},
+    "Select the TV above or type its address.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Select the TV above or type its address."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'yi yukarıdan seçin ya da adresini yazın."}}}},
     "Clear selection (game is detected automatically)": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Clear selection (game is detected automatically)"}}, "tr": {"stringUnit": {"state": "translated", "value": "Seçimi kaldır (oyun otomatik tanınır)"}}}},
     "Clear Selection": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Clear Selection"}}, "tr": {"stringUnit": {"state": "translated", "value": "Seçimi Kaldır"}}}},
     "The game is detected automatically from packs or the console.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The game is detected automatically from packs or the console."}}, "tr": {"stringUnit": {"state": "translated", "value": "Oyun, paketlerden ya da konsoldan otomatik tanınır."}}}},

@@ -84,6 +84,20 @@ final class AdbDiscoveryTests: XCTestCase {
         result = await AdbDiscovery.resolvePort(port: 0, pairs: true, discover: { answers.removeFirst() }, pair: { paired += 1 })
         XCTAssertEqual(result, .port(41234, pairs: false))
     }
+
+    /// #1757 (CS-JQE8YD, CS-DS23XU): TV yeniden başlayınca kablosuz hata ayıklamanın portu değişti (41153 → 38981). Ağda
+    /// bulunan port yalnız yeniyse ve bağlantı kabul ediyorsa kullanılır (Windows AdbWireless, Android AdbMode ile aynı).
+    func testChangedWirelessPortIsFollowedOnlyWhenItIsNewAndAnswers() async {
+        var moved = await AdbDiscovery.followPort(saved: 41153, reachable: { $0 == 38981 }, discover: { 38981 })
+        XCTAssertEqual(moved, 38981)
+        moved = await AdbDiscovery.followPort(saved: 41153, reachable: { _ in true }, discover: { 41153 })
+        XCTAssertNil(moved)
+        moved = await AdbDiscovery.followPort(saved: 41153, reachable: { _ in true }, discover: { nil })
+        XCTAssertNil(moved)
+        moved = await AdbDiscovery.followPort(saved: 41153, reachable: { _ in false }, discover: { 38981 })
+        XCTAssertNil(moved)
+        XCTAssertEqual(AdbDiscovery.portChangedLine(old: 41153, new: 38981), "kablosuz hata ayıklama portu değişti: 41153 → 38981")
+    }
 }
 
 /// Sahte mDNS yanıtlayıcısı: bir sorgu alır, verilen yanıtı gönderene yollar.

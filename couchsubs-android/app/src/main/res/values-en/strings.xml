@@ -518,6 +518,8 @@
     <string name="tvinstall_lg_none">No LG TV found. Is the TV on and on the same Wi-Fi? You can also type its address below (on the TV: Settings › General › Network › the connected network).</string>
     <string name="tvinstall_lg_passphrase">Passphrase (on the TV screen, 6 characters)</string>
     <string name="tvinstall_lg_passphrase_saved">Passphrase (key saved; type it if needed)</string>
+    <string name="tvinstall_lg_block_passphrase">To install, type the 6-character Passphrase shown in the Developer Mode app on the TV.</string>
+    <string name="tvinstall_lg_block_address">Select the TV above or type its address.</string>
     <string name="tvinstall_lg_steps_title">Turn on developer mode on the TV</string>
     <string name="tvinstall_lg_step1">1. Create a free LG developer account at webostv.developer.lge.com.</string>
     <string name="tvinstall_lg_step2">2. On the TV, install the Developer Mode app from the LG Content Store, open it, sign in with your account and turn on Dev Mode Status. The TV restarts.</string>

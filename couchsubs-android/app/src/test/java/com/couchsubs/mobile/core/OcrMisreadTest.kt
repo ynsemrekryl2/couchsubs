@@ -67,6 +67,15 @@ class OcrMisreadTest {
         }
     }
 
+    /** Aynı yerde art arda gelen bozuk okunuş az önce çevrilen satırın yerine yeniden çevrilmez (GTA 5, CS-5EVH2Y). */
+    @Test fun misreadVariantIsNotTranslatedAgain() {
+        for (vector in objects("variants")) {
+            val reads = vector.getJSONArray("reads").let { array -> (0 until array.length()).map { array.getString(it) } }
+            val requested = vector.getJSONArray("requested").let { array -> (0 until array.length()).map { array.getString(it) } }
+            assertEquals(reads.joinToString(" | "), requested, translate(reads.flatMap { read -> List(4) { read } }))
+        }
+    }
+
     private fun translate(frames: List<String>): List<String> {
         val executor = Executors.newSingleThreadExecutor()
         val requested = Collections.synchronizedList(mutableListOf<String>())

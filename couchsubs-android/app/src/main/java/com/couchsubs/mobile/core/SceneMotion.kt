@@ -25,6 +25,14 @@ import kotlin.math.min
  * zemin lekesini kutuya katıyor, [OcrNoise] lekeyi metinden siliyor ama kutu lekeyle kalıyordu; altyazı "kayan yazı"
  * sayılıp atılıyordu (beta.112, Mafia: The Old Country, "ENZO•. Come on,"). Tek başına okunan konuşan adı ("LEO:",
  * [SpeakerPrefix.nameOnly]) da çıkarılmaz: ortalanmış altyazıda yeri her cümlede kayar.
+ *
+ * Büyük harfli uzun araç/tabela yazısı yazı tanımada kare kare başka okunur; birebir aynı okuma gelmeyince kayması hiç
+ * ölçülmüyordu. Kullanıcı bildirimi (#1606, Android beta.125, GTA 6, CS-8ADD37): önde giden taksinin arkasındaki "THIS
+ * VEHICLE STOPS FREQUENTLY" yazısı "THS VEHBCLE STOPS FREDUENTLY", "THIS VEHICE STOPS FREQUENTLY 23" diye okunup altyazı
+ * olarak çevriliyordu; aynı taksinin her karede aynı okunan "PARADISE TAXI 305-555-0122" yazısı kayan yazı sayılıyordu.
+ * Birebir eşi olmayan küçük harfsiz satır (en az [FUZZY_LETTERS] harf/rakam) yine küçük harfsiz bir yazıya sadeleştirilmiş
+ * haliyle en az [FUZZY_SIMILARITY] oranında benziyorsa aynı yazı sayılır. Yerinde duran büyük harfli altyazı (Mortal
+ * Shell II) kaymadığı için kalır.
  */
 class SceneMotion {
     companion object {
@@ -43,6 +51,10 @@ class SceneMotion {
         const val HOLD_MS = 1000L
         /** Küçük harfli satır en çok bu kadar sözcükse kayan yazı sayılabilir. */
         const val MAX_WORDS = 3
+        /** Birebir eşi olmayan küçük harfsiz satırın benzerlikle eşlenmesi için en az harf/rakamı. */
+        const val FUZZY_LETTERS = 10
+        /** Küçük harfsiz iki okunuşun ([TextMatch.normalize]) aynı yazı sayılması için en az Levenshtein benzerliği. */
+        const val FUZZY_SIMILARITY = 0.75
         /** Günlükte atılma nedeni. */
         const val REASON = "kayan yazı (kamerayla kayan tabela/plaka)"
 
@@ -58,10 +70,18 @@ class SceneMotion {
         }
 
         private fun key(text: String) = text.trim().lowercase()
+
+        /** Benzerlikle eşlenebilen satırın sadeleştirilmiş hali (küçük harfsiz, en az [FUZZY_LETTERS] harf/rakam); değilse null. */
+        internal fun fuzzyKey(text: String): String? {
+            if (text.any { it.isLowerCase() } || !text.any { it.isUpperCase() }) return null
+            val key = TextMatch.normalize(text)
+            return if (key.count { it != ' ' } >= FUZZY_LETTERS) key else null
+        }
     }
 
     private class Anchor(
         val text: String,
+        val fuzzy: String?,
         var left: Double,
         var right: Double,
         var height: Double,
@@ -115,9 +135,14 @@ class SceneMotion {
             val text = key(line.text)
             val center = (box.left + box.right) / 2
             val height = box.bottom - box.top
+            val fuzzy = fuzzyKey(line.text)
             val match = previous.filter { it !in used && it.text == text }.minByOrNull { abs(it.center - center) }
+                ?: fuzzy?.let { own ->
+                    previous.filter { it !in used && it.fuzzy != null && TextMatch.isSimilar(own, it.fuzzy, FUZZY_SIMILARITY) }
+                        .minByOrNull { abs(it.center - center) }
+                }
             if (match == null) {
-                fresh += Anchor(text, box.left, box.right, height, time, time)
+                fresh += Anchor(text, fuzzy, box.left, box.right, height, time, time)
                 kept += line
                 continue
             }

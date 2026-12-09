@@ -218,12 +218,15 @@ protocol StreamControlling: AnyObject {
     /// Karelerin kopyalanma sıklığı (`FrameCadence`; Windows IStreamSession.UseCadence ile aynı): oturum kareyi kendi
     /// belleğimize kopyalamadan önce sorar. Vermeyen oturum kendi hızında gönderir.
     func useCadence(_ cadence: FrameCadence)
+    /// Görüntü çözücü kuyruğunda bekleyen kare (bellek dökümü, CS-U6WG2E); çözücüsü olmayan oturumda nil.
+    var pendingDecodes: Int? { get }
 }
 
 extension StreamControlling {
     func setPlayAudio(_ enabled: Bool) {}
     var connectStep: ConnectStep? { nil }
     func useCadence(_ cadence: FrameCadence) {}
+    var pendingDecodes: Int? { nil }
 }
 
 /// TV uygulamasını açık tutan görevli (gerçekte `TVKeeper`).
@@ -239,7 +242,9 @@ extension KeeperControlling {
     func reopenApp() { reconnect() }
 }
 
-extension StreamSession: StreamControlling {}
+extension StreamSession: StreamControlling {
+    var pendingDecodes: Int? { decodeBacklog }
+}
 /// Bu cihazın ev ağı adresini izleyen görevli (gerçekte `SenderAddressWatcher`).
 protocol AddressWatching: AnyObject { func stop() }
 extension SenderAddressWatcher: AddressWatching {}
@@ -782,6 +787,10 @@ final class AppModel: ObservableObject {
     private var runningTVAppVersion: String?
     /// Sürümünü bildiren son kayıtsız TV'nin adresi (aynı satır her bağlantıda yeniden yazılmasın).
     private var lastOtherTVReport: String?
+    /// Kayıtsız adreslerden bağlanan TV uygulamalarının izi (Android TV'nin yeni adresi; #1757).
+    private var androidTVFollow = AndroidTVFollow.Tracker()
+    /// Android TV yeni adrese mi geçmiş (testlerde ağa çıkılmaz).
+    var findMovedAndroidTV: @Sendable (LGTV, String) async -> (LGTV, TVIdentity.Match)? = { await AndroidTVFollow.find(saved: $0, reporter: $1) }
     /// LG geliştirici modunun kalan süresi (saat); CouchSubs uzattıktan sonra bilinir.
     @Published var devModeHoursLeft: Int?
     /// Son eşleşmede TV uygulaması açılamadı.
@@ -918,6 +927,8 @@ final class AppModel: ObservableObject {
     /// "TV uygulaması bekleniyor"a döner (iPhone, Windows ve Android ile aynı).
     @Published private(set) var tvReconnecting = false
     private var tvReconnectTask: Task<Void, Never>?
+    /// Çeviri sürerken on dakikada bir bellek dökümü (`MemoryBreakdown`, iPhone ile aynı satır; CS-U6WG2E).
+    private var memoryDumpTask: Task<Void, Never>?
     @Published var lastSource = ""
     @Published var lastTranslation = ""
     /// Görüntü bir dakikadır geliyor ama bu çeviride tek altyazı satırı gösterilmedi: "oyunun kendi altyazısını açın"
@@ -1931,6 +1942,8 @@ final class AppModel: ObservableObject {
                 SubtitleLog.write(SubtitleServer.otherTVReportLine(reporter: host, saved: tv?.host ?? "", version: version))
             }
             lastOtherTVReport = host
+            // Android TV yeni adres almış olabilir: aynı TV ise kayıt taşınır, bildirim yeniden işlenir (#1757).
+            followAndroidTV(from: host, version: version)
             return
         }
         if tv?.brand == .lg, lgRunningReported(version) { return }
@@ -2793,6 +2806,7 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self?.senderAddressChanged(old: old, new: new) }
         }
         keepAwake()
+        startMemoryDump()
         server.pairing.setSession(true)
         isRunning = true
         if !settings.usageNoticeSeen { settings.usageNoticeSeen = true }
@@ -3459,6 +3473,30 @@ final class AppModel: ObservableObject {
         return .moved(moved)
     }
 
+    /// Kayıtlı Android TV'nin adresi dışından TV uygulaması bağlandı (CS-SZ4Q7R: modem TV'ye .101 vermiş, eski .100'ü PS5
+    /// almıştı; kayıtlı adreste ADB reddedildiği için TV ağda hiç aranmıyordu). Son dakikalarda kayıtsız tek adresten
+    /// bağlantı geldiyse ve aynı Android TV olduğu doğrulanırsa kayıt o adrese taşınır, bekçi yeni adresle yeniden kurulur.
+    /// iPhone, Windows ve Android ile aynı kural (`AndroidTVFollow`).
+    func followAndroidTV(from host: String, version: String) {
+        let reporter = host.trimmingCharacters(in: .whitespaces)
+        guard AndroidTVFollow.worthChecking(saved: tv, reporter: reporter, recentOthers: androidTVFollow.note(reporter)),
+              androidTVFollow.due(reporter), let saved = tv else { return }
+        let find = findMovedAndroidTV
+        Task { [weak self] in
+            guard let (moved, how) = await find(saved, reporter), let self else { return }
+            // Arada kayıt değiştiyse (eşleşme kaldırıldı, başka TV seçildi) eski kayıt için taşınmaz.
+            guard self.tv == saved else { return }
+            let line = AndroidTVFollow.movedLine(from: saved.host, to: moved.host, how: how)
+            TVInstallLog.write(line)
+            SubtitleLog.write(line)
+            self.tvMoved(to: moved, logged: true)
+            self.keeper?.stop()
+            self.keeper = nil
+            if self.isRunning && self.settings.output.showsOnTV { self.startKeeper(refreshApp: false) }
+            self.tvAppReported(version, from: reporter)
+        }
+    }
+
     /// Yeni adreste bulunan TV kaydedilir; çeviri sürüyorsa TV bekçisi yeni adresle yeniden kurulur.
     private func adoptMovedTV(_ moved: LGTV, how: TVIdentity.Match? = nil) {
         tvMoved(to: moved, how: how)
@@ -3920,6 +3958,26 @@ final class AppModel: ObservableObject {
 
     /// Çeviriyi durdurur. `closingTVApp`: kullanıcı durdurdu, TV uygulaması da kapanır (#268); ayar değişikliği gibi
     /// iç yeniden başlatmalarda `false` verilir, TV açık kalır ve ardından gelen `start()` aynı bağlantıyı kullanır.
+    /// Uzun oturumda belleğin nereye gittiği (iPhone'da 1,5-2 saatte 2 GB birikim, CS-U6WG2E; Mac aynı çekirdeği kullanır):
+    /// on dakikada bir remoteplay.log'a "Sağlık: bellek dökümü: …". Ölçüm arka planda; davranış değişmez.
+    private func startMemoryDump() {
+        memoryDumpTask?.cancel()
+        memoryDumpTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(SessionHealth.interval))
+                guard !Task.isCancelled, let self else { return }
+                let decodes = self.session?.pendingDecodes
+                let reads = ReadQueue.shared.backlogText
+                await Task.detached(priority: .utility) {
+                    var dump = MemoryBreakdown.measure()
+                    dump.decodePending = decodes
+                    dump.readQueue = reads
+                    RemotePlayLog.write("Sağlık: \(dump.line)")
+                }.value
+            }
+        }
+    }
+
     func stop(closingTVApp: Bool = true) {
         if let usageSession {
             usage.record(.sessionStop(seconds: Int(Date().timeIntervalSince(usageSession.started)), lines: usageSession.lines,
@@ -3967,6 +4025,8 @@ final class AppModel: ObservableObject {
         addressWatcher = nil
         if let sleepActivity { ProcessInfo.processInfo.endActivity(sleepActivity) }
         sleepActivity = nil
+        memoryDumpTask?.cancel()
+        memoryDumpTask = nil
         server.pairing.setSession(false)
         tvPairingRequest = nil
         isRunning = false

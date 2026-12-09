@@ -204,7 +204,21 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
                         playListed = { AndroidTvInstaller.isListedOnPlay() },
                     ).ensureInstalled({ apk.readBytes() }, version, allowReplace)
                     try {
-                        target.first to runAt(target.first)
+                        target.first to try {
+                            runAt(target.first)
+                        } catch (error: AndroidInstallException) {
+                            // Kablosuz hata ayıklamanın portu TV yeniden başlayınca değişir (#1757, CS-DS23XU: kayıtlı 41153
+                            // reddediliyor, TV 38981'de): aynı adreste ağda (mDNS) aranır, bulunursa onunla kurulur.
+                            val (host, port) = target
+                            if (error.error != AndroidInstallError.UNREACHABLE || port == AdbConnection.DEFAULT_PORT) throw error
+                            val moved = AdbMode.followPort(port, { AndroidTvInstaller.isReachable(host, it) }) {
+                                AdbDiscovery.findConnectPort(host, AdbMode.FOLLOW_TIMEOUT_MS)
+                            } ?: throw error
+                            InstallLog(logFile).write(AdbMode.portChangedLine(port, moved))
+                            target = host to moved
+                            main.post { address = "$host:$moved" }
+                            runAt(host)
+                        }
                     } catch (error: AndroidInstallException) {
                         // TV'nin adresi değişmiş olabilir: adres hiç yanıt vermiyorsa TV ağda yeniden aranır (LG, Samsung ile
                         // aynı). Kablosuz hata ayıklamada kapı her açılışta değiştiği için yeni adreste kapı TV'den yazılır.

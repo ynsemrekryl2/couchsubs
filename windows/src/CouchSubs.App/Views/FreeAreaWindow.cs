@@ -28,6 +28,10 @@ public sealed class FreeAreaWindow : Window
     private readonly Rectangle selection;
     private readonly Border resultPanel;
     private readonly TextBlock resultText;
+    private readonly StackPanel bubble;
+    /// <summary>Sonuç yazısının olağan ve en küçük boyu (kare pikseli); uzun çeviri sığmazsa küçülür.</summary>
+    private readonly double textSize;
+    private readonly double minTextSize;
     private Point start;
     private bool dragging;
     /// <summary>Her seçim yeni numara alır; eski seçimin geç gelen sonucu yenisini ezmez.</summary>
@@ -92,7 +96,9 @@ public sealed class FreeAreaWindow : Window
             MaxWidth = 360 * unit,
         };
         resultState = new TextBlock { Foreground = new SolidColorBrush(Color.FromRgb(0xA3, 0x9E, 0x95)), FontSize = 11 * unit, Margin = new Thickness(0, 0, 0, 4 * unit) };
-        var bubble = new StackPanel();
+        textSize = 16 * unit;
+        minTextSize = 10 * unit;
+        bubble = new StackPanel();
         bubble.Children.Add(resultState);
         bubble.Children.Add(resultText);
         // Sonuç balonu (tuval 12): 14 köşe, koyu yarı saydam, yanlarda 16, üstte 12.
@@ -202,24 +208,53 @@ public sealed class FreeAreaWindow : Window
         }
     }
 
-    /// <summary>Metni seçilen alanın altına (sığmıyorsa üstüne) koyar.</summary>
     private readonly TextBlock resultState;
 
+    /// <summary>
+    /// Metni seçilen alanın altına koyar; sığmıyorsa üstüne, ikisine de sığmıyorsa yeri geniş olan yana, yazıyı sığana dek
+    /// küçülterek. #1776 (Windows beta.125, 2560x1440): uzun çeviri ekranın altından taşıyordu — balonun boyu "…" yazısıyla
+    /// ölçülmüş eski boy kalıyordu (yalnız yazı geçersiz sayılıyor, üstündeki balon ölçüsü geçerli kalıp aynı boyu
+    /// döndürüyordu), alanın altına sığıyor sanılıyordu. Mac (FreeAreaView.bubble) ile aynı kural.
+    /// </summary>
     private void ShowResult(string text, Rect area)
     {
         var busy = text == Localizer.Current["Translating…"];
         resultState.Text = Localizer.Current[busy ? "Translating…" : "Translation"];
         resultText.Text = busy ? "…" : text;
         resultPanel.Visibility = Visibility.Visible;
-        resultPanel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var size = resultPanel.DesiredSize;
         var gap = frame.Height * 0.012;
-        var y = area.Bottom + gap;
-        if (y + size.Height > frame.Height) y = area.Top - gap - size.Height;
+        var below = Math.Max(0, frame.Height - area.Bottom - 2 * gap);
+        var above = Math.Max(0, area.Top - 2 * gap);
+        resultText.FontSize = textSize;
+        var size = MeasureResult();
+        bool under;
+        if (size.Height <= below) under = true;
+        else if (size.Height <= above) under = false;
+        else
+        {
+            under = below >= above;
+            var room = Math.Max(below, above);
+            while (size.Height > room && resultText.FontSize > minTextSize)
+            {
+                resultText.FontSize = Math.Max(minTextSize, resultText.FontSize * 0.9);
+                size = MeasureResult();
+            }
+        }
+        var y = under ? area.Bottom + gap : area.Top - gap - size.Height;
         y = Math.Clamp(y, 0, Math.Max(0, frame.Height - size.Height));
         var x = Math.Clamp(area.Left, 0, Math.Max(0, frame.Width - size.Width));
         Canvas.SetLeft(resultPanel, x);
         Canvas.SetTop(resultPanel, y);
+    }
+
+    /// <summary>Balonun güncel boyu: yazı, yığın ve balon yeniden ölçülür (yalnız yazının ölçüsü geçersiz sayılıyordu).</summary>
+    private Size MeasureResult()
+    {
+        resultText.InvalidateMeasure();
+        bubble.InvalidateMeasure();
+        resultPanel.InvalidateMeasure();
+        resultPanel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return resultPanel.DesiredSize;
     }
 
     private Point ClampToFrame(Point point) => new(Math.Clamp(point.X, 0, frame.Width), Math.Clamp(point.Y, 0, frame.Height));

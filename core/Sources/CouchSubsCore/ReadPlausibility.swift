@@ -104,7 +104,7 @@ public enum ReadPlausibility {
         return result.filter { $0.contains(where: \.isLetter) }
     }
 
-    private static func isKnown(_ word: String) -> Bool {
+    static func isKnown(_ word: String) -> Bool {
         let key = word.lowercased().replacingOccurrences(of: "’", with: "'")
         return common.contains(key) || chat.contains(key)
     }

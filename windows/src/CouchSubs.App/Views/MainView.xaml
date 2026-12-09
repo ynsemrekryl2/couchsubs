@@ -13,7 +13,11 @@
     <Grid>
     <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
     <Border Padding="{DynamicResource shell.inset}">
-    <Grid x:Name="Body" Margin="{t:Sp 'l'}">
+    <Grid x:Name="Body" VerticalAlignment="Center" Margin="{t:Sp 'l'}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="2*" />
             <ColumnDefinition Width="{t:Sp l}" />
@@ -21,7 +25,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- Sol: perde (16:9, sütunu tam doldurur) ve altında aynı genişlikte düğme satırı (16 aralık). -->
-        <StackPanel x:Name="Stage" VerticalAlignment="Center">
+        <StackPanel x:Name="Stage" VerticalAlignment="Top">
             <local:GamePreview x:Name="Preview" />
             <Grid Margin="{t:Sp '0,m,0,0'}">
                 <Grid.ColumnDefinitions>
@@ -60,8 +64,9 @@
             </Grid>
         </StackPanel>
 
-        <!-- Sağ: durum karoları, bildirimler, Canlı Akış ya da sessizlik nedeni; yüksekliği perde + düğmeler kadar. -->
-        <DockPanel x:Name="Right" Grid.Column="2" Height="{Binding ActualHeight, ElementName=Stage}" VerticalAlignment="Center">
+        <!-- Sağ: durum karoları, bildirimler, Canlı Akış ya da sessizlik nedeni; en az perde + düğmeler kadar, içerik uzadığında
+             sayfayla birlikte büyür (Canlı Akış listesi kalan yüksekliği doldurur, en az 200; FitRight). -->
+        <DockPanel x:Name="Right" Grid.Column="2" VerticalAlignment="Top">
             <!-- Dört karo (2 × 2, 12 aralık): renkli simge karesi, küçük anahtar + durum noktası, kalın değer, mono ek bilgi. -->
             <Grid x:Name="Tiles" DockPanel.Dock="Top" Margin="{t:Sp '0,0,0,m'}">
                 <Grid.ColumnDefinitions>
@@ -80,206 +85,207 @@
                 <local:HomeTile x:Name="EngineTile" Grid.Row="2" Grid.Column="2" Click="OnEngineTile" />
             </Grid>
 
-                <ScrollViewer x:Name="NoticeScroll" DockPanel.Dock="Top" Style="{StaticResource CardScroll}" MaxHeight="300">
-                    <StackPanel x:Name="Notices">
-                        <!-- Önceki çalışma yerel bir hatayla kapandı: kayıt yalnız bu bilgisayarda, bir kez bildirilir -->
-                        <c:Card x:Name="CrashCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
-                            <StackPanel>
-                                <TextBlock Text="{t:T 'CouchSubs closed unexpectedly last time.'}" FontWeight="SemiBold" />
-                                <TextBlock Text="{t:T 'A crash record was saved on this computer. It stays here and is never sent anywhere on its own; you can add it when you report the problem.'}"
-                                           Style="{StaticResource HintText}" Margin="{t:Sp '0,xxs,0,0'}" />
-                                <WrapPanel Margin="{t:Sp '0,xs,0,0'}">
-                                    <Button Content="{t:T 'Show crash record'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnShowCrash" />
-                                    <Button x:Name="CrashCopyButton" Content="{t:T 'Copy summary'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnCopyCrash" />
-                                    <Button Content="{t:T 'Close'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,0,0'}" Click="OnDismissCrash" />
-                                </WrapPanel>
-                            </StackPanel>
-                        </c:Card>
-
-                        <!-- Yeni sürüm -->
-                        <c:Card x:Name="UpdateCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
-                            <StackPanel>
-                                <TextBlock x:Name="UpdateTitle" FontWeight="SemiBold" Foreground="{DynamicResource accentTextBrush}" />
-                                <ProgressBar x:Name="UpdateBar" Minimum="0" Maximum="1" Margin="{t:Sp '0,m,0,0'}" Visibility="Collapsed" />
-                                <TextBlock x:Name="UpdateErrorText" Style="{StaticResource ErrorText}" Margin="{t:Sp '0,xs,0,0'}" Visibility="Collapsed" />
-                                <Button x:Name="UpdateButton" Content="{t:T 'Update now'}" Style="{StaticResource PrimaryButton}" Margin="{t:Sp '0,m,0,0'}" Click="OnUpdate" />
-                                <Expander x:Name="UpdateNotes" Margin="{t:Sp '0,xs,0,0'}" Header="{t:T 'Release notes'}"
-                                          Foreground="{DynamicResource textPrimaryBrush}" Expanded="OnUpdateNotesExpanded">
-                                    <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" Margin="{t:Sp '0,xs,0,0'}">
-                                        <TextBlock x:Name="UpdateNotesText" Style="{StaticResource HintText}" />
-                                    </ScrollViewer>
-                                </Expander>
-                            </StackPanel>
-                        </c:Card>
-
-                        <!-- Kurulum bitmeden de uygulama örnek görüntülerle denenebilir. -->
-                        <local:DemoModeButton x:Name="DemoButton" ButtonStyle="SecondaryButton" HorizontalAlignment="Stretch" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed" />
-
-                        <!-- Konsol: Xbox girişi eksik ya da oturum yeniden denemeyi bıraktı (ReconnectOffer). -->
-                        <c:Card x:Name="ConsoleCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
-                            <StackPanel>
-                                <TextBlock Text="{Binding ConsoleTitle}" Style="{StaticResource SectionLabel}" />
-                                <TextBlock Text="{Binding Ps5StatusText}" Style="{StaticResource HintText}" Margin="{t:Sp '0,xs,0,0'}" />
-                                <Button Content="{Binding XboxLinkTitle}" Margin="{t:Sp '0,m,0,0'}" Click="OnLinkXbox" Style="{StaticResource PrimaryButton}"
-                                        Visibility="{Binding NeedsXboxLink, Converter={StaticResource VisibleIf}}" />
-                                <Button Content="{t:T 'Connect Again'}" Margin="{t:Sp '0,m,0,0'}" Click="OnReconnect"
-                                        Visibility="{Binding OffersReconnect, Converter={StaticResource VisibleIf}}" />
-                            </StackPanel>
-                        </c:Card>
-
-                        <!-- TV: bağlanmadı, uygulaması eski ya da kaldırıldı; değiştirme ve yeniden kurma burada. -->
-                        <c:Card x:Name="TvCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
-                            <StackPanel>
-                                <TextBlock Text="TV" Style="{StaticResource SectionLabel}" />
-                                <TextBlock Text="{Binding TvStatusText}" Style="{StaticResource HintText}" Margin="{t:Sp '0,xs,0,0'}" />
-                                <!-- Çeviri sürüyor ama TV uygulaması bağlı değil: CouchSubs TV'de nerede, otomatik açma neden olmadı. -->
-                                <StackPanel Visibility="{Binding ShowTvOpenHint, Converter={StaticResource VisibleIf}}">
-                                    <!-- 8787 başka bir uygulamada: TV bu bilgisayarı adres verilmeden bulamayabilir (#1709). -->
-                                    <TextBlock Text="{Binding ServerPortBusyText}" Style="{StaticResource ErrorText}" Margin="{t:Sp '0,xs,0,0'}"
-                                               Visibility="{Binding ServerPortBusy, Converter={StaticResource VisibleIf}}" />
-                                    <TextBlock Text="{Binding TvOpenHintText}" Style="{StaticResource HintText}" Margin="{t:Sp '0,xs,0,0'}" />
-                                    <TextBlock Text="{Binding TvOpenReasonText}" Style="{StaticResource ErrorText}" Margin="{t:Sp '0,xs,0,0'}"
-                                               Visibility="{Binding HasTvOpenReason, Converter={StaticResource VisibleIf}}" />
-                                    <Button Content="{t:T 'Open the TV App'}" Style="{StaticResource PrimaryButton}" Margin="{t:Sp '0,m,0,0'}" Click="OnRetryTvOpen" />
-                                </StackPanel>
-                                <!-- Deneme yazısı TV'ye gitmediyse: TV'deki kod yazılmaz, bu bilgisayarda onaylanır. -->
-                                <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,xs,0,0'}"
-                                           Text="{t:T 'The test subtitle did not reach the TV because the TV app is not connected. Open CouchSubs on the TV. If the TV shows a 6-digit code, don\'t type it anywhere: approve it in the “Pair this TV?” window that opens on this computer, then test again.'}"
-                                           Visibility="{Binding ShowTestTvHint, Converter={StaticResource VisibleIf}}" />
-                                <WrapPanel Margin="{t:Sp '0,xs,0,0'}">
-                                    <Button Content="{t:T 'Connect TV'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnConnectTv"
-                                            Visibility="{Binding NeedsTv, Converter={StaticResource VisibleIf}}" />
-                                    <Button Content="{t:T 'Connect TV'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnConnectTv"
-                                            Visibility="{Binding CanReconnectTv, Converter={StaticResource VisibleIf}}" />
-                                    <Button Content="{t:T 'Update the TV App'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnUpdateTvApp" IsEnabled="{Binding CanStartTvAppUpdate}"
-                                            Visibility="{Binding ShowTvAppUpdate, Converter={StaticResource VisibleIf}}" />
-                                    <Button Content="{t:T 'Reinstall the TV App'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnReinstallTvApp" IsEnabled="{Binding CanStartTvAppUpdate}"
-                                            Visibility="{Binding CanReinstallTvApp, Converter={StaticResource VisibleIf}}" />
-                                    <Button Content="{t:T 'Change the TV'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnConnectTv"
-                                            Visibility="{Binding CanChangeTv, Converter={StaticResource VisibleIf}}" />
-                                </WrapPanel>
-                                <!-- "TV uygulamasını güncelle": ilerleme, eksik adım, hata ve sonuç burada; TV adımına gidilmez. -->
-                                <StackPanel Visibility="{Binding TvAppUpdating, Converter={StaticResource VisibleIf}}">
-                                    <s:TvAppCard Margin="{t:Sp '0,m,0,0'}" />
-                                    <Button Content="{t:T 'Close'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,0,0'}"
-                                            Click="OnDismissTvAppUpdate" Visibility="{Binding ShowTvAppUpdateDone, Converter={StaticResource VisibleIf}}" />
-                                </StackPanel>
-                            </StackPanel>
-                        </c:Card>
-
-                        <!-- Oynanan oyun ve iki dakika sonra çıkan "Hangi Oyunu Oynuyorsunuz?" -->
-                        <c:Card x:Name="GameCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
-                            <StackPanel>
-                                <DockPanel x:Name="GameRow">
-                                    <Button x:Name="GameChangeButton" DockPanel.Dock="Right" Style="{StaticResource SmallSecondaryButton}" VerticalAlignment="Center" Click="OnChangeGame" />
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="{t:T 'Game being played'}" Style="{StaticResource SectionLabel}" Margin="0" />
-                                        <TextBlock x:Name="PlayedGameText" Style="{StaticResource HeadlineText}" Margin="{t:Sp '0,xxs,0,0'}" TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                </DockPanel>
-                                <!-- Xbox oynanan oyunu bildirmez: oyun seçilmediyse kısa not (Oyun karosu da vurgulanır; zorlayıcı kart açılmaz) -->
-                                <TextBlock x:Name="XboxGameNote" Style="{StaticResource HintText}" Margin="{t:Sp '0,xs,0,0'}" Visibility="Collapsed"
-                                           Text="{t:T 'Xbox doesn\'t report the game being played; choose the game to turn on game-specific translation and the GTA 6 phone.'}" />
-                                <!-- Oyunun kayıtlı alanları: uygulandı ("Geri al") ya da paketten tanınan oyunda soru ("Kullan" / "Hayır") -->
-                                <StackPanel x:Name="AreaProfileRow" Margin="{t:Sp '0,m,0,0'}" Visibility="Collapsed">
-                                    <TextBlock x:Name="AreaProfileText" Style="{StaticResource HintText}" />
-                                    <StackPanel Orientation="Horizontal" Margin="{t:Sp '0,xs,0,0'}">
-                                        <Button x:Name="AreaProfileUse" Content="{t:T 'Use'}" Style="{StaticResource SmallSecondaryButton}" Click="OnUseAreaProfile" />
-                                        <Button x:Name="AreaProfileNo" Content="{t:T 'No'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp 'xs,0,0,0'}" Click="OnDeclineAreaProfile" />
-                                        <Button x:Name="AreaProfileUndo" Content="{t:T 'Undo'}" Style="{StaticResource SmallSecondaryButton}" Click="OnUndoAreaProfile" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </StackPanel>
-                        </c:Card>
-
-                        <!-- PS5 ya da TV uzun süredir bağlanamıyor ve güvenlik duvarında izin yok -->
-                        <local:FirewallCard Margin="{t:Sp '0,0,0,m'}" />
-
-                        <!-- Çeviri modeli eksik -->
-                        <c:Card x:Name="ModelCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
-                            <StackPanel>
-                                <TextBlock Text="{t:T 'The translation model is not downloaded yet.'}" FontWeight="SemiBold" Foreground="{DynamicResource liveTextBrush}" />
-                                <StackPanel Visibility="{Binding ModelDownloading, Converter={StaticResource VisibleIf}}" Margin="{t:Sp '0,m,0,0'}">
-                                    <TextBlock Text="{t:T 'Downloading…'}" Style="{StaticResource HintText}" Margin="{t:Sp '0,0,0,xs'}" />
-                                    <ProgressBar Minimum="0" Maximum="1" Value="{Binding ModelProgress, Mode=OneWay}" />
-                                </StackPanel>
-                                <Button Content="{t:T 'Download the model'}" Margin="{t:Sp '0,m,0,0'}" Click="OnDownload"
-                                        Visibility="{Binding ModelDownloading, Converter={StaticResource VisibleIf}, ConverterParameter=invert}" />
-                            </StackPanel>
-                        </c:Card>
-
-                        <c:Card Margin="{t:Sp '0,0,0,m'}" Visibility="{Binding GpuFallbackWarning, Converter={StaticResource VisibleIf}}">
-                            <TextBlock Style="{StaticResource HintText}" Foreground="{DynamicResource liveTextBrush}"
-                                       Text="{t:T 'GPU could not be used; free translation is running on CPU.'}" />
-                        </c:Card>
-                        <!-- Ücretsiz çeviri motoru bu bilgisayarda açılamadı: çevrimiçi motor önerilir -->
-                        <c:Card x:Name="EngineCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
-                            <StackPanel>
-                                <TextBlock Text="{t:T 'The free translation engine could not start on this computer.'}" FontWeight="SemiBold" Foreground="{DynamicResource liveTextBrush}" />
-                                <TextBlock Text="{t:T 'Choose Gemini (free) or DeepL in Settings › Translation.'}" Style="{StaticResource HintText}" Margin="{t:Sp '0,xxs,0,m'}" />
-                                <Button Content="{t:T 'Settings'}" Click="OnTranslationSettings" />
-                            </StackPanel>
-                        </c:Card>
-
-                        <!-- Çevrimiçi motor çeviremiyor: satırlar bu arada ücretsiz çeviriyle geliyor -->
-                        <c:Card x:Name="OnlineCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
-                            <StackPanel>
-                                <TextBlock x:Name="OnlineTitle" FontWeight="SemiBold" Foreground="{DynamicResource liveTextBrush}" />
-                                <TextBlock x:Name="OnlineReason" Style="{StaticResource HintText}" Margin="{t:Sp '0,xxs,0,0'}" />
-                            </StackPanel>
-                        </c:Card>
-
-                        <!-- Yazı tanıma dili eksik -->
-                        <c:Card Margin="{t:Sp '0,0,0,m'}" Visibility="{Binding OcrMissing, Converter={StaticResource VisibleIf}}">
-                            <StackPanel>
-                                <TextBlock Text="{t:T 'Text recognition for the game language is not installed on this computer.'}" FontWeight="SemiBold" Foreground="{DynamicResource liveTextBrush}" />
-                                <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,xxs,0,m'}"
-                                           Text="{t:T 'Without it Windows reads the subtitles with your system language and the translation turns into nonsense. Install it once; Windows asks for permission.'}" />
-                                <WrapPanel>
-                                    <Button x:Name="InstallOcr" Content="{t:T 'Install text recognition'}" Click="OnInstallOcr" Margin="{t:Sp '0,0,xs,xs'}" />
-                                    <Button Content="{t:T 'Open Language and Region'}" Click="OnLanguageSettings" Margin="{t:Sp '0,0,0,xs'}" />
-                                </WrapPanel>
-                            </StackPanel>
-                        </c:Card>
-
-                        <!-- Kısa ipuçları: ana hesap, otomatik ekran yazısı, kullanım verisi -->
-                        <c:Card Margin="{t:Sp '0,0,0,m'}">
-                            <c:Card.Style>
-                                <Style TargetType="c:Card" BasedOn="{StaticResource {x:Type c:Card}}">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ShowsMainAccountTip}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
-                                        <DataTrigger Binding="{Binding ShowsAutoScreenTextNotice}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
-                                        <DataTrigger Binding="{Binding ShowsGamePhoneHint}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
-                                        <DataTrigger Binding="{Binding ShowsUsageNotice}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </c:Card.Style>
-                            <StackPanel>
-                                <!-- Çeviri PS5'ten (ikinci hesap) okunurken: kolu açınca ana hesap seçilmeli (GitHub #231). -->
-                                <TextBlock Style="{StaticResource HintText}"
-                                           Text="{t:T 'To play without the connection dropping: 1. On the PS5, start the game with your MAIN account first. 2. Then start translating. 3. Don\'t switch users during the game; when you turn on the controller, choose your MAIN account. Don\'t play with the second account CouchSubs signs in with, or the controller will turn off by itself or won\'t work in the game.'}"
-                                           Visibility="{Binding ShowsMainAccountTip, Converter={StaticResource VisibleIf}}" />
-                                <!-- Otomatik ekran yazısı beta.63'te açık geliyordu; bir kez kapatıldı, kullanıcıya söylenir. -->
-                                <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,xxs,0,0'}"
-                                           Text="{t:T 'Automatic on-screen text translation was turned off; you can turn it on in Settings › Reading › On-Screen Text.'}"
-                                           Visibility="{Binding ShowsAutoScreenTextNotice, Converter={StaticResource VisibleIf}}" />
-                                <!-- GTA 6 telefonu kapalıyken telefon listesi altyazı yolunda atıldı (#1202): oturumda bir kez sorulur. -->
-                                <StackPanel Margin="{t:Sp '0,xxs,0,0'}" Visibility="{Binding ShowsGamePhoneHint, Converter={StaticResource VisibleIf}}">
-                                    <TextBlock Style="{StaticResource HintText}" Text="{t:T 'The phone translation is off. Turn it on?'}" />
-                                    <StackPanel Orientation="Horizontal" Margin="{t:Sp '0,xs,0,0'}">
-                                        <Button Content="{t:T 'Turn On'}" Style="{StaticResource SmallSecondaryButton}" Click="OnEnableGamePhone" />
-                                        <Button Content="{t:T 'No'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp 'xs,0,0,0'}" Click="OnDismissGamePhoneHint" />
-                                    </StackPanel>
-                                </StackPanel>
-                                <!-- Kullanım verisi ilk açılışta bir kez söylenir; ilk çeviride ya da ayar değişince kaybolur. -->
-                                <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,xxs,0,0'}"
-                                           Text="{t:T 'CouchSubs measures how the app is used without linking it to you; no subtitle text, picture or account data is sent. You can turn this off in Settings › App › Privacy.'}"
-                                           Visibility="{Binding ShowsUsageNotice, Converter={StaticResource VisibleIf}}" />
-                            </StackPanel>
-                        </c:Card>
+            <StackPanel x:Name="Notices" DockPanel.Dock="Top">
+                <!-- Önceki çalışma yerel bir hatayla kapandı: kayıt yalnız bu bilgisayarda, bir kez bildirilir -->
+                <c:Card x:Name="CrashCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="{t:T 'CouchSubs closed unexpectedly last time.'}" FontWeight="SemiBold" />
+                        <TextBlock Text="{t:T 'A crash record was saved on this computer. It stays here and is never sent anywhere on its own; you can add it when you report the problem.'}"
+                                   Style="{StaticResource HintText}" Margin="{t:Sp '0,xxs,0,0'}" />
+                        <WrapPanel Margin="{t:Sp '0,xs,0,0'}">
+                            <Button Content="{t:T 'Show crash record'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnShowCrash" />
+                            <Button x:Name="CrashCopyButton" Content="{t:T 'Copy summary'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnCopyCrash" />
+                            <Button Content="{t:T 'Close'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,0,0'}" Click="OnDismissCrash" />
+                        </WrapPanel>
                     </StackPanel>
-                </ScrollViewer>
+                </c:Card>
+
+                <!-- Yeni sürüm -->
+                <c:Card x:Name="UpdateCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap" x:Name="UpdateTitle" FontWeight="SemiBold" Foreground="{DynamicResource accentTextBrush}" />
+                        <ProgressBar x:Name="UpdateBar" Minimum="0" Maximum="1" Margin="{t:Sp '0,m,0,0'}" Visibility="Collapsed" />
+                        <TextBlock x:Name="UpdateErrorText" Style="{StaticResource ErrorText}" Margin="{t:Sp '0,xs,0,0'}" Visibility="Collapsed" />
+                        <Button x:Name="UpdateButton" Content="{t:T 'Update now'}" Style="{StaticResource PrimaryButton}" Margin="{t:Sp '0,m,0,0'}" Click="OnUpdate" />
+                        <Expander x:Name="UpdateNotes" Margin="{t:Sp '0,xs,0,0'}" Header="{t:T 'Release notes'}"
+                                  Foreground="{DynamicResource textPrimaryBrush}" Expanded="OnUpdateNotesExpanded">
+                            <ScrollViewer x:Name="NotesScroll" Style="{StaticResource CardScroll}" MaxHeight="160"
+                                          Margin="{t:Sp '0,xs,0,0'}" Focusable="True" PanningMode="VerticalOnly"
+                                          AutomationProperties.Name="{t:T 'Release notes'}" PreviewMouseWheel="OnNotesWheel">
+                                <TextBlock x:Name="UpdateNotesText" Style="{StaticResource HintText}" TextWrapping="Wrap"
+                                           Padding="{t:Sp '0,0,s,0'}" />
+                            </ScrollViewer>
+                        </Expander>
+                    </StackPanel>
+                </c:Card>
+
+                <!-- Kurulum bitmeden de uygulama örnek görüntülerle denenebilir. -->
+                <local:DemoModeButton x:Name="DemoButton" ButtonStyle="SecondaryButton" HorizontalAlignment="Stretch" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed" />
+
+                <!-- Konsol: Xbox girişi eksik ya da oturum yeniden denemeyi bıraktı (ReconnectOffer). -->
+                <c:Card x:Name="ConsoleCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="{Binding ConsoleTitle}" Style="{StaticResource SectionLabel}" />
+                        <TextBlock Text="{Binding Ps5StatusText}" Style="{StaticResource HintText}" Margin="{t:Sp '0,xs,0,0'}" />
+                        <Button Content="{Binding XboxLinkTitle}" Margin="{t:Sp '0,m,0,0'}" Click="OnLinkXbox" Style="{StaticResource PrimaryButton}"
+                                Visibility="{Binding NeedsXboxLink, Converter={StaticResource VisibleIf}}" />
+                        <Button Content="{t:T 'Connect Again'}" Margin="{t:Sp '0,m,0,0'}" Click="OnReconnect"
+                                Visibility="{Binding OffersReconnect, Converter={StaticResource VisibleIf}}" />
+                    </StackPanel>
+                </c:Card>
+
+                <!-- TV: bağlanmadı, uygulaması eski ya da kaldırıldı; değiştirme ve yeniden kurma burada. -->
+                <c:Card x:Name="TvCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="TV" Style="{StaticResource SectionLabel}" />
+                        <TextBlock Text="{Binding TvStatusText}" Style="{StaticResource HintText}" Margin="{t:Sp '0,xs,0,0'}" />
+                        <!-- Çeviri sürüyor ama TV uygulaması bağlı değil: CouchSubs TV'de nerede, otomatik açma neden olmadı. -->
+                        <StackPanel Visibility="{Binding ShowTvOpenHint, Converter={StaticResource VisibleIf}}">
+                            <!-- 8787 başka bir uygulamada: TV bu bilgisayarı adres verilmeden bulamayabilir (#1709). -->
+                            <TextBlock Text="{Binding ServerPortBusyText}" Style="{StaticResource ErrorText}" Margin="{t:Sp '0,xs,0,0'}"
+                                       Visibility="{Binding ServerPortBusy, Converter={StaticResource VisibleIf}}" />
+                            <TextBlock Text="{Binding TvOpenHintText}" Style="{StaticResource HintText}" Margin="{t:Sp '0,xs,0,0'}" />
+                            <TextBlock Text="{Binding TvOpenReasonText}" Style="{StaticResource ErrorText}" Margin="{t:Sp '0,xs,0,0'}"
+                                       Visibility="{Binding HasTvOpenReason, Converter={StaticResource VisibleIf}}" />
+                            <Button Content="{t:T 'Open the TV App'}" Style="{StaticResource PrimaryButton}" Margin="{t:Sp '0,m,0,0'}" Click="OnRetryTvOpen" />
+                        </StackPanel>
+                        <!-- Deneme yazısı TV'ye gitmediyse: TV'deki kod yazılmaz, bu bilgisayarda onaylanır. -->
+                        <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,xs,0,0'}"
+                                   Text="{t:T 'The test subtitle did not reach the TV because the TV app is not connected. Open CouchSubs on the TV. If the TV shows a 6-digit code, don\'t type it anywhere: approve it in the “Pair this TV?” window that opens on this computer, then test again.'}"
+                                   Visibility="{Binding ShowTestTvHint, Converter={StaticResource VisibleIf}}" />
+                        <WrapPanel Margin="{t:Sp '0,xs,0,0'}">
+                            <Button Content="{t:T 'Connect TV'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnConnectTv"
+                                    Visibility="{Binding NeedsTv, Converter={StaticResource VisibleIf}}" />
+                            <Button Content="{t:T 'Connect TV'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnConnectTv"
+                                    Visibility="{Binding CanReconnectTv, Converter={StaticResource VisibleIf}}" />
+                            <Button Content="{t:T 'Update the TV App'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnUpdateTvApp" IsEnabled="{Binding CanStartTvAppUpdate}"
+                                    Visibility="{Binding ShowTvAppUpdate, Converter={StaticResource VisibleIf}}" />
+                            <Button Content="{t:T 'Reinstall the TV App'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnReinstallTvApp" IsEnabled="{Binding CanStartTvAppUpdate}"
+                                    Visibility="{Binding CanReinstallTvApp, Converter={StaticResource VisibleIf}}" />
+                            <Button Content="{t:T 'Change the TV'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,xs,0'}" Click="OnConnectTv"
+                                    Visibility="{Binding CanChangeTv, Converter={StaticResource VisibleIf}}" />
+                        </WrapPanel>
+                        <!-- "TV uygulamasını güncelle": ilerleme, eksik adım, hata ve sonuç burada; TV adımına gidilmez. -->
+                        <StackPanel Visibility="{Binding TvAppUpdating, Converter={StaticResource VisibleIf}}">
+                            <s:TvAppCard Margin="{t:Sp '0,m,0,0'}" />
+                            <Button Content="{t:T 'Close'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp '0,xs,0,0'}"
+                                    Click="OnDismissTvAppUpdate" Visibility="{Binding ShowTvAppUpdateDone, Converter={StaticResource VisibleIf}}" />
+                        </StackPanel>
+                    </StackPanel>
+                </c:Card>
+
+                <!-- Oynanan oyun ve iki dakika sonra çıkan "Hangi Oyunu Oynuyorsunuz?" -->
+                <c:Card x:Name="GameCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
+                    <StackPanel>
+                        <DockPanel x:Name="GameRow">
+                            <Button x:Name="GameChangeButton" DockPanel.Dock="Right" Style="{StaticResource SmallSecondaryButton}" VerticalAlignment="Center" Click="OnChangeGame" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{t:T 'Game being played'}" Style="{StaticResource SectionLabel}" Margin="0" />
+                                <TextBlock x:Name="PlayedGameText" Style="{StaticResource HeadlineText}" Margin="{t:Sp '0,xxs,0,0'}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DockPanel>
+                        <!-- Xbox oynanan oyunu bildirmez: oyun seçilmediyse kısa not (Oyun karosu da vurgulanır; zorlayıcı kart açılmaz) -->
+                        <TextBlock x:Name="XboxGameNote" Style="{StaticResource HintText}" Margin="{t:Sp '0,xs,0,0'}" Visibility="Collapsed"
+                                   Text="{t:T 'Xbox doesn\'t report the game being played; choose the game to turn on game-specific translation and the GTA 6 phone.'}" />
+                        <!-- Oyunun kayıtlı alanları: uygulandı ("Geri al") ya da paketten tanınan oyunda soru ("Kullan" / "Hayır") -->
+                        <StackPanel x:Name="AreaProfileRow" Margin="{t:Sp '0,m,0,0'}" Visibility="Collapsed">
+                            <TextBlock x:Name="AreaProfileText" Style="{StaticResource HintText}" />
+                            <StackPanel Orientation="Horizontal" Margin="{t:Sp '0,xs,0,0'}">
+                                <Button x:Name="AreaProfileUse" Content="{t:T 'Use'}" Style="{StaticResource SmallSecondaryButton}" Click="OnUseAreaProfile" />
+                                <Button x:Name="AreaProfileNo" Content="{t:T 'No'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp 'xs,0,0,0'}" Click="OnDeclineAreaProfile" />
+                                <Button x:Name="AreaProfileUndo" Content="{t:T 'Undo'}" Style="{StaticResource SmallSecondaryButton}" Click="OnUndoAreaProfile" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </c:Card>
+
+                <!-- PS5 ya da TV uzun süredir bağlanamıyor ve güvenlik duvarında izin yok -->
+                <local:FirewallCard Margin="{t:Sp '0,0,0,m'}" />
+
+                <!-- Çeviri modeli eksik -->
+                <c:Card x:Name="ModelCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="{t:T 'The translation model is not downloaded yet.'}" FontWeight="SemiBold" Foreground="{DynamicResource liveTextBrush}" />
+                        <StackPanel Visibility="{Binding ModelDownloading, Converter={StaticResource VisibleIf}}" Margin="{t:Sp '0,m,0,0'}">
+                            <TextBlock Text="{t:T 'Downloading…'}" Style="{StaticResource HintText}" Margin="{t:Sp '0,0,0,xs'}" />
+                            <ProgressBar Minimum="0" Maximum="1" Value="{Binding ModelProgress, Mode=OneWay}" />
+                        </StackPanel>
+                        <Button Content="{t:T 'Download the model'}" Margin="{t:Sp '0,m,0,0'}" Click="OnDownload"
+                                Visibility="{Binding ModelDownloading, Converter={StaticResource VisibleIf}, ConverterParameter=invert}" />
+                    </StackPanel>
+                </c:Card>
+
+                <c:Card Margin="{t:Sp '0,0,0,m'}" Visibility="{Binding GpuFallbackWarning, Converter={StaticResource VisibleIf}}">
+                    <TextBlock Style="{StaticResource HintText}" Foreground="{DynamicResource liveTextBrush}"
+                               Text="{t:T 'GPU could not be used; free translation is running on CPU.'}" />
+                </c:Card>
+                <!-- Ücretsiz çeviri motoru bu bilgisayarda açılamadı: çevrimiçi motor önerilir -->
+                <c:Card x:Name="EngineCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="{t:T 'The free translation engine could not start on this computer.'}" FontWeight="SemiBold" Foreground="{DynamicResource liveTextBrush}" />
+                        <TextBlock Text="{t:T 'Choose Gemini (free) or DeepL in Settings › Translation.'}" Style="{StaticResource HintText}" Margin="{t:Sp '0,xxs,0,m'}" />
+                        <Button Content="{t:T 'Settings'}" Click="OnTranslationSettings" />
+                    </StackPanel>
+                </c:Card>
+
+                <!-- Çevrimiçi motor çeviremiyor: satırlar bu arada ücretsiz çeviriyle geliyor -->
+                <c:Card x:Name="OnlineCard" Margin="{t:Sp '0,0,0,m'}" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock x:Name="OnlineTitle" FontWeight="SemiBold" Foreground="{DynamicResource liveTextBrush}" />
+                        <TextBlock x:Name="OnlineReason" Style="{StaticResource HintText}" Margin="{t:Sp '0,xxs,0,0'}" />
+                    </StackPanel>
+                </c:Card>
+
+                <!-- Yazı tanıma dili eksik -->
+                <c:Card Margin="{t:Sp '0,0,0,m'}" Visibility="{Binding OcrMissing, Converter={StaticResource VisibleIf}}">
+                    <StackPanel>
+                        <TextBlock Text="{t:T 'Text recognition for the game language is not installed on this computer.'}" FontWeight="SemiBold" Foreground="{DynamicResource liveTextBrush}" />
+                        <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,xxs,0,m'}"
+                                   Text="{t:T 'Without it Windows reads the subtitles with your system language and the translation turns into nonsense. Install it once; Windows asks for permission.'}" />
+                        <WrapPanel>
+                            <Button x:Name="InstallOcr" Content="{t:T 'Install text recognition'}" Click="OnInstallOcr" Margin="{t:Sp '0,0,xs,xs'}" />
+                            <Button Content="{t:T 'Open Language and Region'}" Click="OnLanguageSettings" Margin="{t:Sp '0,0,0,xs'}" />
+                        </WrapPanel>
+                    </StackPanel>
+                </c:Card>
+
+                <!-- Kısa ipuçları: ana hesap, otomatik ekran yazısı, kullanım verisi -->
+                <c:Card Margin="{t:Sp '0,0,0,m'}">
+                    <c:Card.Style>
+                        <Style TargetType="c:Card" BasedOn="{StaticResource {x:Type c:Card}}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowsMainAccountTip}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                <DataTrigger Binding="{Binding ShowsAutoScreenTextNotice}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                <DataTrigger Binding="{Binding ShowsGamePhoneHint}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                <DataTrigger Binding="{Binding ShowsUsageNotice}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </c:Card.Style>
+                    <StackPanel>
+                        <!-- Çeviri PS5'ten (ikinci hesap) okunurken: kolu açınca ana hesap seçilmeli (GitHub #231). -->
+                        <TextBlock Style="{StaticResource HintText}"
+                                   Text="{t:T 'To play without the connection dropping: 1. On the PS5, start the game with your MAIN account first. 2. Then start translating. 3. Don\'t switch users during the game; when you turn on the controller, choose your MAIN account. Don\'t play with the second account CouchSubs signs in with, or the controller will turn off by itself or won\'t work in the game.'}"
+                                   Visibility="{Binding ShowsMainAccountTip, Converter={StaticResource VisibleIf}}" />
+                        <!-- Otomatik ekran yazısı beta.63'te açık geliyordu; bir kez kapatıldı, kullanıcıya söylenir. -->
+                        <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,xxs,0,0'}"
+                                   Text="{t:T 'Automatic on-screen text translation was turned off; you can turn it on in Settings › Reading › On-Screen Text.'}"
+                                   Visibility="{Binding ShowsAutoScreenTextNotice, Converter={StaticResource VisibleIf}}" />
+                        <!-- GTA 6 telefonu kapalıyken telefon listesi altyazı yolunda atıldı (#1202): oturumda bir kez sorulur. -->
+                        <StackPanel Margin="{t:Sp '0,xxs,0,0'}" Visibility="{Binding ShowsGamePhoneHint, Converter={StaticResource VisibleIf}}">
+                            <TextBlock Style="{StaticResource HintText}" Text="{t:T 'The phone translation is off. Turn it on?'}" />
+                            <StackPanel Orientation="Horizontal" Margin="{t:Sp '0,xs,0,0'}">
+                                <Button Content="{t:T 'Turn On'}" Style="{StaticResource SmallSecondaryButton}" Click="OnEnableGamePhone" />
+                                <Button Content="{t:T 'No'}" Style="{StaticResource SmallSecondaryButton}" Margin="{t:Sp 'xs,0,0,0'}" Click="OnDismissGamePhoneHint" />
+                            </StackPanel>
+                        </StackPanel>
+                        <!-- Kullanım verisi ilk açılışta bir kez söylenir; ilk çeviride ya da ayar değişince kaybolur. -->
+                        <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,xxs,0,0'}"
+                                   Text="{t:T 'CouchSubs measures how the app is used without linking it to you; no subtitle text, picture or account data is sent. You can turn this off in Settings › App › Privacy.'}"
+                                   Visibility="{Binding ShowsUsageNotice, Converter={StaticResource VisibleIf}}" />
+                    </StackPanel>
+                </c:Card>
+            </StackPanel>
 
             <!-- Sessizlik nedeni ("Sorun Var"): vurgulu kart (kartı saran 1,5 px kırmızı kenarlık + %5 kırmızı zemin), nabızlı
                  "%lld sn sessiz" hapı, neden, açıklama, çözüm düğmeleri. Görünürken Canlı Akış gizlenir. -->
@@ -334,7 +340,7 @@
                             <c:Chip x:Name="StateChip" />
                             <TextBlock Text="{t:T 'Subtitles will appear here while you play.'}" Style="{StaticResource HintText}" Margin="{t:Sp '0,s,0,0'}" />
                         </StackPanel>
-                        <ScrollViewer Style="{StaticResource CardScroll}">
+                        <ScrollViewer x:Name="FeedScroll" MaxHeight="200" Style="{StaticResource CardScroll}">
                             <ItemsControl x:Name="Feed" Focusable="False" AlternationCount="1000">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>

@@ -1,0 +1,130 @@
+diff --git a/lib/include/chiaki/streamconnection.h b/lib/include/chiaki/streamconnection.h
+index 56ec7b61..7a99a653 100644
+--- a/lib/include/chiaki/streamconnection.h
++++ b/lib/include/chiaki/streamconnection.h
+@@ -76,6 +76,10 @@ typedef struct chiaki_stream_connection_t
+ 	bool should_stop;
+ 	bool remote_disconnected;
+ 	char *remote_disconnect_reason;
++	// Takion's receive thread ended while streaming (e.g. "Connection refused" after the console closed its port):
++	// nothing can arrive any more, so the stream ends now instead of sending heartbeats into a closed socket
++	bool takion_closed;
++	char takion_close_reason[80];
+ 
+ 	double measured_bitrate;
+ } ChiakiStreamConnection;
+diff --git a/lib/include/chiaki/takion.h b/lib/include/chiaki/takion.h
+index 16bad782..695c9157 100644
+--- a/lib/include/chiaki/takion.h
++++ b/lib/include/chiaki/takion.h
+@@ -167,6 +167,8 @@ typedef struct chiaki_takion_t
+ 	uint32_t tag_local;
+ 	uint32_t tag_remote;
+ 	bool close_socket;
++	// Why Takion's receive thread ended (socket error text); empty while it runs
++	char recv_error[64];
+ 
+ 	ChiakiSeqNum32 seq_num_local;
+ 	ChiakiMutex seq_num_local_mutex;
+diff --git a/lib/src/session.c b/lib/src/session.c
+index 738aab81..e583b3fb 100644
+--- a/lib/src/session.c
++++ b/lib/src/session.c
+@@ -694,6 +694,8 @@ ctrl_failed:
+ 	{
+ 		CHIAKI_LOGE(session->log, "StreamConnection run failed");
+ 		session->quit_reason = CHIAKI_QUIT_REASON_STREAM_CONNECTION_UNKNOWN;
++		if(session->stream_connection.takion_closed)
++			session->quit_reason_str = strdup(session->stream_connection.takion_close_reason);
+ 	}
+ 	else
+ 	{
+diff --git a/lib/src/streamconnection.c b/lib/src/streamconnection.c
+index afa1a60a..ef230b4b 100644
+--- a/lib/src/streamconnection.c
++++ b/lib/src/streamconnection.c
+@@ -9,6 +9,7 @@
+ #include <chiaki/audio.h>
+ #include <chiaki/video.h>
+ 
++#include <stdio.h>
+ #include <string.h>
+ #include <inttypes.h>
+ #include <assert.h>
+@@ -104,6 +105,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_init(ChiakiStreamConnecti
+ 	stream_connection->should_stop = false;
+ 	stream_connection->remote_disconnected = false;
+ 	stream_connection->remote_disconnect_reason = NULL;
++	stream_connection->takion_closed = false;
++	stream_connection->takion_close_reason[0] = '\0';
+ 
+ 	return CHIAKI_ERR_SUCCESS;
+ 
+@@ -139,7 +142,8 @@ CHIAKI_EXPORT void chiaki_stream_connection_fini(ChiakiStreamConnection *stream_
+ static bool state_finished_cond_check(void *user)
+ {
+ 	ChiakiStreamConnection *stream_connection = user;
+-	return stream_connection->state_finished || stream_connection->should_stop || stream_connection->remote_disconnected;
++	return stream_connection->state_finished || stream_connection->should_stop || stream_connection->remote_disconnected
++		|| stream_connection->takion_closed;
+ }
+ 
+ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnection *stream_connection, chiaki_socket_t *socket)
+@@ -351,6 +355,11 @@ disconnect:
+ 		CHIAKI_LOGI(stream_connection->log, "StreamConnection closing after Remote disconnected");
+ 		err = CHIAKI_ERR_DISCONNECTED;
+ 	}
++	else if(stream_connection->takion_closed)
++	{
++		CHIAKI_LOGE(stream_connection->log, "StreamConnection closing because %s", stream_connection->takion_close_reason);
++		err = CHIAKI_ERR_NETWORK;
++	}
+ 
+ err_congestion_control:
+ 	chiaki_congestion_control_stop(&stream_connection->congestion_control);
+@@ -408,6 +417,16 @@ static void stream_connection_takion_cb(ChiakiTakionEvent *event, void *user)
+ 				stream_connection->state_failed = event->type == CHIAKI_TAKION_EVENT_TYPE_DISCONNECT;
+ 				chiaki_cond_signal(&stream_connection->state_cond);
+ 			}
++			else if(event->type == CHIAKI_TAKION_EVENT_TYPE_DISCONNECT && stream_connection->state == STATE_IDLE
++				&& !stream_connection->should_stop && !stream_connection->takion_closed)
++			{
++				// Takion's thread only ends on its own after a socket error: the stream is gone, end it now
++				stream_connection->takion_closed = true;
++				const char *why = stream_connection->takion.recv_error;
++				snprintf(stream_connection->takion_close_reason, sizeof(stream_connection->takion_close_reason),
++					"Takion closed: %s", why[0] ? why : "unknown");
++				chiaki_cond_signal(&stream_connection->state_cond);
++			}
+ 			chiaki_mutex_unlock(&stream_connection->state_mutex);
+ 			break;
+ 		case CHIAKI_TAKION_EVENT_TYPE_DATA:
+diff --git a/lib/src/takion.c b/lib/src/takion.c
+index 40c0cb9e..0c67f780 100644
+--- a/lib/src/takion.c
++++ b/lib/src/takion.c
+@@ -212,6 +212,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_connect(ChiakiTakion *takion, Chiaki
+ 
+ 	takion->log = info->log;
+ 	takion->close_socket = info->close_socket;
++	takion->recv_error[0] = '\0';
+ 	takion->version = info->protocol_version;
+ 	takion->disable_audio_video = info->disable_audio_video;
+ 	// The send buffer itself is set up later on Takion's thread; the congestion control reads these from the start
+@@ -1227,9 +1228,15 @@ static ChiakiErrorCode takion_recv(ChiakiTakion *takion, uint8_t *buf, size_t *b
+ 	if(received_sz <= 0)
+ 	{
+ 		if(received_sz < 0)
+-			CHIAKI_LOGE(takion->log, "Takion recv failed: " CHIAKI_SOCKET_ERROR_FMT, CHIAKI_SOCKET_ERROR_VALUE);
++		{
++			snprintf(takion->recv_error, sizeof(takion->recv_error), CHIAKI_SOCKET_ERROR_FMT, CHIAKI_SOCKET_ERROR_VALUE);
++			CHIAKI_LOGE(takion->log, "Takion recv failed: %s", takion->recv_error);
++		}
+ 		else
++		{
++			snprintf(takion->recv_error, sizeof(takion->recv_error), "recv returned 0");
+ 			CHIAKI_LOGE(takion->log, "Takion recv returned 0");
++		}
+ 		return CHIAKI_ERR_NETWORK;
+ 	}
+ 	*buf_size = (size_t)received_sz;

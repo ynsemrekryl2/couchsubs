@@ -67,7 +67,7 @@ public static partial class OcrLetters
     /// <summary>Satırın harf hataları düzeltilmiş hali.</summary>
     public static string Repair(string line)
     {
-        var text = RepairCaps(line);
+        var text = RepairWords(RepairCaps(line));
         if (text.StartsWith("Y ", StringComparison.Ordinal) || text.Contains(": Y ", StringComparison.Ordinal))
             text = SplitYo().Replace(text, "${1}Y");
         if (text.Contains('\'') || text.Contains('’')) text = Exclamations(text);
@@ -118,6 +118,81 @@ public static partial class OcrLetters
             return m.Value;
         });
         return text;
+    }
+
+    /// <summary>
+    /// İnce kenarlıklı yazı tipinde (GTA 5, Android ML Kit, CS-5EVH2Y) harfler bölünüp birleşir: "m" "rn"/"ri"/"rri"/"rm",
+    /// "n" "rn"/"ri", "d" "cl", "h" "li" okunur ("He's dead to rie", "waste of tirne", "Corme on", "This is rriy rissiori,
+    /// clog. We're goirng.", "deacl"). Aynı replik her karede başka bozuk okunup ayrı satır olarak çevriliyordu. Bilinen
+    /// sözcük listesinde (core/Sources/CouchSubsCore/Resources/ocr/ocr-words.txt) olmayan küçük harfli sözcük, bu değişimlerle
+    /// (en çok üç yerde) listeden tek bir sözcüğe dönüşüyorsa onarılır; listedeki sözcüklere ("corn", "burn", "clear", "lie",
+    /// "clay") ve büyük harfli sözcüklere dokunulmaz, birden çok sözcüğe dönüşebilen okuma olduğu gibi kalır. Mac ve Android aynı.
+    /// </summary>
+    public static string RepairWords(string line)
+    {
+        if (KnownWords.Count == 0 || line.IndexOfAny(['r', 'c', 'l']) < 0) return line;
+        var result = new System.Text.StringBuilder(line.Length);
+        var word = new System.Text.StringBuilder();
+        void Flush()
+        {
+            if (word.Length == 0) return;
+            var text = word.ToString();
+            result.Append(RepairedWord(text) ?? text);
+            word.Clear();
+        }
+        foreach (var c in line)
+        {
+            if (char.IsAsciiLetter(c)) word.Append(c);
+            else { Flush(); result.Append(c); }
+        }
+        Flush();
+        return result.ToString();
+    }
+
+    /// <summary>Harf karışması değişimleri (okunan → asıl).</summary>
+    private static readonly (string Read, string Real)[] LetterSwaps =
+        [("rri", "m"), ("rn", "m"), ("rn", "n"), ("rm", "m"), ("ri", "m"), ("ri", "n"), ("cl", "d"), ("li", "h")];
+
+    /// <summary>Bilinen İngilizce sözcükler (ocr-words.txt; Mac ve Android aynı dosya).</summary>
+    public static readonly HashSet<string> KnownWords = LoadKnownWords();
+
+    private static HashSet<string> LoadKnownWords()
+    {
+        using var stream = typeof(OcrLetters).Assembly.GetManifestResourceStream("ocr-words.txt");
+        if (stream is null) return [];
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+        return reader.ReadToEnd().Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')).ToHashSet(StringComparer.Ordinal);
+    }
+
+    private static string? RepairedWord(string word)
+    {
+        if (word.Length < 2) return null;
+        for (var i = 1; i < word.Length; i++) if (char.IsUpper(word[i])) return null;
+        var lower = word.ToLowerInvariant();
+        if (KnownWords.Contains(lower)) return null;
+        if (!lower.Contains("rn") && !lower.Contains("ri") && !lower.Contains("rm") && !lower.Contains("cl") && !lower.Contains("li")) return null;
+        var hits = new HashSet<string>(StringComparer.Ordinal);
+        SwapVariants(lower, 0, 0, hits);
+        if (hits.Count != 1) return null;
+        var fix = hits.First();
+        return char.IsUpper(word[0]) ? char.ToUpperInvariant(fix[0]) + fix[1..] : fix;
+    }
+
+    private static void SwapVariants(string word, int start, int depth, HashSet<string> hits)
+    {
+        if (depth >= 3) return;
+        for (var i = start; i < word.Length; i++)
+        {
+            // Sözcük başında "m" yalnız "r" okunup ardındaki "i" kalır ("rissiori" → "mission").
+            (string Read, string Real)[] swaps = i == 0 ? [.. LetterSwaps, ("ri", "mi")] : LetterSwaps;
+            foreach (var (read, real) in swaps)
+            {
+                if (string.CompareOrdinal(word, i, read, 0, read.Length) != 0 || i + read.Length > word.Length) continue;
+                var changed = word[..i] + real + word[(i + read.Length)..];
+                if (KnownWords.Contains(changed)) hits.Add(changed);
+                SwapVariants(changed, i + real.Length, depth + 1, hits);
+            }
+        }
     }
 
     private static string Exclamations(string line)

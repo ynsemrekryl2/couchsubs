@@ -17,7 +17,13 @@ import Foundation
 /// - küçük harfli ve `maxWords`'ten uzun satır (konuşma cümlesi) çıkarılmaz; yalnız kısa satır ya da küçük harfsiz yazı;
 /// - yalnız yatay kayma ve boy değişimi sayılır: alttan yeni satır gelince yukarı itilen altyazı satırının yatay ortası
 ///   ve boyu değişmez;
-/// - yalnız birebir aynı okuma karşılaştırılır: yazı yazılır gibi beliren ya da farklı okunan satır eşleşmez;
+/// - yalnız birebir aynı okuma karşılaştırılır: yazı yazılır gibi beliren ya da farklı okunan satır eşleşmez; yalnız
+///   küçük harfsiz uzun yazı (en az `fuzzyLetters` harf/rakam) yine küçük harfsiz bir okunuşa sadeleştirilmiş haliyle en az
+///   `fuzzySimilarity` oranında benziyorsa aynı yazı sayılır. Kullanıcı bildirimi (#1606, Android beta.125, GTA 6,
+///   CS-8ADD37): önde giden taksinin arkasındaki "THIS VEHICLE STOPS FREQUENTLY" yazısı kare kare "THS VEHBCLE STOPS
+///   FREDUENTLY", "THIS VEHICE STOPS FREQUENTLY 23" diye okunduğu için kayması hiç ölçülmüyor, altyazı olarak
+///   çevriliyordu (aynı taksinin her karede aynı okunan "PARADISE TAXI 305-555-0122" yazısı kayan yazı sayılıyordu).
+///   Yerinde duran büyük harfli altyazı (Mortal Shell II) kaymadığı için kalır;
 /// - önceki okumaların biriyle karşılaştırılır (aynı karede iki aynı tabela kayma sayılmaz).
 /// - yatay kayma iki kenarın da aynı yöne en az `shift` kaymasıdır, boy değişimi de genişliğin aynı yönde değişmesiyle
 ///   birliktedir: kayan tabelanın kutusu bütünüyle kayar ya da bütünüyle büyür. Yerinde duran altyazının kutusu ise bir
@@ -46,11 +52,16 @@ public struct SceneMotion {
     public static let holdMs = 1000
     /// Küçük harfli satır en çok bu kadar sözcükse kayan yazı sayılabilir ("Charters", "Game Base", "Tola Bay").
     public static let maxWords = 3
+    /// Birebir eşi olmayan küçük harfsiz satırın benzerlikle eşlenmesi için en az harf/rakamı.
+    public static let fuzzyLetters = 10
+    /// Küçük harfsiz iki okunuşun (`TextMatch.normalize`) aynı yazı sayılması için en az Levenshtein benzerliği.
+    public static let fuzzySimilarity = 0.75
     /// Günlükte atılma nedeni.
     public static let reason = "kayan yazı (kamerayla kayan tabela/plaka)"
 
     struct Anchor {
         var text: String
+        var fuzzy: String?
         var left: Double
         var right: Double
         var height: Double
@@ -79,9 +90,18 @@ public struct SceneMotion {
             guard let box = line.box?.placed(in: area), Self.eligible(line.text) else { kept.append(line); continue }
             let text = Self.key(line.text)
             let center = (box.left + box.right) / 2, height = box.bottom - box.top
-            let same = previous.filter { !used.contains($0) && anchors[$0].text == text }
-            guard let index = same.min(by: { abs(anchors[$0].center - center) < abs(anchors[$1].center - center) }) else {
-                fresh.append(Anchor(text: text, left: box.left, right: box.right, height: height, since: time, lastSeen: time))
+            let fuzzy = Self.fuzzyKey(line.text)
+            let current = anchors
+            func nearest(_ indices: [Int]) -> Int? {
+                indices.min(by: { abs(current[$0].center - center) < abs(current[$1].center - center) })
+            }
+            let same = previous.filter { !used.contains($0) && current[$0].text == text }
+            let similar = fuzzy.map { own in previous.filter { index in
+                guard !used.contains(index), let other = current[index].fuzzy else { return false }
+                return TextMatch.isSimilar(own, other, threshold: Self.fuzzySimilarity)
+            } } ?? []
+            guard let index = nearest(same) ?? nearest(similar) else {
+                fresh.append(Anchor(text: text, fuzzy: fuzzy, left: box.left, right: box.right, height: height, since: time, lastSeen: time))
                 kept.append(line)
                 continue
             }
@@ -123,6 +143,13 @@ public struct SceneMotion {
     }
 
     static func key(_ text: String) -> String { text.trimmingCharacters(in: .whitespaces).lowercased() }
+
+    /// Benzerlikle eşlenebilen satırın sadeleştirilmiş hali (küçük harfsiz, en az `fuzzyLetters` harf/rakam); değilse nil.
+    static func fuzzyKey(_ text: String) -> String? {
+        guard !text.contains(where: \.isLowercase), text.contains(where: \.isUppercase) else { return nil }
+        let key = TextMatch.normalize(text)
+        return key.filter { $0 != " " }.count >= fuzzyLetters ? key : nil
+    }
 
     /// Kutu kaydı mı: iki kenar da aynı yöne en az `shift` kaydıysa ya da boy en az `scale` katı değiştiyse ve genişlik de
     /// aynı yönde `widthScale` katı değiştiyse. Bir kenarı yerinde kalan kutu (yanına leke katılan altyazı) kaymaz.

@@ -682,6 +682,11 @@ final class AndroidTvInstaller {
     }
 }
 
+extension Notification.Name {
+    /// Android TV bekçisi kablosuz hata ayıklamanın yeni portuyla açtı (userInfo: "host", "port" UInt16; #1757).
+    static let androidTVPortChanged = Notification.Name("CouchSubsAndroidTVPortChanged")
+}
+
 /// Android TV'de CouchSubs TV'yi telefonun adresiyle açar (ADB açıksa). Ne zaman açılacağı `AndroidTVOpenRule`'dadır: bu
 /// çeviride bağlanmış uygulama bir daha açılmaz, hiç bağlanmadıysa en çok üç kez, 30 sn arayla; TV'de zaten çalışıyorsa
 /// `am start` gönderilmez (Mac, Windows ve Android telefonla aynı kural).
@@ -693,7 +698,12 @@ final class AndroidTvInstaller {
 final class AndroidTVKeeper: KeeperControlling, @unchecked Sendable {
     /// TV yeni adreste bulunursa değişir (`locator`; `lock` altında).
     private var host: String
-    private let port: UInt16
+    /// Kablosuz hata ayıklamada TV yeniden başlayınca değişir (`followPort`; `lock` altında).
+    private var port: UInt16
+    /// (adres, kayıtlı port) → kayıtlı port reddettiyse ağda (mDNS) bulunan yeni kablosuz hata ayıklama portu, yoksa nil (#1757).
+    private let followPort: @Sendable (String, UInt16) async -> UInt16?
+    /// Açma yeni portla başarılı oldu: kayıt güncellenir.
+    private let onPortChanged: @Sendable (UInt16) -> Void
     /// Açma TV'ye ulaşamazsa TV'yi ağda yeniden arar; ilk başarılı açılışta kimliği kayda yazar (yoksa nil).
     private let locator: AndroidTVLocator?
     /// Son kontrolün ardından yapılacak ağ işi (yeniden arama ya da kimlik okuma; `lock` altında).
@@ -720,7 +730,11 @@ final class AndroidTVKeeper: KeeperControlling, @unchecked Sendable {
              try AndroidTvInstaller(host: host, port: port).open(launchParams: params, restart: restart)
          }, log: @escaping @Sendable (String) -> Void = { InstallLog.shared.write($0) },
          onOpenResult: @escaping @Sendable (TVOpenProblem?) -> Void = { _ in },
-         resumeWait: TimeInterval = TimeInterval(SamsungLauncher.resumeWait.components.seconds)) {
+         resumeWait: TimeInterval = TimeInterval(SamsungLauncher.resumeWait.components.seconds),
+         followPort: @escaping @Sendable (String, UInt16) async -> UInt16? = AndroidTVKeeper.followPortOnNetwork,
+         onPortChanged: @escaping @Sendable (UInt16) -> Void = { _ in }) {
+        self.followPort = followPort
+        self.onPortChanged = onPortChanged
         self.resumeWait = resumeWait
         self.host = host
         self.locator = locator
@@ -737,6 +751,7 @@ final class AndroidTVKeeper: KeeperControlling, @unchecked Sendable {
     func tick(now: Date = Date()) {
         lock.lock()
         let host = self.host
+        let port = self.port
         lock.unlock()
         guard !host.isEmpty else { return }
         let connected = appConnected()
@@ -748,7 +763,7 @@ final class AndroidTVKeeper: KeeperControlling, @unchecked Sendable {
         do {
             // Uygulama çalışıyor ama 10 sn'de bağlanmazsa bir kez kapatılıp (am force-stop) temiz açılır (Samsung'daki #1248 ile
             // aynı; `AndroidTVLauncher`, Windows, Mac ve Android ile aynı).
-            let port = self.port, params = launchParams
+            let params = launchParams
             let output = try AndroidTVLauncher.openBlocking({ restart in try open(host, port, params, restart) },
                                                             appConnected: appConnected, resumeWait: resumeWait, log: log)
             // Uygulama TV'de çalışırken bulunduysa `am start` gönderilmedi: açılış sayılmaz.
@@ -764,8 +779,9 @@ final class AndroidTVKeeper: KeeperControlling, @unchecked Sendable {
             result = "açılamadı: \(error)"
             let problem = Self.problem(error)
             onOpenResult(problem)
-            // TV'ye ulaşılamadı (onay sorusu değil): TV ağda yeni adreste olabilir.
-            if locator != nil, problem == .debugOff { lock.withLock { followUp = .relocate } }
+            // TV'ye ulaşılamadı (onay sorusu değil): kablosuz hata ayıklamanın portu değişmiş (#1757) ya da TV ağda yeni
+            // adreste olabilir.
+            if problem == .debugOff { lock.withLock { followUp = .relocate } }
         }
         // Aynı sonuç her denemede yeniden yazılmaz.
         lock.lock()
@@ -778,11 +794,25 @@ final class AndroidTVKeeper: KeeperControlling, @unchecked Sendable {
     /// Kontrolden sonra: açılamadıysa TV ağda aranır, yeni adreste bulunursa beklemeden yeniden denenir; açıldıysa
     /// kimliği bilinmeyen kayda kimlik yazılır (Mac ve Windows bekçisiyle aynı).
     func afterTick() async {
-        guard let locator else { return }
         let next: FollowUp? = lock.withLock { defer { followUp = nil }; return followUp }
         switch next {
         case .relocate:
-            guard let moved = await locator.relocate() else { return }
+            // Önce aynı adreste: TV yeniden başlayınca kablosuz hata ayıklama yeni port açar (#1757, CS-DS23XU: 41153 →
+            // 38981). Ağda bulunan yeni portla hemen yeniden denenir; açılırsa kayıt güncellenir.
+            let (current, saved) = lock.withLock { (host, port) }
+            if let moved = await followPort(current, saved) {
+                lock.withLock {
+                    port = moved
+                    lastResult = nil
+                    rule.reset()
+                }
+                log(AdbDiscovery.portChangedLine(old: Int(saved), new: Int(moved)))
+                tick()
+                if lock.withLock({ lastResult?.hasPrefix("açıldı") == true }) { onPortChanged(moved) }
+                await afterTick()
+                return
+            }
+            guard let locator, let moved = await locator.relocate() else { return }
             lock.withLock {
                 host = moved
                 lastResult = nil
@@ -791,10 +821,21 @@ final class AndroidTVKeeper: KeeperControlling, @unchecked Sendable {
             tick()
             await afterTick()
         case .learn:
-            await locator.learnIdentity()
+            await locator?.learnIdentity()
         case nil:
             break
         }
+    }
+
+    /// Kayıtlı port reddettiyse aynı adreste ağda (mDNS) bulunan yeni kablosuz hata ayıklama portu (`AdbDiscovery.followPort`;
+    /// en çok ~1,5 sn); bulunamazsa ya da bağlantı kabul etmiyorsa nil.
+    static let followPortOnNetwork: @Sendable (String, UInt16) async -> UInt16? = { host, saved in
+        let found = await AdbDiscovery.followPort(saved: Int(saved), reachable: { port in
+            guard let port = UInt16(exactly: port), let socket = try? PosixSocket.connect(host: host, port: port, timeout: 1.5) else { return false }
+            socket.close()
+            return true
+        }, discover: { await AdbDiscovery.findConnectPort(host: host, timeout: AdbDiscovery.followTimeout) })
+        return found.flatMap { UInt16(exactly: $0) }
     }
 
     /// Açılamamanın nedeni: TV hata ayıklama iznini onaylamadıysa (ADB eşleşmesi yok) ayrı, gerisi "ulaşılamıyor".

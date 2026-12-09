@@ -131,13 +131,13 @@ object TvRelocation {
 
     /**
      * Kayıtlı TV'yi yeni adrese taşır: TV kaydı (sürüm ve ad korunur), LG anahtarı (adrese göre saklanır) ve Samsung'da
-     * uygulamanın kurulu bilindiği adres.
+     * uygulamanın kurulu bilindiği adres. [line]: günlük satırı (verilmezse "TV yeni adreste bulundu").
      */
-    fun moveTo(found: FoundTv, log: InstallLog, lgKeys: LgKeys? = null, how: TvIdentity.Match? = null) {
+    fun moveTo(found: FoundTv, log: InstallLog, lgKeys: LgKeys? = null, how: TvIdentity.Match? = null, line: String? = null) {
         val settings = Services.settings
         val saved = settings.installedTv ?: return
         if (saved.host == found.host) return
-        log.write(how?.let { TvIdentity.movedLine(saved.host, found.host, it) } ?: TvReach.movedLine(saved.host, found.host))
+        log.write(line ?: how?.let { TvIdentity.movedLine(saved.host, found.host, it) } ?: TvReach.movedLine(saved.host, found.host))
         settings.installedTv = saved.copy(host = found.host, port = if (saved.brand == TvBrand.ANDROID_TV) 0 else saved.port,
             uuid = TvIdentity.normalizedUuid(found.uuid) ?: saved.uuid, mac = TvIdentity.normalizedMac(found.mac) ?: saved.mac)
         if (saved.brand == TvBrand.SAMSUNG && settings.samsungAppSeenHost == saved.host) settings.samsungAppSeenHost = found.host

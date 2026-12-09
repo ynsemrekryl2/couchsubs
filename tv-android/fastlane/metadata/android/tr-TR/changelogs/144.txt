@@ -1,0 +1,1 @@
+0.9.141: TV uygulaması altyazı bağlantısını çok sık açarsa yavaşlıyor; Android TV katmanı arka planda kapatırsa katman geri geliyor.

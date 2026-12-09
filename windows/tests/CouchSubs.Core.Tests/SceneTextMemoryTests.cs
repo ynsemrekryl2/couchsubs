@@ -65,7 +65,7 @@ public class SceneTextMemoryTests
     {
         foreach (var reason in new[] { SceneText.SignReason, SceneText.NumberReason, SceneText.PlateNumberReason,
                      SceneText.MenuItemReason, SceneText.TiltedReason, InkTone.Reason, Reading.OffBandReason,
-                     SceneTextMemory.PhoneReason })
+                     SceneTextMemory.PhoneReason, SceneText.BadgeReason })
             Assert.True(SceneTextMemory.Remembers(reason), reason);
         foreach (var reason in new[] { SceneMotion.Reason, PackageText.Reason, Reading.ListReason, "karenin ortasında kısa satır" })
             Assert.False(SceneTextMemory.Remembers(reason), reason);

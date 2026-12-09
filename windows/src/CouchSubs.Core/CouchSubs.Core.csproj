@@ -14,6 +14,7 @@
     <EmbeddedResource Include="..\..\..\core\Sources\CouchSubsCore\Resources\second-screen.html" LogicalName="second-screen.html" />
     <EmbeddedResource Include="..\..\..\core\Sources\CouchSubsCore\Resources\glossary-en-tr.json" LogicalName="glossary-en-tr.json" />
     <EmbeddedResource Include="..\..\..\core\Sources\CouchSubsCore\Resources\ai-models.json" LogicalName="ai-models.json" />
+    <EmbeddedResource Include="..\..\..\core\Sources\CouchSubsCore\Resources\ocr\ocr-words.txt" LogicalName="ocr-words.txt" />
     <!-- Oyun çeviri paketleri: Mac ile aynı klasör (ad: "packs/x.json.gz"). -->
     <EmbeddedResource Include="..\..\..\core\Sources\CouchSubsCore\Resources\packs\*.json.gz" LogicalName="packs/%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\..\mac\CouchSubs\Resources\Localizable.xcstrings" LogicalName="Localizable.xcstrings" />

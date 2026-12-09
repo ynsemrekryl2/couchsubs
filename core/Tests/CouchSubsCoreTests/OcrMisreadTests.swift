@@ -18,6 +18,8 @@ final class OcrMisreadTests: XCTestCase {
         let repeatedName: [Pair]
         let pipeline: [Line]
         let letters: [Pair]
+        struct Variant: Decodable { let reads: [String]; let requested: [String] }
+        let variants: [Variant]
     }
 
     private func vectors() throws -> Vectors {
@@ -79,6 +81,26 @@ final class OcrMisreadTests: XCTestCase {
                 time += 150
             }
             XCTAssertEqual(translator.requested, [vector.requested], vector.read)
+        }
+    }
+
+    /// Aynı yerde art arda gelen bozuk okunuş az önce çevrilen satırın yerine yeniden çevrilmez (GTA 5, CS-5EVH2Y).
+    @MainActor
+    func testMisreadVariantIsNotTranslatedAgain() async throws {
+        for vector in try vectors().variants {
+            var time = 0
+            let image = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+            let translator = MisreadTranslator()
+            let frames = vector.reads.flatMap { Array(repeating: $0, count: 4) }
+            let pipeline = SubtitlePipeline(reader: MisreadReader(frames), translator: translator, server: MisreadSender(),
+                                            clock: { time })
+            for _ in frames {
+                await pipeline.process(image, region: CropRegion())
+                await pipeline.waitForTranslations()
+                time += 150
+            }
+            XCTAssertEqual(translator.requested, vector.requested, vector.reads.joined(separator: " | "))
         }
     }
     #endif

@@ -80,6 +80,9 @@ enum TVText {
     static var lgNone: String { String(localized: "No LG TV found. Is the TV on and on the same Wi-Fi? You can also type its address below (on the TV: Settings › General › Network › the connected network).") }
     static var lgPassphrase: String { String(localized: "Passphrase (on the TV screen, 6 characters)") }
     static var lgPassphraseSaved: String { String(localized: "Passphrase (key saved; type it if needed)") }
+    /// LG kurulum düğmesi pasifken altında yazılan neden (#1788; Android tvinstall_lg_block_*).
+    static var lgBlockPassphrase: String { String(localized: "To install, type the 6-character Passphrase shown in the Developer Mode app on the TV.") }
+    static var lgBlockAddress: String { String(localized: "Select the TV above or type its address.") }
     static var lgStepsTitle: String { String(localized: "Turn on developer mode on the TV") }
     static var lgStep1: String { String(localized: "1. Create a free LG developer account at webostv.developer.lge.com.") }
     static var lgStep2: String { String(localized: "2. On the TV, install the Developer Mode app from the LG Content Store, open it, sign in with your account and turn on Dev Mode Status. The TV restarts.") }

@@ -85,12 +85,43 @@ public static class AdbWireless
     /// TV'ye hangi portla bağlanılacağı: 5555 açıksa o; değilse bu TV'nin hatırlanan kablosuz hata ayıklama portu yanıt
     /// veriyorsa o; ikisi de değilse 5555 (çağıran "hata ayıklama kapalı" der).
     /// </summary>
-    public static async Task<int> PortForAsync(string host, string keyDirectory, TimeSpan? timeout = null)
+    public static async Task<int> PortForAsync(string host, string keyDirectory, TimeSpan? timeout = null, Action<string>? log = null,
+        Func<string, Task<int?>>? discover = null)
     {
         if (await AndroidTvInstaller.IsReachableAsync(host, AndroidTvInstaller.DefaultPort, timeout)) return AndroidTvInstaller.DefaultPort;
-        if (RememberedPort(keyDirectory, host) is { } port && await AndroidTvInstaller.IsReachableAsync(host, port, timeout)) return port;
+        var remembered = RememberedPort(keyDirectory, host);
+        if (remembered is { } port && await AndroidTvInstaller.IsReachableAsync(host, port, timeout)) return port;
+        // TV yeniden başlayınca kablosuz hata ayıklamanın portu değişir (#1757): ağda (mDNS) bulunan yeni port hatırlanır.
+        var saved = remembered ?? AndroidTvInstaller.DefaultPort;
+        if (await FollowPortAsync(saved, p => AndroidTvInstaller.IsReachableAsync(host, p, timeout),
+                () => (discover ?? (h => AdbDiscovery.FindConnectPortAsync(h, FollowTimeout)))(host)) is { } moved)
+        {
+            log?.Invoke(PortChangedLine(saved, moved));
+            Remember(keyDirectory, host, moved);
+            return moved;
+        }
         return AndroidTvInstaller.DefaultPort;
     }
+
+    /// <summary>Port değişince ağda (mDNS) aramanın süresi: bekçi ve kurulum bunu kısa tutar (#1757).</summary>
+    public static readonly TimeSpan FollowTimeout = TimeSpan.FromMilliseconds(1500);
+
+    /// <summary>
+    /// Kayıtlı kablosuz hata ayıklama portu bağlantıyı reddetti ya da yanıt vermedi (#1757, CS-JQE8YD / CS-DS23XU): TV yeniden
+    /// başlayınca Android 11+ kablosuz hata ayıklama yeni bir rastgele port açar (41153 → 38981), bekçi eski porta gidip
+    /// duruyor, TV uygulaması açılmıyordu; kullanıcı yeni portu elle yazınca düzeliyordu. Aynı TV adresinde
+    /// <c>_adb-tls-connect</c> hizmeti ağda aranır; bulunan port kayıtlıdan farklı ve bağlantı kabul ediyorsa o, yoksa null
+    /// (çağıran "hata ayıklama kapalı" der; eşleşme gerekiyorsa var olan eşleme akışı sürer). Telefonlardaki AdbMode.followPort
+    /// ve Mac/iPhone'daki AdbDiscovery.followPort ile aynı kural.
+    /// </summary>
+    public static async Task<int?> FollowPortAsync(int saved, Func<int, Task<bool>> reachable, Func<Task<int?>> discover)
+    {
+        if (await discover() is not { } found || found is <= 0 or > 65535 || found == saved) return null;
+        return await reachable(found) ? found : null;
+    }
+
+    /// <summary>Günlük satırı (dört platformda aynı).</summary>
+    public static string PortChangedLine(int old, int @new) => $"kablosuz hata ayıklama portu değişti: {old} → {@new}";
 
     /// <summary>
     /// Yalnız eşleme (#1433): formda bağlantı portu yok ve ağda bulunamadı. Kod tek kullanımlık olduğu için eşleme yine de

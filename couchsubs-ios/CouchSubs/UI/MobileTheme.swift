@@ -657,6 +657,10 @@ struct MobileScreen<Header: View, Content: View, Bottom: View>: View {
                         .frame(maxWidth: pad ? Mobile.Layout.tabBar : .infinity)
                 }
             }
+            // iPad: alt bölge sütunun tamamını kaplar, öğeleri ortalanır. Reklam şeridi ve tam genişlikte düğme yokken
+            // (çeviri sürerken Ayarlar, Geçmiş) yığın yalnız 440'lık sekme çubuğu kadar dar kalıyor, `padColumn` onu
+            // sütunun soluna yaslıyordu (X, iPad 1.0.23). iPhone'da değişmez.
+            .frame(maxWidth: pad ? .infinity : nil)
             .padColumn(pad)
             .padding(.horizontal, Mobile.Space.screen)
             .padding(.top, tabBar != nil || adBand ? Mobile.Space.gap : 0)

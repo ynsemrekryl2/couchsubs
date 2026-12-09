@@ -137,6 +137,11 @@ class SubtitlePipeline(
         const val MAX_WAIT_MS = 2000
         /** Çevrilen satırın daha iyi olmayan yeniden okuması bu süre içinde yeni satır sayılmaz. */
         const val REREAD_WITHIN_MS = 4000
+        /**
+         * Aynı yerde bu süre içinde gelen bozuk okunuş ([Rereads.isMisreadVariant]) az önce çevrilen satırın okunuşudur
+         * (Mac/iPhone: misreadVariantMs, Windows: MisreadVariantMs).
+         */
+        const val MISREAD_VARIANT_MS = 2000
 
         /** Satır ekrandan kalktıktan sonra gelen çevirinin TV'de kalacağı süre (TV uygulamasıyla aynı kural). */
         fun readingTime(text: String) = minOf(8000, 2000 + text.length * 60)
@@ -203,6 +208,13 @@ class SubtitlePipeline(
     private val learnedPrompts = LearnedPrompts()
     /** Günlüğe son yazılan, hatırlanan ipucu diye atılan satır (her karede yinelenmesin). */
     private var loggedLearnedPrompt = ""
+    /**
+     * Çeviriye giden satırlardan öğrenilen konuşan adları; bozuk okunan etiket bilinen ada düzeltilir ya da atılır
+     * ([SpeakerLabels], #1735). Hat sıfırlanınca unutulmaz.
+     */
+    private val speakerLabels = SpeakerLabels()
+    /** Günlüğe son yazılan etiket onarımı (her karede yinelenmesin). */
+    private var loggedLabelFix = ""
     /** Kamerayla kayan yazı (plaka, tabela) altyazı alanına girse de altyazı sayılmaz ([SceneMotion]). */
     private val sceneMotion = SceneMotion()
     /** Az önce sahne yazısı sayılıp atılan satırın başka okunuşu altyazı olmaz ([SceneTextMemory], #1411). */
@@ -547,8 +559,8 @@ class SubtitlePipeline(
             if (fresh) onLog?.invoke("kendi altyazısı: \"$excerpt\" karede okundu, " +
                 "yok sayıldı (görüntü kaynağı CouchSubs'ın OBS katmanını da içeriyor; OBS'te Kaynak projektörünü seçin)")
         }
-        var rows = learnedPrompts.filter(seen).withLatinLetters().withoutOcrNoise().joiningRows().withoutLeadingMarks()
-            .withoutRepeatedNames()
+        var rows = repairingSpeakerLabels(learnedPrompts.filter(seen).withLatinLetters().withoutOcrNoise()
+            .joiningRows().withoutLeadingMarks().withoutRepeatedNames())
         for (prompt in learnedPrompts.removed) {
             if (prompt == loggedLearnedPrompt) continue
             loggedLearnedPrompt = prompt
@@ -717,16 +729,24 @@ class SubtitlePipeline(
                         action = StabilizerAction.None
                         lineLeft()
                         if (time - waiting.since >= wait) fromHold = flushHeld()
-                    } else if ((Rereads.isRereadOf(source, waiting.source) || Rereads.isRereadOf(waiting.source, source)) &&
+                    } else if ((Rereads.isRereadOf(source, waiting.source) || Rereads.isRereadOf(waiting.source, source) ||
+                            (time - waiting.since < MISREAD_VARIANT_MS && Rereads.sameSpot(box, waiting.box) &&
+                                Rereads.isMisreadVariant(source, waiting.source))) &&
                         time - waiting.since < wait) {
-                        // Aynı satırın başka bir okuması: daha iyisi tutulur, süre baştan başlamaz.
-                        if (Rereads.score(source) > waiting.score) {
+                        // Aynı satırın başka bir okuması: daha iyisi tutulur, süre baştan başlamaz. Bozuk okunuşlardan bilinen
+                        // sözcüğü çok olan iyidir (Rereads.readsBetter).
+                        val better = if (Rereads.isMisreadVariant(source, waiting.source)) {
+                            Rereads.readsBetter(source, waiting.source)
+                        } else {
+                            Rereads.score(source) > waiting.score
+                        }
+                        if (better) {
                             val merged = Rereads.keepMissingLines(source, waiting.source)
                             held = waiting.copy(source = merged, box = box ?: waiting.box, wait = wait, score = Rereads.score(merged))
                         }
                         action = StabilizerAction.None
                         lineLeft()
-                    } else if (Rereads.looksMisread(waiting.source)) {
+                    } else if (Rereads.discards(waiting.source)) {
                         // Bekleyen bozuk okumaydı ve yerine başka bir okuma geldi: bozuk okuma çevrilmez.
                         held = null
                     } else if (Rereads.looksMisread(source) && time - waiting.since < waiting.wait) {
@@ -740,7 +760,7 @@ class SubtitlePipeline(
                     }
                 } else if (action.kind != StabilizerKind.NONE) {
                     // Bölge boşaldı ya da eski satır geri geldi: bekleyen temiz satır çevrilir, bozuk okuma çevrilmez.
-                    if (Rereads.looksMisread(waiting.source)) held = null else flushed = flushHeld()
+                    if (Rereads.discards(waiting.source)) held = null else flushed = flushHeld()
                 } else {
                     // Kararlayıcı aynı satır saydı; okuma daha iyiyse (ör. yarım okumanın tamamı) o tutulur.
                     val text = reading.text.trim()
@@ -848,6 +868,15 @@ class SubtitlePipeline(
         // Başına çöp ya da bozuk ad okunmuş aynı replik (bekletme kapalıyken de) yeni satır değildir (#1443).
         lastSent?.let { sent ->
             if (sent.at > lastClearAt && now() - sent.at < REREAD_WITHIN_MS && isPrefixedReread(source, sent.source)) {
+                lastSent = sent.copy(at = now())
+                return null
+            }
+        }
+        // Aynı yerde az önce çevrilen satırın bozuk okunuşu ("Come on, Come on." / "Conmion. Corns on"; GTA 5, CS-5EVH2Y):
+        // daha iyi değilse yeni satır değildir, Geçmiş bozuk varyantlarla dolmasın. Mac/iPhone ve Windows aynı.
+        lastSent?.let { sent ->
+            if (sent.at > lastClearAt && now() - sent.at < MISREAD_VARIANT_MS && Rereads.sameSpot(box, lastSentBox) &&
+                Rereads.isMisreadVariant(source, sent.source) && !Rereads.readsBetter(source, sent.source) && findPack(source) == null) {
                 lastSent = sent.copy(at = now())
                 return null
             }
@@ -1039,6 +1068,20 @@ class SubtitlePipeline(
     }
 
     /**
+     * Bozuk okunan konuşan etiketi bilinen ada düzeltilir ya da atılır ([SpeakerLabels], #1735). Mac/iPhone
+     * (repairingSpeakerLabels) ve Windows (RepairingSpeakerLabels) aynı.
+     */
+    private fun repairingSpeakerLabels(reading: Reading): Reading = Reading(reading.lines.map { line ->
+        val (text, fix) = speakerLabels.repair(line.text)
+        if (fix == null) return@map line
+        val note = fix.name?.let { "konuşan adı: \"${fix.label}:\" bilinen \"$it:\" adının bozuk okunuşu, düzeltildi" }
+            ?: "konuşan adı: \"${fix.label}:\" bozuk okunmuş, bilinen bir ada benzemiyor, atıldı (cümle kaldı)"
+        val fresh = synchronized(lock) { (note != loggedLabelFix).also { loggedLabelFix = note } }
+        if (fresh) onLog?.invoke(note)
+        line.copy(text = text)
+    })
+
+    /**
      * Bilinen satırlar kapısının tanımadığı okuma ekrandaki altyazının çöple ya da bozuk ikinci okumayla karışmış hâliyse
      * ([TextMatch.echoes]) atlanır ama ekran silinmez: canlı GTA 6 günlüğünde "ca So, you deal or what?" gibi okumalar
      * doğru çeviriyi erkenden kaldırıyordu. Yeniden okuma karşılaştırması bu okumayla sürer (aynısı yeniden gelmez).
@@ -1069,6 +1112,7 @@ class SubtitlePipeline(
                         firstSeenAt: Long? = frameFirstSeen): (() -> Unit)? {
         if (keepsJittered(reading, box)) return null
         if (rejectsImplausible(reading)) return null
+        speakerLabels.learn(reading)
         // Türkçe satır kümede aranmaz (aşağıda olduğu gibi atlanır).
         val gate = if (skipsTurkish && TurkishText.looksTurkish(reading)) KnownGate.Open else knownLookup?.invoke(reading) ?: KnownGate.Open
         if (gate == KnownGate.Unknown && keepsEcho(reading)) return null
@@ -1168,7 +1212,8 @@ class SubtitlePipeline(
     private fun requests(): List<Request> = listOfNotNull(inFlight) + waiting
 
     /** Satır az önce gösterilenin uzamış ya da düzelmiş okuması mı (TV yerine koyar, üstüne yığmaz). */
-    private fun revisesShown(source: String) = lastShownSource?.let { TextMatch.isRevision(source, it) } ?: false
+    private fun revisesShown(source: String) =
+        lastShownSource?.let { TextMatch.isRevision(source, it) || Rereads.isMisreadVariant(source, it) } ?: false
 
     /** Paket önce adlı satırla, bulunmazsa adsız cümleyle aranır (paket anahtarları çoğu zaman adsızdır). */
     private fun packMatch(request: Request): PackMatch? {

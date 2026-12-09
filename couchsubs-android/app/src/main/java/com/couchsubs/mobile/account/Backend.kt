@@ -77,24 +77,39 @@ object Backend {
      */
     fun reportPreviousExits(context: Context, lastSeen: Long, duringTranslation: Boolean, lastHealth: String? = null): Long {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return lastSeen
-        val records = try {
-            context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 10).map {
-                ExitRecord(it.reason, it.timestamp, it.description, it.importance, it.pss, it.rss)
-            }
+        val infos = try {
+            context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 10)
         } catch (error: Exception) {
             Log.w(TAG, "kapanış nedenleri", error)
             return lastSeen
         }
+        val records = infos.map { ExitRecord(it.reason, it.timestamp, it.description, it.importance, it.pss, it.rss) }
         val reportable = ExitReport.reportable(records, lastSeen)
         val newest = reportable.lastOrNull()
         for (record in reportable) {
             val translating = duringTranslation && record === newest
             val message = ExitReport.message(record, translating, lastHealth)
             Log.w(TAG, "önceki kapanış: $message")
+            // Yerel çökmenin tombstone özeti (sinyal, abort, iş parçacığı, ilk 8 çerçeve) kalıcı günlüğe de (ceviri.log;
+            // logcat süreçle birlikte gidiyordu, #1757).
+            val native = if (record.reason != ExitReport.REASON_CRASH_NATIVE) null else infos
+                .firstOrNull { it.timestamp == record.timestamp && it.reason == record.reason }
+                ?.let { com.couchsubs.mobile.ui.nativeCrashSummary(it) }
+                ?.let { com.couchsubs.mobile.core.Tombstone.line(it) }
+            if (native != null) {
+                val line = "önceki kapanış yerel çökme (${com.couchsubs.mobile.core.CrashSummaries.exitTime(record.timestamp)}): $native"
+                Log.w(TAG, line)
+                runCatching {
+                    val log = com.couchsubs.mobile.translation.TranslationLog
+                    if (log.file == null) log.file = java.io.File(context.filesDir, log.FILE_NAME)
+                    log.write(line)
+                }
+            }
             if (available && flagsAllowCrashReports) {
                 val crashlytics = FirebaseCrashlytics.getInstance()
                 crashlytics.setCustomKey("exit_reason", ExitReport.reasonName(record.reason))
                 crashlytics.setCustomKey("exit_during_translation", translating)
+                if (native != null) crashlytics.setCustomKey("exit_native", native.take(1000))
                 crashlytics.recordException(PreviousExitException(message))
             }
             Telemetry.event("app_exit", "reason" to ExitReport.reasonName(record.reason), "during_translation" to translating)

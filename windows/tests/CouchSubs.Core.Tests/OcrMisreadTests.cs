@@ -85,4 +85,24 @@ public class OcrMisreadTests
             Assert.Equal([vector.GetProperty("requested").GetString()!], translator.Requested);
         }
     }
+
+    /// <summary>Aynı yerde art arda gelen bozuk okunuş az önce çevrilen satırın yerine yeniden çevrilmez (GTA 5, CS-5EVH2Y).</summary>
+    [Fact]
+    public async Task MisreadVariantIsNotTranslatedAgain()
+    {
+        foreach (var vector in Vectors("variants").EnumerateArray())
+        {
+            long clock = 0;
+            var frames = vector.GetProperty("reads").EnumerateArray().SelectMany(read => Enumerable.Repeat(read.GetString()!, 4)).ToArray();
+            var translator = new FakeTranslator();
+            var pipeline = new SubtitlePipeline(new FakeReader(frames), translator, new FakeSender(), clock: () => clock);
+            foreach (var _ in frames)
+            {
+                await pipeline.ProcessAsync(Frame.Blank(64, 64), new CropRegion());
+                await pipeline.WaitForTranslationsAsync();
+                clock += 150;
+            }
+            Assert.Equal(vector.GetProperty("requested").EnumerateArray().Select(r => r.GetString()!).ToArray(), translator.Requested);
+        }
+    }
 }

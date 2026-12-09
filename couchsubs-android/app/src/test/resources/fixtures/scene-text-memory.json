@@ -217,6 +217,33 @@
         { "at": 0, "dropped": ["Ok"], "reason": "telefon yazısı" },
         { "at": 300, "read": ["Call", "Ok"], "kept": ["Call", "Ok"] }
       ]
+    },
+    {
+      "name": "#1777 GTA 6 araç rozetinin başka okunuşları da çevrilmez (sondaki noktalama ve kırıntı atılarak benzerlik)",
+      "steps": [
+        { "at": 0, "dropped": ["Carbonizzare"], "reason": "karenin ortasında tek, sözlükte olmayan uzun sözcük (araç rozeti, ad)" },
+        { "at": 300, "dropped": ["Carbonierare!"], "reason": "karenin ortasında tek, sözlükte olmayan uzun sözcük (araç rozeti, ad)" },
+        { "at": 500, "read": ["Carbonierare!", "Cartonizzare!", "Carbonizzare L", "Carbonizzarel.", "Contorierare!", "Absolutely!", "Hey!", "Carbonizzare is here.", "Jason!"],
+          "kept": ["Absolutely!", "Hey!", "Carbonizzare is here.", "Jason!"] }
+      ]
+    },
+    {
+      "name": "#1777 rozet okunuşu altyazıyla aynı blokta: yalnız rozet çıkarılır, altyazı kalır",
+      "steps": [
+        { "at": 0, "dropped": ["Carbonizzare"], "reason": "karenin ortasında tek, sözlükte olmayan uzun sözcük (araç rozeti, ad)" },
+        { "at": 400, "area": [0.14, 0.62, 0.86, 0.97], "lines": [
+            {"text": "Carbonincene I", "box": [0.42, 0.55, 0.58, 0.63]},
+            {"text": "and when the person comes back to collect the shit they left at", "box": [0.12, 0.70, 0.88, 0.78]},
+            {"text": "your place.", "box": [0.42, 0.80, 0.58, 0.88]}
+          ], "kept": ["and when the person comes back to collect the shit they left at", "your place."], "leftovers": [] }
+      ]
+    },
+    {
+      "name": "#1777 rozet olarak hatırlanan satır konuşmayı ve sıradan satırı götürmez",
+      "steps": [
+        { "at": 0, "dropped": ["Carbonizzare!", "Hey!", "Let's go."], "reason": "karenin ortasında tek, sözlükte olmayan uzun sözcük (araç rozeti, ad)" },
+        { "at": 400, "read": ["Hey!", "Let's go.", "Carbonizzare, come here."], "kept": ["Hey!", "Let's go.", "Carbonizzare, come here."] }
+      ]
     }
   ]
 }

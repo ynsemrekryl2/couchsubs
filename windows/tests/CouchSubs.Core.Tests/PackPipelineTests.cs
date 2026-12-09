@@ -93,6 +93,28 @@ public class PackPipelineTests
         Assert.Empty(translator.Requested);
     }
 
+    /// <summary>
+    /// Sözlükte olmayan konuşan adı ("Satipo:") satırı bozuk okuma yapmaz: temiz altyazı beklemeden çevrilir, ardından
+    /// başka satır gelince atılmaz (GitHub #1782, Windows yazım denetimi). Sahte denetim, Windows'taki gibi satırın ilk
+    /// büyük harfli sözcüğünü sözlükte arar; ad <see cref="SpeakerPrefix.WithoutNames"/> ile denetim dışında kalır.
+    /// </summary>
+    [Fact]
+    public async Task SpeakerNameOutsideTheDictionaryIsNotAMisread()
+    {
+        static bool FirstWordUnknown(string text) =>
+            text.Split('\n').Any(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim(':', ',') is "Satipo" or "Sunee");
+        Assert.True(FirstWordUnknown("Satipo: A friend of yours?"));
+        var sender = new FakeSender();
+        var translator = new FakeTranslator();
+        long clock = 0;
+        var pipeline = new SubtitlePipeline(new FakeReader("Satipo: A friend of yours?", "Sunee: Most of us followed."), translator, sender, clock: () => clock)
+            { PackLookup = Lookup, LooksMisread = text => FirstWordUnknown(SpeakerPrefix.WithoutNames(text)) };
+        await RunTimed(pipeline, 1, () => clock += 100);
+        Assert.Equal(["A friend of yours?"], translator.Requested);
+        await RunTimed(pipeline, 1, () => clock += 100);
+        Assert.Equal(["A friend of yours?", "Most of us followed."], translator.Requested);
+    }
+
     /// <summary>Düzgün okuması hiç gelmeyen bozuk satır en çok <see cref="SubtitlePipeline.PackWaitMs"/> sonra çevrilir.</summary>
     [Fact]
     public async Task MisreadLineIsTranslatedAfterTheWait()

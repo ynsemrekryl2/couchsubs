@@ -131,6 +131,34 @@
       ]
     },
     {
+      "name": "taksinin arkasındaki büyük harfli yazı kare kare başka okunuyor, kayan yazı (#1606 CS-8ADD37: THIS VEHICLE STOPS FREQUENTLY)",
+      "area": [0.0, 0.7, 1.0, 1.0],
+      "frames": [
+        { "time": 0, "lines": [{ "text": "THIS VEHICLE STOPS FREQUENTLY", "box": [0.30, 0.40, 0.55, 0.48] }], "kept": ["THIS VEHICLE STOPS FREQUENTLY"] },
+        { "time": 220, "lines": [{ "text": "THS VEHBCLE STOPS FREDUENTLY", "box": [0.33, 0.40, 0.58, 0.48] }], "kept": [] },
+        { "time": 440, "lines": [{ "text": "THIS VEHICE STOPS FREQUENTLY 23", "box": [0.36, 0.40, 0.63, 0.48] }], "kept": [] },
+        { "time": 660, "lines": [{ "text": "THS VEHICLE STOPS FREQUENTY", "box": [0.39, 0.40, 0.63, 0.48] }], "kept": [] }
+      ]
+    },
+    {
+      "name": "yerinde duran büyük harfli altyazı kare kare başka okunuyor, kalıyor (Mortal Shell II)",
+      "area": [0.0, 0.7, 1.0, 1.0],
+      "frames": [
+        { "time": 0, "lines": [{ "text": "THE UNDERMETHER AWAITS YOU.", "box": [0.38, 0.80, 0.62, 0.88] }], "kept": ["THE UNDERMETHER AWAITS YOU."] },
+        { "time": 200, "lines": [{ "text": "THE UNDERMETHER AVVAITS YOU.", "box": [0.379, 0.801, 0.623, 0.881] }], "kept": ["THE UNDERMETHER AVVAITS YOU."] },
+        { "time": 400, "lines": [{ "text": "THE UNDERMFTHER AWAITS Y0U", "box": [0.382, 0.799, 0.618, 0.879] }], "kept": ["THE UNDERMFTHER AWAITS Y0U"] },
+        { "time": 600, "lines": [{ "text": "THE UNDERMETHER AWAITS YOU.", "box": [0.38, 0.80, 0.62, 0.88] }], "kept": ["THE UNDERMETHER AWAITS YOU."] }
+      ]
+    },
+    {
+      "name": "ortalanmış büyük harfli altyazı benzer uzun cümleye dönüyor, kalıyor",
+      "area": [0.0, 0.7, 1.0, 1.0],
+      "frames": [
+        { "time": 0, "lines": [{ "text": "WE NEED TO GO NOW", "box": [0.40, 0.80, 0.60, 0.88] }], "kept": ["WE NEED TO GO NOW"] },
+        { "time": 300, "lines": [{ "text": "WE NEED TO GO RIGHT NOW", "box": [0.36, 0.80, 0.64, 0.88] }], "kept": ["WE NEED TO GO RIGHT NOW"] }
+      ]
+    },
+    {
       "name": "yana kayarken yazı tanımanın kutusu biraz daralan tabela yine kayan yazı",
       "area": [0.0, 0.7, 1.0, 1.0],
       "frames": [

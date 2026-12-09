@@ -5,6 +5,9 @@
 #include "../couchsubs_native.c"
 
 #include <chiaki/sock.h>
+#include <chiaki/takion.h>
+
+#include <errno.h>
 #ifndef _WIN32
 #include <sys/select.h>
 #include <sys/socket.h>
@@ -566,6 +569,157 @@ static void check_regist_flow(int target, int broadcast, const char *search, con
 	CHECK(reason == 0);
 }
 
+/* --- Takion: PS5 UDP kapısını kapatınca akış hemen biter (GitHub #1752, CS-A246EU) ---
+ * Sahte PS5 127.0.0.1'de Takion el sıkışmasını (INIT → INIT_ACK, COOKIE → COOKIE_ACK) yapar, sonra soketini kapatır.
+ * CouchSubs'ın bir sonraki gönderdiği paket ICMP "port unreachable" alır; Takion'un okuma iş parçacığı
+ * "Connection refused" (Windows: 10054) ile biter. chiaki-takion-thread-end.patch nedeni takion->recv_error'a yazar
+ * ve DISCONNECT olayı bu iş parçacığından gelir: akış bağlantısı bunu görüp oturumu hemen kapatır (eskiden 11-16 sn
+ * kapalı sokete "Bad file descriptor" ile kalp atışı gönderip 15 sn'lik görüntü bekçisini bekliyordu). */
+
+typedef struct {
+	ChiakiMutex mutex;
+	ChiakiCond cond;
+	bool connected;
+	bool disconnected;
+	char why[64];
+	ChiakiTakion *takion;
+} takion_wait;
+
+static void takion_test_cb(ChiakiTakionEvent *event, void *user)
+{
+	takion_wait *wait = user;
+	chiaki_mutex_lock(&wait->mutex);
+	if(event->type == CHIAKI_TAKION_EVENT_TYPE_CONNECTED)
+		wait->connected = true;
+	else if(event->type == CHIAKI_TAKION_EVENT_TYPE_DISCONNECT)
+	{
+		wait->disconnected = true;
+		/* Olay Takion'un iş parçacığından gelir; neden tam bu anda yazılmış olmalı (akış bağlantısı da böyle okur). */
+		snprintf(wait->why, sizeof(wait->why), "%s", wait->takion->recv_error);
+	}
+	chiaki_cond_signal(&wait->cond);
+	chiaki_mutex_unlock(&wait->mutex);
+}
+
+static bool takion_connected_pred(void *user) { return ((takion_wait *)user)->connected; }
+static bool takion_disconnected_pred(void *user) { return ((takion_wait *)user)->disconnected; }
+
+static void put32(uint8_t *p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
+static void put16(uint8_t *p, uint16_t v) { p[0] = v >> 8; p[1] = v; }
+
+/* Takion denetim iletisi: tür 0, üstbilgi (etiket, gmac, key_pos, parça türü, bayrak, boy = yük + 4), yük. */
+static size_t takion_control(uint8_t *out, uint32_t tag, uint8_t chunk, const uint8_t *payload, size_t payload_size)
+{
+	memset(out, 0, 1 + 0x10);
+	out[0] = 0;
+	put32(out + 1, tag);
+	out[1 + 0xc] = chunk;
+	put16(out + 1 + 0xe, (uint16_t)(payload_size + 4));
+	if(payload_size)
+		memcpy(out + 1 + 0x10, payload, payload_size);
+	return 1 + 0x10 + payload_size;
+}
+
+static void test_takion_thread_ends_when_console_closes_port(void)
+{
+	chiaki_socket_t peer = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	CHECK(!CHIAKI_SOCKET_IS_INVALID(peer));
+	if(CHIAKI_SOCKET_IS_INVALID(peer))
+		return;
+	struct sockaddr_in addr;
+	memset(&addr, 0, sizeof(addr));
+	addr.sin_family = AF_INET;
+	addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	socklen_t addr_size = sizeof(addr);
+	if(bind(peer, (struct sockaddr *)&addr, sizeof(addr)) < 0
+		|| getsockname(peer, (struct sockaddr *)&addr, &addr_size) < 0)
+	{
+		CHECK(!"sahte PS5 soketi açılamadı");
+		CHIAKI_SOCKET_CLOSE(peer);
+		return;
+	}
+
+	ChiakiLog log;
+	chiaki_log_init(&log, getenv("CS_TEST_VERBOSE") ? CHIAKI_LOG_ALL : 0, NULL, NULL);
+	ChiakiTakion takion;
+	memset(&takion, 0, sizeof(takion));
+	takion_wait wait = { 0 };
+	wait.takion = &takion;
+	chiaki_mutex_init(&wait.mutex, false);
+	chiaki_cond_init(&wait.cond);
+
+	ChiakiTakionConnectInfo info = { 0 };
+	info.log = &log;
+	info.sa = (struct sockaddr *)&addr;
+	info.sa_len = sizeof(addr);
+	info.cb = takion_test_cb;
+	info.cb_user = &wait;
+	info.protocol_version = 12;
+	info.close_socket = true;
+	CHECK(chiaki_takion_connect(&takion, &info, NULL) == CHIAKI_ERR_SUCCESS);
+
+	/* INIT ← : yükün ilk 4 baytı CouchSubs'ın etiketi. */
+	uint8_t buf[256];
+	struct sockaddr_in from;
+	socklen_t from_size = sizeof(from);
+	CHIAKI_SSIZET_TYPE n = -1;
+	if(fake_wait_readable(peer, 5000))
+		n = recvfrom(peer, (CHIAKI_SOCKET_BUF_TYPE)buf, sizeof(buf), 0, (struct sockaddr *)&from, &from_size);
+	CHECK(n >= 1 + 0x10 + 4);
+	if(n >= 1 + 0x10 + 4)
+	{
+		uint32_t tag_local = ((uint32_t)buf[0x11] << 24) | ((uint32_t)buf[0x12] << 16) | ((uint32_t)buf[0x13] << 8) | buf[0x14];
+		/* INIT_ACK → : uzak etiket, a_rwnd, akış sayıları, ilk sıra numarası, 32 baytlık çerez. */
+		uint8_t payload[0x10 + 0x20];
+		memset(payload, 0x5a, sizeof(payload));
+		put32(payload, 0x12345678);
+		put32(payload + 4, 0x19000);
+		put16(payload + 8, 0x64);
+		put16(payload + 0xa, 0x64);
+		put32(payload + 0xc, 0x12345678);
+		uint8_t out[256];
+		size_t size = takion_control(out, tag_local, 2, payload, sizeof(payload));
+		sendto(peer, (CHIAKI_SOCKET_BUF_TYPE)out, (int)size, 0, (struct sockaddr *)&from, from_size);
+		/* COOKIE ← , COOKIE_ACK → */
+		if(fake_wait_readable(peer, 5000))
+			recvfrom(peer, (CHIAKI_SOCKET_BUF_TYPE)buf, sizeof(buf), 0, NULL, NULL);
+		size = takion_control(out, tag_local, 0xb, NULL, 0);
+		sendto(peer, (CHIAKI_SOCKET_BUF_TYPE)out, (int)size, 0, (struct sockaddr *)&from, from_size);
+	}
+
+	chiaki_mutex_lock(&wait.mutex);
+	chiaki_cond_timedwait_pred(&wait.cond, &wait.mutex, 5000, takion_connected_pred, &wait);
+	bool connected = wait.connected;
+	chiaki_mutex_unlock(&wait.mutex);
+	CHECK(connected);
+
+	/* PS5 akışı kapatır: kapısı kapanır. CouchSubs'ın sonraki paketi (kalp atışı, kumanda) ICMP ile geri döner. */
+	CHIAKI_SOCKET_CLOSE(peer);
+	uint64_t begin = chiaki_time_now_monotonic_ms();
+	bool disconnected = false;
+	for(int i = 0; i < 20 && connected && !disconnected; i++)
+	{
+		const uint8_t ping[4] = { 0 };
+		chiaki_takion_send_raw(&takion, ping, sizeof(ping));
+		chiaki_mutex_lock(&wait.mutex);
+		chiaki_cond_timedwait_pred(&wait.cond, &wait.mutex, 100, takion_disconnected_pred, &wait);
+		disconnected = wait.disconnected;
+		chiaki_mutex_unlock(&wait.mutex);
+	}
+	CHECK(disconnected);
+	CHECK(chiaki_time_now_monotonic_ms() - begin < 3000);
+	CHECK(wait.why[0] != '\0');
+#ifndef _WIN32
+	CHECK(strcmp(wait.why, strerror(ECONNREFUSED)) == 0);
+#endif
+	if(getenv("CS_TEST_VERBOSE"))
+		fprintf(stderr, "takion closed: %s\n", wait.why);
+
+	chiaki_takion_close(&takion);
+	chiaki_cond_fini(&wait.cond);
+	chiaki_mutex_fini(&wait.mutex);
+}
+
 /* PS4 (8.0+) ve PS5 kaydı chiaki'nin akışını izler; PS4'te aramanın iki yolu (bağlı ve bağlanmamış soket) da yanıtı alır. */
 static void test_regist_search_flow(void)
 {
@@ -603,6 +757,7 @@ int main(int argc, char **argv)
 	test_stop_right_after_start_720p();
 	test_stop_right_after_start_ps4();
 	test_regist_search_flow();
+	test_takion_thread_ends_when_console_closes_port();
 	if(failures)
 	{
 		fprintf(stderr, "%d check(s) failed\n", failures);

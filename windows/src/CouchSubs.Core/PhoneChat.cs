@@ -417,6 +417,7 @@ internal static class PhoneChat
     {
         if (row.Spot.Top - last.Spot.Bottom >= median * BubbleGap) return false;
         if (Math.Abs(row.Spot.Left - first.Spot.Left) <= LeftAlign) return true;
+        if (WrapsOnto(last.Text, last.Spot, row.Text, row.Spot)) return true;
         return Math.Min(row.Spot.Left, first.Spot.Left) > 0.2 && Math.Abs(row.Spot.Right - last.Spot.Right) <= RightAlign;
     }
 
@@ -428,6 +429,7 @@ internal static class PhoneChat
     /// </summary>
     internal static ScreenPhoneCard.Role RoleOf(IReadOnlyList<Row> bubble)
     {
+        if (IsSystemNote(string.Join(' ', bubble.Select(row => row.Text)))) return ScreenPhoneCard.Role.Note;
         var spot = bubble.Skip(1).Aggregate(bubble[0].Spot, (a, b) => a.Union(b.Spot));
         double left = Math.Max(0, spot.Left), right = Math.Max(0, 1 - spot.Right);
         if (Math.Abs((spot.Left + spot.Right) / 2 - 0.5) <= NoteCenter && left >= NoteMargin && right >= NoteMargin)
@@ -437,6 +439,32 @@ internal static class PhoneChat
         if (right < left * SideRatio) return ScreenPhoneCard.Role.Outgoing;
         if (left < right * SideRatio) return ScreenPhoneCard.Role.Incoming;
         return ScreenPhoneCard.Role.Message;
+    }
+
+    /// <summary>
+    /// Telefonun kendi durum satırı ("Jason has notifications turned off."): kimsenin mesajı ya da cevap seçeneği değil, ortalı
+    /// nottur. #1606 (CS-YZRMUJ, Android beta.125): satır ikiye bölünüp alttaki "off." cevap seçeneği sayılıyor, tek başına
+    /// "Defol!" çevriliyordu. Mac/iPhone ve Android ile aynı.
+    /// </summary>
+    private static readonly Regex SystemNote = new(@"\bnotifications\s+(?:are\s+)?(?:turned\s+)?(?:off|silenced|muted)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    internal static bool IsSystemNote(string text) => SystemNote.IsMatch(text);
+
+    /// <summary>Alt satıra sarılmış satırın ortası üst satırın yanları içinde bu payla kalır (ortalı not, ortalı seçenek).</summary>
+    internal const double WrapSlack = 0.02;
+
+    /// <summary>
+    /// Alt satır üsttekinin devamı: üst satır cümleyi bitirmiyor, alt satır küçük harfle başlıyor ve ortası üst satırın altında
+    /// (ortalı yazı sola/sağa hizalı değildir: "Jason has notifications turned" / "off."; #1606). Boşluk denetimi çağırandadır.
+    /// Mac/iPhone ve Android ile aynı.
+    /// </summary>
+    internal static bool WrapsOnto(string previous, TextBox previousSpot, string next, TextBox nextSpot)
+    {
+        var trimmed = next.Trim();
+        if (EndsSentence(previous) || trimmed.Length == 0 || !char.IsLetter(trimmed[0]) || !char.IsLower(trimmed[0])) return false;
+        var center = (nextSpot.Left + nextSpot.Right) / 2;
+        return center >= previousSpot.Left - WrapSlack && center <= previousSpot.Right + WrapSlack;
     }
 
     /// <summary>Not satırı en çok bu kadar sözcük ("Today 9:41 PM", "New messages", "Delivered").</summary>

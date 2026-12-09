@@ -997,6 +997,24 @@ CAPABILITIES = {
         ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/ui/AndroidTvInstallScreen.kt", r"AdbMode\.resolvePort\("),
         ("android", "couchsubs-android/app/src/test/java/com/couchsubs/mobile/tv/android/AdbDiscoveryTest.kt", r"fun sharedMdnsCases"),
     ],
+    # #1757 (CS-JQE8YD, CS-DS23XU): TV yeniden başlayınca kablosuz hata ayıklamanın portu değişiyor; kayıtlı port
+    # reddedince bekçi ve kurulum aynı adreste mDNS ile yeni portu bulup kullanıyor, kaydı güncelliyor.
+    "Android TV kablosuz hata ayıklama: kayıtlı port reddedince yeni port ağda (mDNS) bulunur, kayıt güncellenir (#1757)": [
+        ("windows", "windows/src/CouchSubs.TvInstall/Android/AdbWireless.cs", r"public static async Task<int\?> FollowPortAsync\("),
+        ("windows", "windows/src/CouchSubs.TvInstall/Android/AndroidTvInstaller.cs", r"AdbWireless\.PortForAsync\(host, keyDirectory, TimeSpan\.FromSeconds\(2\), log\)"),
+        ("windows", "windows/tests/CouchSubs.TvInstall.Tests/AdbPairingTests.cs", r"Task ChangedWirelessPortIsFoundOnTheNetworkAndRemembered"),
+        ("mac", "windows/src/CouchSubs.TvHelper/Program.cs", r"AdbWireless\.PortForAsync\(host, keyDirectory, log: log\.Write\)"),
+        ("mac", "mac/CouchSubs/TVInstall/AndroidTVKeeper.swift", r'"--log", TVInstallLog\.file\.path\]'),
+        ("mac", _CORE + "LGTV/AdbDiscovery.swift", r"public static func followPort\("),
+        ("mac", _CORE_TESTS + "AdbDiscoveryTests.swift", r"func testChangedWirelessPortIsFollowedOnlyWhenItIsNewAndAnswers"),
+        ("ios", "couchsubs-ios/CouchSubs/TVInstall/AndroidTvInstall.swift", r"static let followPortOnNetwork"),
+        ("ios", "couchsubs-ios/CouchSubs/UI/TVInstallScreen.swift", r"AndroidTVKeeper\.followPortOnNetwork\("),
+        ("ios", "couchsubs-ios/CouchSubsTests/AndroidTVKeeperTests.swift", r"func testFollowsTheChangedWirelessDebuggingPort"),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/tv/android/AdbMode.kt", r"fun followPort\("),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/tv/TvSessionLauncher.kt", r"internal fun followAdbPort\("),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/ui/AndroidTvInstallScreen.kt", r"AdbMode\.followPort\("),
+        ("android", "couchsubs-android/app/src/test/java/com/couchsubs/mobile/tv/TvSessionLauncherTest.kt", r"fun androidTvKeeperFollowsTheChangedWirelessDebuggingPort"),
+    ],
     "Eşli TV kartı: kendiliğinden yeniden bulma, Yeniden Ara, IP Adresi Gir, Eşleşmeyi Kaldır": [
         ("mac", "mac/CouchSubs/AppModel.swift", r"func checkTVReachable\(\)"),
         ("mac", "mac/CouchSubs/AppModel.swift", r"func searchTVAgain\(\)"),

@@ -184,6 +184,45 @@ class TvSessionLauncherTest {
         assertTrue(logged.any { it.contains("192.168.1.120:5555 → 192.168.1.121:5555") })
     }
 
+    /**
+     * #1757 (CS-JQE8YD, CS-DS23XU): TV yeniden başlayınca kablosuz hata ayıklamanın portu değişti (41153 → 38981). Bekçi
+     * kayıtlı porta gidip duruyordu; artık ağda bulunan yeni portla açar, kaydı günceller ve günlüğe yazar. Kayıt bekçinin
+     * kendi bulduğu portla güncellenince "yeni adreste" sayılıp sayaç sıfırlanmaz.
+     */
+    @Test fun androidTvKeeperFollowsTheChangedWirelessDebuggingPort() {
+        var rounds = 0
+        val opened = mutableListOf<String>()
+        val logged = mutableListOf<String>()
+        var saved = InstalledTv(TvBrand.ANDROID_TV, "192.168.1.101", 41153)
+        var lookups = 0
+        TvSessionLauncher.keepAndroidTvOpen(saved, "http://192.168.1.102:8787",
+            active = { rounds < 12 }, connected = { rounds >= 1 },
+            open = { host, port, _, _ -> opened += "$host:$port"; "Starting" }, log = { logged += it },
+            sleep = { rounds++; false }, now = { rounds * 30_000L }, current = { saved },
+            followPort = { host, port -> lookups++; if (host == "192.168.1.101" && port == 41153) 38981 else null },
+            onPortChanged = { saved = saved.copy(port = it) })
+        assertEquals(listOf("192.168.1.101:38981"), opened)
+        assertEquals(1, lookups)
+        assertEquals(38981, saved.port)
+        assertTrue(logged.contains("kablosuz hata ayıklama portu değişti: 41153 → 38981"))
+        assertFalse(logged.any { it.contains("yeni adreste") })
+    }
+
+    /** Yeni portla açılamazsa (eşleşme yok, onay gerekiyor) kayıt değişmez; hata var olan yoldan bildirilir. */
+    @Test fun changedPortIsNotSavedWhenOpeningFails() {
+        var rounds = 0
+        var saved = InstalledTv(TvBrand.ANDROID_TV, "192.168.1.101", 41153)
+        val problems = mutableListOf<TvOpenProblem?>()
+        TvSessionLauncher.keepAndroidTvOpen(saved, "http://192.168.1.102:8787",
+            active = { rounds < 2 }, connected = { false },
+            open = { _, _, _, _ ->
+                throw com.couchsubs.mobile.tv.android.AndroidInstallException(com.couchsubs.mobile.tv.android.AndroidInstallError.NOT_APPROVED) },
+            sleep = { rounds++; false }, now = { rounds * 30_000L }, current = { saved },
+            followPort = { _, _ -> 38981 }, onPortChanged = { saved = saved.copy(port = it) }, onOpenResult = { problems += it })
+        assertEquals(41153, saved.port)
+        assertTrue(problems.isNotEmpty() && problems.all { it != null })
+    }
+
     @Test fun connectedAndroidTvAppNeverGetsAnAdbConnection() {
         var rounds = 0
         var tries = 0

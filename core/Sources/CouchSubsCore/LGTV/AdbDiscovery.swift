@@ -155,4 +155,21 @@ public enum AdbDiscovery {
         if let found = await discover(), found > 0 { return .port(found, pairs: false) }
         return .pairedNeedPort
     }
+
+    /// Port değişince ağda (mDNS) aramanın süresi: bekçi ve kurulum bunu kısa tutar (#1757).
+    public static let followTimeout: Duration = .milliseconds(1500)
+
+    /// Kayıtlı kablosuz hata ayıklama portu bağlantıyı reddetti ya da yanıt vermedi (#1757, CS-JQE8YD / CS-DS23XU): TV yeniden
+    /// başlayınca Android 11+ kablosuz hata ayıklama yeni bir rastgele port açar (41153 → 38981), bekçi eski porta gidip
+    /// duruyor, TV uygulaması açılmıyordu; kullanıcı yeni portu elle yazınca düzeliyordu. Aynı TV adresinde
+    /// `_adb-tls-connect` hizmeti ağda aranır; bulunan port kayıtlıdan farklı ve bağlantı kabul ediyorsa o, yoksa nil (çağıran
+    /// "hata ayıklama kapalı" der; eşleşme gerekiyorsa var olan eşleme akışı sürer). Windows'taki AdbWireless.FollowPortAsync
+    /// ve Android'deki AdbMode.followPort ile aynı kural.
+    public static func followPort(saved: Int, reachable: (Int) async -> Bool, discover: () async -> Int?) async -> Int? {
+        guard let found = await discover(), (1...65535).contains(found), found != saved else { return nil }
+        return await reachable(found) ? found : nil
+    }
+
+    /// Günlük satırı (dört platformda aynı).
+    public static func portChangedLine(old: Int, new: Int) -> String { "kablosuz hata ayıklama portu değişti: \(old) → \(new)" }
 }

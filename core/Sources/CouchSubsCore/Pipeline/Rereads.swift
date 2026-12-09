@@ -9,6 +9,18 @@ enum Rereads {
     /// Okuma bozuk mu (OCR izi taşıyor mu).
     static func looksMisread(_ text: String) -> Bool { PackFuzzy.damaged(text) }
 
+    /// Bekleyen bozuk okuma, yerine başka satır gelince ya da bölge boşalınca atılır mı. Yalnız addaki harf ("Andrés:")
+    /// ya da tek bir başıboş harf ("Y 'know") yüzünden bozuk sayılan okunur cümle atılmaz, çevrilir: OCR izi yok
+    /// (`PackFuzzy.readable`), çöp değil, en az üç sözcük ve puanı harflerinin en az yarısı. Gerçek çöp ("Dre'Quan:
+    /// Alight, a)ght,", "Gb tb f.he.") yine atılır (#1735 g1335; Windows: SubtitlePipeline.Discards, Android: Rereads.discards).
+    static func discards(_ text: String) -> Bool {
+        guard looksMisread(text) else { return false }
+        let body = PackFuzzy.withoutNames(text)
+        if !PackFuzzy.readable(body) || OcrNoise.looksGarbled(body) { return true }
+        let words = body.split(whereSeparator: \.isWhitespace).filter { $0.filter(\.isLetter).count >= 2 }.count
+        return words < 3 || score(body) * 2 < body.filter(\.isLetter).count
+    }
+
     /// Okumanın puanı: daha çok gerçek sözcük, daha uzun.
     static func score(_ text: String) -> Int { OcrNoise.score(text) }
 
@@ -87,6 +99,44 @@ enum Rereads {
         for start in 0...(y.count - x.count) where Array(y[start..<start + x.count]) == x { return true }
         return false
     }
+
+    /// Kısa süre içinde (`SubtitlePipeline.misreadVariantMs`) aynı yerde gelen iki okumadan biri bozuksa ve harfleri
+    /// (boşluksuz, sadeleştirilmiş) en az %60 benziyorsa aynı satırın bozuk okunuşlarıdır: "Come on, Come on. Let's yo." /
+    /// "Conmion. Corns on Lers gjo." (GTA 5, Android ML Kit, CS-5EVH2Y). Sözcükler o kadar bozuk ki `isRereadOf` (%80 harf
+    /// benzerliği ya da yarı yarıya ortak sözcük) tutmuyor, her okunuş ayrı çevrilip Geçmiş bozuk varyantlarla doluyordu.
+    /// Bozuk sayılan okuma `looksMisread` ya da sözcüklerinin en az yarısı (en az iki) bilinen sözcük listesinde
+    /// (`OcrLetters.knownWords`) olmayan okumadır ("Conmion", "Corns", "Lers", "gjo" sözcük gibi göründüğünden
+    /// `looksMisread` tutmuyor). İki okunuşun harf sayısı birbirine yakın olmalı (kısası uzunun en az %75'i): kesilmiş ya da
+    /// uzamış okuma ayrı satırdır. Olumsuzluk ya da sayı ekleyen okuma düzeltmedir, sayılmaz. Windows ve Android aynı.
+    static func isMisreadVariant(_ a: String, _ b: String) -> Bool {
+        guard looksMisread(a) || looksMisread(b) || garbled(a) || garbled(b) else { return false }
+        if TextMatch.addsMeaning(a, to: b) || TextMatch.addsMeaning(b, to: a) { return false }
+        let x = TextMatch.normalize(a).replacingOccurrences(of: " ", with: "")
+        let y = TextMatch.normalize(b).replacingOccurrences(of: " ", with: "")
+        let shorter = min(x.count, y.count), longer = max(x.count, y.count)
+        return shorter >= 8 && shorter * 4 >= longer * 3 && TextMatch.isSimilar(x, y, threshold: 0.6)
+    }
+
+    private static func garbled(_ text: String) -> Bool {
+        let known = OcrLetters.knownWords
+        guard !known.isEmpty else { return false }
+        let words = letterWords(text)
+        let unknown = words.filter { !known.contains($0) }.count
+        return unknown >= 2 && unknown * 2 >= words.count
+    }
+
+    /// Aynı satırın iki bozuk okunuşundan hangisi iyi: daha çok bilinen sözcük, eşitse `score`. Uzun çöp okuma ("Conmion.
+    /// Corns on Lers gjo.") `score`'da kısa temiz okumayı geçebiliyor.
+    static func readsBetter(_ a: String, than b: String) -> Bool {
+        let x = knownWords(a), y = knownWords(b)
+        return x != y ? x > y : score(a) > score(b)
+    }
+
+    private static func letterWords(_ text: String) -> [String] {
+        text.lowercased().split(whereSeparator: { !($0.isASCII && $0.isLetter) }).map(String.init).filter { $0.count >= 2 }
+    }
+
+    static func knownWords(_ text: String) -> Int { letterWords(text).filter { OcrLetters.knownWords.contains($0) }.count }
 
     private static func covered(_ line: String, by previous: String) -> Bool {
         let norm = TextMatch.normalize(line)

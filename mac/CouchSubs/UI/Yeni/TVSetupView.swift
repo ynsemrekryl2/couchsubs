@@ -456,6 +456,11 @@ struct TVChecklistCard: View {
                             .buttonStyle(DSButtonStyle(kind: .compact))
                             .disabled(passphrase.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
+                    // Düğme pasifken nedeni yazılır (#1788; iPhone/Android LG kurulumuyla aynı metin).
+                    if passphrase.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Text("To install, type the 6-character Passphrase shown in the Developer Mode app on the TV.").dsMuted()
+                            .padding(.top, DS.unitHintGap)
+                    }
                 }
             }
         }

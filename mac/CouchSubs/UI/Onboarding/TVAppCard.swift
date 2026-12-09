@@ -260,6 +260,10 @@ struct TVAppCard: View {
                 .buttonStyle(.primary)
                 .disabled(passphrase.trimmingCharacters(in: .whitespaces).isEmpty)
         }
+        // Düğme pasifken nedeni yazılır (#1788; iPhone/Android LG kurulumuyla aynı metin).
+        if passphrase.trimmingCharacters(in: .whitespaces).isEmpty {
+            HintText(text: "To install, type the 6-character Passphrase shown in the Developer Mode app on the TV.")
+        }
         ErrorText(error: error.map { Self.message(for: $0, brand: .lg) })
         if error != nil { logActions }
     }

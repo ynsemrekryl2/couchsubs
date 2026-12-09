@@ -23,19 +23,25 @@ public static partial class WindowsSpellCheck
         "gonna", "wanna", "gotta", "kinda", "sorta", "lemme", "gimme", "ya", "yo", "nah", "yeah", "yep", "nope", "ain't",
         "homie", "homies", "y'all", "dunno", "outta", "lotta", "cuz", "'cause", "em", "'em", "huh", "uh", "um", "hmm", "mm",
         "ok", "okay", "whaddya", "c'mon", "ma'am", "bro", "dude", "fuckin", "motherfucker", "motherfuckers", "dumbass",
+        // GTA 6 sokak ağzı (#1735 g1335): temiz altyazı bozuk sayılıp bekletiliyor, ardından atılıyordu. Baştaki/sondaki
+        // kesme sözcükten ayıklanır ("'Ey" → "ey", "fo'" → "fo").
+        "ey", "yknow", "y'know", "ya'know", "imma", "i'mma", "finna", "a'ight", "aight", "ight", "bruh", "fo", "tryna",
+        "ion", "lil", "gon", "naw", "nuff", "'nuff", "talkin", "bout", "'bout", "ima", "yall",
     };
 
     /// <summary>Okuma bozuk mu: yazım denetleyicisi yoksa yalnız <see cref="PackFuzzy"/>'nin OCR izi kuralı.</summary>
     public static bool LooksMisread(string text)
     {
-        foreach (var line in text.Split('\n'))
+        // Satır başındaki konuşan adı ("Satipo:", "Sunee:") denetlenmez: oyunun uydurma adları sözlükte yok; yalnız
+        // cümle denetlenir (GitHub #1782: temiz altyazı bozuk sayılıp bekletiliyor, ardından atılıyordu).
+        foreach (var line in SpeakerPrefix.WithoutNames(text).Split('\n'))
         {
             var first = true;
             foreach (var match in WordPattern().Matches(line).Cast<Match>())
             {
                 var word = match.Value.Trim('\'', '’');
                 // Satırın ilk sözcüğü büyük harfle başladığı için özel ad sayılmaz, sözlükte aranır ("Arfgfit man").
-                var ok = first && word.Length >= 2 ? IsWord(word.ToLowerInvariant()) || Known(word) : IsWord(word);
+                var ok = first && word.Length >= 2 ? IsWord(word.ToLowerInvariant()) || Known(word) || IsApostropheName(word) : IsWord(word);
                 if (!ok) return true;
                 first = false;
             }
@@ -51,7 +57,8 @@ public static partial class WindowsSpellCheck
     public static int Score(string text)
     {
         var score = 0;
-        foreach (var line in text.Split('\n'))
+        // Konuşan adı puana katılmaz (ne ceza ne puan): sözlükte olmayan ad her okumayı eşit cezalandırıyordu.
+        foreach (var line in SpeakerPrefix.WithoutNames(text).Split('\n'))
         {
             var first = true;
             foreach (var token in line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
@@ -109,9 +116,18 @@ public static partial class WindowsSpellCheck
         if (word.Length < 2) return true;
         // Özel adlar ve bağırışlar ("Vinewood", "MICHAEL") sözlükte olmayabilir; yanlış okuma sayılmaz.
         if (char.IsUpper(word[0]) && (word.Skip(1).All(char.IsLower) || word.All(char.IsUpper))) return true;
+        // Kesmeli özel ad ("Dre'Quan", "O'Neil"): her parça büyük harfle başlar, gerisi küçük (#1735 g1335).
+        if (IsApostropheName(word)) return true;
         if (Slang.Contains(word) || word.EndsWith("in", StringComparison.Ordinal) && Slang.Contains(word + "g")) return true;
         if (word.EndsWith("in", StringComparison.Ordinal) && Known(word + "g")) return true; // "somethin'", "starin'"
         return Known(word);
+    }
+
+    /// <summary>Büyük harfle başlayan, kesmeyle ayrılmış her parçası "Baş harf büyük" olan ad ("Dre'Quan").</summary>
+    internal static bool IsApostropheName(string word)
+    {
+        var parts = word.Split('\'', '’');
+        return parts.Length >= 2 && parts.All(part => part.Length >= 1 && char.IsUpper(part[0]) && part.Skip(1).All(char.IsLower));
     }
 
     private static readonly Dictionary<string, bool> Cache = new(StringComparer.Ordinal);

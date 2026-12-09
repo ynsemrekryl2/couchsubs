@@ -407,7 +407,25 @@ public enum PackFuzzy {
     /// OCR izi: İngilizce satırda ASCII dışı harf ya da işaret, sözcük içinde harf olmayan işaret ya da rakam, tek harfli
     /// garip sözcük, çok uzun (birleşmiş) sözcük. İzi olmayan satırın neredeyse aynı olması gerekir: temiz ama pakette
     /// olmayan satır büyük olasılıkla başka bir satırdır.
-    static func damaged(_ text: String) -> Bool {
+    static func damaged(_ text: String) -> Bool { damaged(text, strays: 0) }
+
+    /// Bozuk sayılan (bekletilen) okuma yine de okunur bir cümle mi: konuşan adları dışında OCR izi yok, en çok bir tek
+    /// harfli garip sözcük var ("Y 'know, officer"). Adlardaki ASCII dışı harf ("Andrés:") iz sayılmaz. Bekleyen okuma
+    /// yerine başka satır gelince ya da bölge boşalınca atılmaz, çevrilir (#1735 g1335; Windows: PackFuzzy.Readable,
+    /// Android: PackFuzzy.readable).
+    static func readable(_ text: String) -> Bool { !damaged(withoutNames(text), strays: 1) }
+
+    /// Satır başlarındaki konuşan adları atılmış metin (Windows: SpeakerPrefix.WithoutNames).
+    static func withoutNames(_ text: String) -> String {
+        text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+            let line = String(line)
+            if let split = SpeakerPrefix.split(line) { return split.body }
+            return SpeakerPrefix.nameOnly(line) == nil ? line : ""
+        }.joined(separator: "\n")
+    }
+
+    private static func damaged(_ text: String, strays: Int) -> Bool {
+        var stray = 0
         if text.unicodeScalars.contains(where: { $0.value > 127 && !typographic.contains($0) }) { return true }
         for word in text.split(whereSeparator: \.isWhitespace) {
             var core = Array(word.unicodeScalars)
@@ -425,7 +443,10 @@ public enum PackFuzzy {
                 let previous = core[index - 1], current = core[index]
                 if (isLetter(previous) && isDigit(current)) || (isDigit(previous) && isLetter(current)) { return true }
             }
-            if core.count == 1, isLetter(core[0]), !"aAIoO".unicodeScalars.contains(core[0]) { return true }
+            if core.count == 1, isLetter(core[0]), !"aAIoO".unicodeScalars.contains(core[0]) {
+                stray += 1
+                if stray > strays { return true }
+            }
             if core.count > 14 { return true }
         }
         return false

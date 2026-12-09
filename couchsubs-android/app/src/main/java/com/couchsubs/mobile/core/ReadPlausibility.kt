@@ -100,7 +100,7 @@ object ReadPlausibility {
         return result.filter { word -> word.any { it.isLetter() } }
     }
 
-    private fun isKnown(word: String): Boolean {
+    internal fun isKnown(word: String): Boolean {
         val key = word.lowercase().replace('’', '\'')
         return key in COMMON || key in CHAT
     }

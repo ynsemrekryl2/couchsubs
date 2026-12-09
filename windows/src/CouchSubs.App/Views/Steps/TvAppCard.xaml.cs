@@ -243,6 +243,15 @@ public partial class TvAppCard : UserControl
         if (replace && controller is not null) await controller.ReplaceForeignTvAppAsync();
     }
 
+    /// <summary>Parola yazılmadan "TV'ye kur" pasif ve altında nedeni yazılır (#1788; Mac ile aynı). Eskiden düğme basılıp hiçbir şey yapmıyordu.</summary>
+    private void OnPassphraseChanged(object sender, TextChangedEventArgs e)
+    {
+        if (InstallWithPassphrase is null || PassphraseNeeded is null) return;
+        var empty = string.IsNullOrWhiteSpace(Passphrase.Text);
+        InstallWithPassphrase.IsEnabled = !empty;
+        PassphraseNeeded.Visibility = Visible(empty);
+    }
+
     private async void OnInstall(object sender, RoutedEventArgs e)
     {
         if (controller is not null && !string.IsNullOrWhiteSpace(Passphrase.Text))

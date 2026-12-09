@@ -101,6 +101,26 @@ class ReconnectTest {
     }
 
     /**
+     * GitHub #1752 (CS-A246EU): PS5 UDP kapısını kapatınca Takion'un okuma iş parçacığı biter; yama oturumu hemen ağ
+     * kopmasıyla kapatır ve nedeni yazar. Ağ kopması sayılır, günlüğe tek Türkçe satır yazılır (Mac/iPhone, Windows ile aynı).
+     */
+    @Test
+    fun takionClosedIsANetworkDropWithItsOwnLogLine() {
+        val kind = DisconnectKind.fromNative(NativeBridge.QUIT_NETWORK)
+        assertEquals(DisconnectKind.NETWORK, kind)
+        assertTrue(QualityFallback.countsAsDrop(kind))
+        assertEquals("PS5 akışı kapattı (Connection refused), hemen yeniden bağlanılıyor",
+            DisconnectKind.takionClosedLine(kind, "Takion closed: Connection refused"))
+        assertEquals("PS5 akışı kapattı (Connection refused), hemen yeniden bağlanılıyor",
+            DisconnectKind.takionClosedLine(kind, "Takion closed: 10054"))
+        assertEquals("PS5 akışı kesildi (Network is unreachable), hemen yeniden bağlanılıyor",
+            DisconnectKind.takionClosedLine(kind, "Takion closed: Network is unreachable"))
+        assertNull(DisconnectKind.takionClosedLine(kind, null))
+        assertNull(DisconnectKind.takionClosedLine(kind, "Takion closed: "))
+        assertNull(DisconnectKind.takionClosedLine(DisconnectKind.CONSOLE_CLOSED, "Takion closed: Connection refused"))
+    }
+
+    /**
      * X, 21 Kas: oyun sırasında PS5'te ana hesaba geçince PS5 akışı kendisi kapatıyor. Ağ kopması değildir: ayrı neden,
      * 720p'ye düşürme sayılmaz, PS5 aramaya yanıt vermese de "bulunamadı"ya çevrilmez.
      */

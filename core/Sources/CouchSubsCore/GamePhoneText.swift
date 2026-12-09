@@ -358,10 +358,11 @@ enum GamePhoneText {
             groups.append(group)
         }
         for line in reading.lines.filter({ $0.box != nil }).sorted(by: { box($0).top < box($1).top }) {
-            if let previous = run.last,
-               listed || breaksBlock(box(previous), box(line),
-                                     gapShare: flat && !home ? PhoneChat.bubbleGap : flat && endsSentence(previous.text) ? 0.65 : 1) {
-                finish()
+            if let previous = run.last {
+                let gapShare = flat && !home ? PhoneChat.bubbleGap : flat && endsSentence(previous.text) ? 0.65 : 1
+                if listed || (breaksBlock(box(previous), box(line), gapShare: gapShare) && !wraps(previous, line, gapShare: gapShare)) {
+                    finish()
+                }
             }
             run.append(line)
         }
@@ -507,6 +508,15 @@ enum GamePhoneText {
             kept.append(line)
         }
         return kept
+    }
+
+    /// Düz telefon ekranında ortalı satırın alt satıra sarılmış devamı (`PhoneChat.wrapsOnto`; boşluk dar): sola/sağa hizalı
+    /// olmasa da aynı parçadır. #1606: "Jason has notifications turned" / "off." ikiye bölünüp alttaki cevap seçeneği
+    /// sayılıyordu. Windows ve Android ile aynı.
+    private static func wraps(_ previous: TextLine, _ next: TextLine, gapShare: Double) -> Bool {
+        guard let a = previous.phoneBox, let b = next.phoneBox else { return false }
+        let lineHeight = max(a.bottom - a.top, b.bottom - b.top)
+        return b.top - a.bottom <= lineHeight * gapShare && PhoneChat.wrapsOnto(previous.text, a, next.text, b)
     }
 
     private static func endsSentence(_ text: String) -> Bool {

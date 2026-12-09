@@ -71,11 +71,64 @@ object SceneText {
         if (confidences.isNotEmpty() && confidences.average() < LOW_CONFIDENCE && words <= LOW_CONFIDENCE_WORDS) {
             return "düşük tanıma güveni (${String.format(Locale.ROOT, "%.2f", confidences.average())})"
         }
-        if (block.lines.size == 1 && words <= SHORT_WORDS && !looksSpoken(first.text) && middle > EDGE_BAND && middle < 1 - EDGE_BAND) {
-            return "karenin ortasında kısa satır"
+        if (block.lines.size == 1 && words <= SHORT_WORDS && middle > EDGE_BAND && middle < 1 - EDGE_BAND) {
+            // Rozet/ad: sondaki ünlem ya da nokta konuşma izi sayılmaz (#1777); hatırlanır (SceneTextMemory).
+            if (badgeWord(first.text) != null) return BADGE_REASON
+            if (!looksSpoken(first.text)) return MIDDLE_REASON
         }
         return null
     }
+
+    internal const val MIDDLE_REASON = "karenin ortasında kısa satır"
+    internal const val BADGE_REASON = "karenin ortasında tek, sözlükte olmayan uzun sözcük (araç rozeti, ad)"
+    /** Rozet sözcüğünün en az harfi ([badgeWord]). */
+    internal const val BADGE_LETTERS = 8
+    /** Rozet sözcüğünün ardından okunan kırıntının en çok karakteri ("Carbonizzare L!", "Cartonierare I!"). */
+    internal const val BADGE_CRUMB = 2
+
+    /**
+     * Satır araç rozeti ya da ad gibi tek, sözlükte olmayan uzun sözcükse sözcüğün küçük harfli hali; değilse null.
+     * Kullanıcı bildirimi (#1777, iPhone 1.0.22, GTA 6): arabanın arkasındaki "Grotti Carbonizzare" rozeti 80'den fazla
+     * farklı okunuşla ("Carbonierare!", "Cartonizzare!", "Contorierare!", "Carbonizzare L") altyazı alanına düşüyordu; yazı
+     * tanıma harfin sonundaki kıvrımı "!" ya da "." okuyunca satır konuşma izi ([looksSpoken]) taşıdığı için "karenin
+     * ortasında kısa satır" kuralının dışında kalıp çevriliyordu. Rozet: sondaki . ! ? … atıldıktan sonra virgül, noktalı
+     * virgül, tırnak ve rakam yok; ilk sözcük yalnız harf, en az [BADGE_LETTERS] harfli; ardından en çok [BADGE_CRUMB]
+     * karakterlik kırıntılar; sözcük (uzatılmış yazımı da: "Noooooo") sık İngilizce sözcük ya da ünlem ("Hahahaha") değil.
+     * "Hey!", "Jason!", "What?!" kısa olduğu için, "Absolutely!", "Everybody!" sözlükte olduğu için konuşmadır. Mac/iPhone
+     * (SceneText.badgeWord) ve Windows (SceneText.BadgeWord) aynı.
+     */
+    internal fun badgeWord(text: String): String? {
+        var body = text.trim()
+        while (body.isNotEmpty() && body.last() in ".!?…") body = body.dropLast(1)
+        if (body.isEmpty() || looksSpoken(body) || body.any { it.isDigit() }) return null
+        val tokens = body.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val word = tokens.firstOrNull() ?: return null
+        if (word.length < BADGE_LETTERS || !word.all { it.isLetter() } || tokens.drop(1).any { it.length > BADGE_CRUMB }) return null
+        val lower = word.lowercase(Locale.ROOT)
+        if (isSpokenWord(lower) || isSpokenWord(Interjection.squeezed(lower))) return null
+        return if (Interjection.isOnly(word)) null else lower
+    }
+
+    private fun isSpokenWord(key: String) =
+        ReadPlausibility.isKnown(key) || key in OcrNoise.commonWords || key in SPOKEN_WORDS
+
+    /**
+     * Tek başına söylenebilen, en az [BADGE_LETTERS] harfli İngilizce sözcükler ([badgeWord] bunları rozet saymaz).
+     * Mac/iPhone ve Windows aynı liste.
+     */
+    internal val SPOKEN_WORDS = setOf(
+        "absolutely", "seriously", "everybody", "everyone", "everything", "anything", "somebody",
+        "something", "incredible", "unbelievable", "definitely", "certainly", "obviously", "goodnight", "whatever",
+        "fantastic", "beautiful", "wonderful", "brilliant", "terrific", "congratulations", "understood", "interesting",
+        "outstanding", "excellent", "impossible", "ridiculous", "hallelujah", "honestly", "actually", "probably",
+        "possibly", "basically", "literally", "apparently", "naturally", "precisely", "affirmative", "negative",
+        "attention", "surprise", "touchdown", "checkmate", "motherfucker", "motherfuckers", "bullshit", "goddammit",
+        "goddamnit", "sweetheart", "detective", "sergeant", "lieutenant", "commander", "anywhere", "everywhere",
+        "somewhere", "tomorrow", "yesterday", "together", "upstairs", "downstairs", "backwards", "incoming",
+        "reloading", "covering", "goodmorning", "afternoon", "disgusting", "gorgeous", "hilarious", "horrible",
+        "terrible", "unacceptable", "unfortunately", "fortunately", "hopefully", "remember", "whenever", "wherever",
+        "otherwise", "meanwhile", "dangerous", "nevermind",
+    )
 
     /**
      * Sözcük yerleri biliniyorsa satır eğik mi (perspektifli tabela, yan duran tişört). Altyazı yatay yazılır. Eğiklik tek

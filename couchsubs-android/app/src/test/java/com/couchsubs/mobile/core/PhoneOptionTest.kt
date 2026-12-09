@@ -4,6 +4,7 @@ package com.couchsubs.mobile.core
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -53,6 +54,26 @@ class PhoneOptionTest {
         assertEquals(listOf(Role.INCOMING, Role.OPTION, Role.OPTION), PhoneChat.withOptions(listOf(Role.INCOMING, Role.OUTGOING, Role.OPTION)))
         assertEquals(listOf(Role.OUTGOING, Role.INCOMING, Role.OPTION), PhoneChat.withOptions(listOf(Role.OUTGOING, Role.INCOMING, Role.OPTION)))
         assertEquals(listOf(Role.INCOMING, Role.OUTGOING, Role.NOTE), PhoneChat.withOptions(listOf(Role.INCOMING, Role.OUTGOING, Role.NOTE)))
+    }
+
+    /**
+     * #1606 (CS-YZRMUJ, Android beta.125): "Jason has notifications turned" / "off." ikiye bölünüyor, alttaki "off." cevap
+     * seçeneği sayılıp tek başına "Defol!" çevriliyordu. Durum satırı nottur; ortalı alt satır üsttekinin devamıdır.
+     */
+    @Test
+    fun notificationsOffIsOneNote() {
+        fun row(text: String, left: Double, top: Double, right: Double) = PhoneChat.Row(emptyList(), TextBox(left, top, right, top + 0.024), text)
+        val first = row("Jason has notifications turned", 0.16, 0.88, 0.84)
+        val second = row("off.", 0.46, 0.914, 0.54)
+        assertTrue(PhoneChat.wrapsOnto(first.text, first.spot, second.text, second.spot))
+        assertEquals(ScreenPhoneCard.Role.NOTE, PhoneChat.role(listOf(first, second)))
+        assertEquals(ScreenPhoneCard.Role.NOTE, PhoneChat.role(listOf(row("Jason has notifications turned off.", 0.12, 0.9, 0.88))))
+        // Ayrı cevap seçenekleri birleşmez: üstteki cümleyi bitiriyor ya da alttaki büyük harfle başlıyor.
+        val option = row("Thanks for the heads up.", 0.21, 0.8, 0.77)
+        assertFalse(PhoneChat.wrapsOnto(option.text, option.spot, "sure thing.", TextBox(0.4, 0.83, 0.6, 0.854)))
+        assertFalse(PhoneChat.wrapsOnto("Yeah I don't need your", TextBox(0.3, 0.8, 0.7, 0.824), "Opinion thanks.", TextBox(0.4, 0.83, 0.6, 0.854)))
+        assertFalse(PhoneChat.wrapsOnto("Where are", TextBox(0.1, 0.8, 0.3, 0.824), "you going", TextBox(0.6, 0.83, 0.9, 0.854)))
+        assertEquals(ScreenPhoneCard.Role.OPTION, PhoneChat.role(listOf(option)))
     }
 
     /** Yanda Panel: seçenekler oyuncunun tarafında ayrı balonlar, ikisi de aynı renkte. */

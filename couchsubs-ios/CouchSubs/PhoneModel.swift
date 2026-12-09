@@ -53,6 +53,10 @@ final class PhoneModel: ObservableObject {
     private(set) var runningTVAppVersion: String?
     /// Sürümünü bildiren son kayıtsız TV'nin adresi (aynı satır her bağlantıda yeniden yazılmasın).
     private var lastOtherTVReport: String?
+    /// Kayıtsız adreslerden bağlanan TV uygulamalarının izi (Android TV'nin yeni adresi; #1757).
+    private var androidTVFollow = AndroidTVFollow.Tracker()
+    /// Android TV yeni adrese mi geçmiş (testlerde ağa çıkılmaz).
+    var findMovedAndroidTV: @Sendable (LGTV, String) async -> (LGTV, TVIdentity.Match)? = { await AndroidTVFollow.find(saved: $0, reporter: $1) }
     /// Bu telefonun TV uygulamasını kurduğu ya da sürümünü okuduğu son TV.
     @Published private(set) var installedTVApp: InstalledTVApp?
     private var tvAppCheckedAt: Date?
@@ -287,6 +291,8 @@ final class PhoneModel: ObservableObject {
     private var memoryGuard = MemoryGuard()
     /// Isı değişimi gözlemcisi (ProcessInfo.thermalStateDidChangeNotification); çeviri sürerken var.
     private var thermalObserver: NSObjectProtocol?
+    /// Android TV bekçisi kablosuz hata ayıklamanın yeni portuyla açtı (#1757): kayıt güncellenir.
+    private var androidTVPortObserver: NSObjectProtocol?
     /// Son günlüğe yazılan ısı basamağı (`ReadPace.thermalLine`).
     private var loggedThermal: Int?
     /// Uygulama çeviri sürerken arka plana geçti (ana ekran, kilit, Resim içinde resim): o an. Öne dönünce süre yazılır.
@@ -1192,6 +1198,7 @@ final class PhoneModel: ObservableObject {
                     elapsed = 0
                     lastMB = SessionHealth.footprintMB()
                     self.writeHealth()
+                    self.writeMemoryBreakdown()
                     continue
                 }
                 let memory = SessionHealth.footprintMB()
@@ -1244,6 +1251,22 @@ final class PhoneModel: ObservableObject {
         var mark = SessionHealth.loadMark(defaults) ?? SessionHealth.Mark(startedAt: startedAt)
         mark.lastLine = text
         SessionHealth.saveMark(mark, defaults)
+    }
+
+    /// Sağlık satırının yanında bellek dökümü (CS-U6WG2E: PS5 1080p GTA 6'da bellek 1,5-2 saatte 2 GB'a birikiyor,
+    /// bellek koruması düşüremiyor): malloc, grafik/medya/sinir defterleri, IOSurface, en büyük bölgeler, çözücü/okuma/PiP
+    /// kuyrukları (`MemoryBreakdown`). Bölgeler gezildiği için ölçüm arka planda; davranış değişmez.
+    private func writeMemoryBreakdown() {
+        let decodes = session?.pendingDecodes
+        let reads = ReadQueue.shared.backlogText
+        let pip = backgroundPiP && BackgroundPiP.isSupported ? BackgroundPiP.shared.memoryState : nil
+        Task.detached(priority: .utility) {
+            var dump = MemoryBreakdown.measure()
+            dump.decodePending = decodes
+            dump.readQueue = reads
+            dump.pip = pip
+            RemotePlayLog.write("Sağlık: \(dump.line)")
+        }
     }
 
     private func markBackground(_ background: Bool) {
@@ -1322,6 +1345,12 @@ final class PhoneModel: ObservableObject {
         hostPcDrift = nil
         lgDevModeExpired = false
         let generation = keeperGeneration
+        if androidTVPortObserver == nil {
+            androidTVPortObserver = NotificationCenter.default.addObserver(forName: .androidTVPortChanged, object: nil, queue: .main) { [weak self] note in
+                guard let host = note.userInfo?["host"] as? String, let port = note.userInfo?["port"] as? UInt16 else { return }
+                MainActor.assumeIsolated { self?.androidTVPortChanged(host: host, port: port) }
+            }
+        }
         let keeper = services.makeKeeper(tv: tv, key: store.load(String.self, for: StoreKey.tvKey), params: ["server": serverAddress(for: tv), "key": server.accessKey],
                                          appConnected: { server.tvConnectedOrPairing }, onMoved: { [weak self] moved in
             Task { @MainActor in self?.tvMoved(to: moved) }
@@ -1449,6 +1478,35 @@ final class PhoneModel: ObservableObject {
         } else {
             keeper?.stop()
             keeper = nil
+        }
+    }
+
+    /// Kayıtlı Android TV'nin adresi dışından TV uygulaması bağlandı (CS-SZ4Q7R: modem TV'ye .101 vermiş, eski .100'ü PS5
+    /// almıştı; kayıtlı adreste ADB reddedildiği için TV ağda hiç aranmıyordu). Son dakikalarda kayıtsız tek adresten
+    /// bağlantı geldiyse ve aynı Android TV olduğu doğrulanırsa kayıt o adrese taşınır. Mac, Windows ve Android ile aynı
+    /// kural (`AndroidTVFollow`).
+    func followAndroidTV(from host: String, version: String) {
+        let reporter = host.trimmingCharacters(in: .whitespaces)
+        let saved: LGTV? = if let tv, tv.brand == .androidTV { tv }
+            else if let installed = installedTVApp, installed.brand == .androidTV { LGTV(name: "Android TV", host: installed.host, brand: .androidTV) }
+            else { nil }
+        guard AndroidTVFollow.worthChecking(saved: saved, reporter: reporter, recentOthers: androidTVFollow.note(reporter)),
+              androidTVFollow.due(reporter), let saved else { return }
+        let find = findMovedAndroidTV
+        Task { [weak self] in
+            guard let (moved, how) = await find(saved, reporter), let self else { return }
+            // Arada kayıt değiştiyse (eşleşme kaldırıldı, başka TV seçildi) eski kayıt için taşınmaz.
+            let current = self.tv?.brand == .androidTV ? self.tv?.host : self.installedTVApp?.host
+            guard current == saved.host else { return }
+            let line = AndroidTVFollow.movedLine(from: saved.host, to: moved.host, how: how)
+            InstallLog.shared.write(line)
+            SubtitleLog.write(line)
+            if self.tv?.brand == .androidTV {
+                self.tvMoved(to: moved)
+            } else if let installed = self.installedTVApp {
+                self.saveInstalledTVApp(InstalledTVApp(brand: installed.brand, host: moved.host, port: installed.port, version: installed.version))
+            }
+            self.tvAppReported(version, from: reporter)
         }
     }
 
@@ -2840,6 +2898,8 @@ final class PhoneModel: ObservableObject {
             }
             lastOtherTVReport = host
             tvAppMissing = false
+            // Android TV yeni adres almış olabilir: aynı TV ise kayıt taşınır, bildirim yeniden işlenir (#1757).
+            followAndroidTV(from: host, version: version)
             return
         }
         // Kayıtlı TV'nin uygulaması bağlandı: TV'de kurulu.
@@ -2948,6 +3008,13 @@ final class PhoneModel: ObservableObject {
         }
         if tvAppUpdate?.brand == .samsung, SamsungAppKnowledge.sameHost(tvAppUpdate?.host, host) { tvAppUpdate = nil }
         if let tv, tv.brand == .samsung, SamsungAppKnowledge.sameHost(tv.host, host) { tvAppMissing = true }
+    }
+
+    /// Bekçi kayıtlı kablosuz hata ayıklama portu reddedince ağda bulduğu yeni portla TV uygulamasını açtı (#1757,
+    /// CS-DS23XU): sonraki açma, sürüm denetimi ve güncelleme yeni porta gider. Mac, Windows ve Android ile aynı.
+    func androidTVPortChanged(host: String, port: UInt16) {
+        guard let installed = installedTVApp, installed.brand == .androidTV, installed.host == host, installed.port != port else { return }
+        saveInstalledTVApp(InstalledTVApp(brand: installed.brand, host: host, port: port, version: installed.version))
     }
 
     private func saveInstalledTVApp(_ value: InstalledTVApp) {

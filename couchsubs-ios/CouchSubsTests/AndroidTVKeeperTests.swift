@@ -118,6 +118,42 @@ final class AndroidTVKeeperTests: XCTestCase {
         XCTAssertTrue(logged.all[0].contains("açılamadı"))
     }
 
+    /// #1757 (CS-JQE8YD, CS-DS23XU): TV yeniden başlayınca kablosuz hata ayıklamanın portu değişti (41153 → 38981). Kayıtlı
+    /// port reddedince ağda bulunan yeni portla hemen açılır, günlüğe yazılır ve kayıt güncellenir.
+    func testFollowsTheChangedWirelessDebuggingPort() async {
+        let opened = Calls(), logged = Calls(), saved = Calls()
+        let keeper = AndroidTVKeeper(host: "192.168.1.101", port: 41153, server: "http://192.168.1.102:8787", appConnected: { false },
+                                     relaunchInterval: 0,
+                                     open: { host, port, _, _ in
+                                         opened.add("\(host):\(port)")
+                                         guard port == 38981 else { throw AndroidInstallFailure(error: .unreachable, detail: "ECONNREFUSED") }
+                                         return "Starting"
+                                     }, log: { logged.add($0) },
+                                     followPort: { host, port in host == "192.168.1.101" && port == 41153 ? 38981 : nil },
+                                     onPortChanged: { saved.add("\($0)") })
+        keeper.tick()
+        await keeper.afterTick()
+        XCTAssertEqual(opened.all, ["192.168.1.101:41153", "192.168.1.101:38981"])
+        XCTAssertEqual(saved.all, ["38981"])
+        XCTAssertTrue(logged.all.contains("kablosuz hata ayıklama portu değişti: 41153 → 38981"))
+    }
+
+    /// Yeni portla açılamazsa (eşleşme yok) kayıt değişmez; ağda başka port yoksa yeniden aranmaz.
+    func testChangedPortIsNotSavedWhenOpeningFails() async {
+        let saved = Calls(), lookups = Calls()
+        let keeper = AndroidTVKeeper(host: "192.168.1.101", port: 41153, server: "http://192.168.1.102:8787", appConnected: { false },
+                                     relaunchInterval: 0,
+                                     open: { _, port, _, _ in
+                                         throw AndroidInstallFailure(error: port == 38981 ? .notApproved : .unreachable, detail: "-")
+                                     }, log: { _ in },
+                                     followPort: { _, port in lookups.add("\(port)"); return port == 41153 ? 38981 : nil },
+                                     onPortChanged: { saved.add("\($0)") })
+        keeper.tick()
+        await keeper.afterTick()
+        XCTAssertEqual(saved.all, [])
+        XCTAssertEqual(lookups.all, ["41153"])
+    }
+
     /// Açılamamanın nedeni ana ekranda söylenir: hata ayıklama kapalı/ulaşılamıyor ile izin onaylanmadı ayrı.
     func testReportsWhyTheAppCouldNotBeOpened() {
         let results = Calls()

@@ -133,6 +133,9 @@ android {
         buildConfig true
     }
     sourceSets.main.assets.srcDirs += layout.buildDirectory.dir('generated/couchsubs-assets')
+    // Yazı tanıma harf karışması onarımının bilinen sözcük listesi (OcrLetters.knownWords): Mac ve Windows'la aynı dosya,
+    // Java kaynağı olarak paketlenir (birim testlerinde de okunur).
+    sourceSets.main.resources.srcDirs += "$repoRoot/core/Sources/CouchSubsCore/Resources/ocr"
     // Paketler ücretsiz ve her derlemede uygulamayla gelir (dokuz paket ~27 MB); sunucudan yalnız yenileri ve güncellemeleri iner.
     sourceSets.main.assets.srcDirs += layout.buildDirectory.dir('generated/couchsubs-packs')
     // Telefondan TV kurulumu ve güncellemesi: imzasız Samsung paketi (her derlemede kaynaktan, yani hep en yenisi);

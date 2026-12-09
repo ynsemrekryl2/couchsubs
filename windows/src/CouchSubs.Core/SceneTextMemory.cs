@@ -12,7 +12,8 @@ namespace CouchSubs.Core;
 /// mesaj altyazı olarak çevriliyordu; sola yaslı sohbet mesajı bir karede "menü açıklaması" sayılıp ötekinde çevriliyordu.
 /// Güvenilir nedenle (<see cref="Remembers"/>) atılan satırlar <see cref="HoldMs"/> boyunca hatırlanır; okumadaki satır
 /// onlardan birine <see cref="Similarity"/> oranında benziyorsa altyazı bloğu seçilmeden çıkarılır. Kamerayla kayan yazı,
-/// düşük güven, ortadaki kısa satır, ürün yazısı ve menü listesi hatırlanmaz; <see cref="MinLetters"/> harften kısa satır
+/// düşük güven, ortadaki kısa satır, ürün yazısı ve menü listesi hatırlanmaz (ortadaki rozet sözcüğü hatırlanır, bkz.
+/// <see cref="BadgeSimilarity"/>); <see cref="MinLetters"/> harften kısa satır
 /// ne hatırlanır ne çıkarılır, <see cref="ExactLetters"/> harften kısa satır yalnız harfleri birebir aynıysa çıkarılır;
 /// konuşan adlı satır hiç çıkarılmaz; eğik satır (tabela) diye hatırlanan satırın sözcük yerleriyle yatay ölçülen okunuşu
 /// çıkarılmaz (beta.112, Mafia: "me in San Celeste" zincirleme atılıyordu); süre her atılışta tazelenir. Mac/iPhone (SceneTextMemory.swift) ve Android
@@ -53,8 +54,16 @@ public sealed class SceneTextMemory
     private static readonly HashSet<string> Remembered =
     [
         SceneText.SignReason, SceneText.NumberReason, SceneText.PlateNumberReason, SceneText.MenuItemReason,
-        SceneText.TiltedReason, InkTone.Reason, Reading.OffBandReason, PhoneReason,
+        SceneText.TiltedReason, InkTone.Reason, Reading.OffBandReason, PhoneReason, SceneText.BadgeReason,
     ];
+
+    /// <summary>
+    /// Rozet sözcüğü (<see cref="SceneText.BadgeWord"/>) olarak hatırlanan satır yalnız yine rozet biçimli okunuşla, baştaki/
+    /// sondaki noktalama ve kırıntı atılmış sözcükleri en az bu oranda benzerse çıkarılır (#1777: "Carbonizzare" rozeti
+    /// "Carbonierare!", "Cartonizzare!", "Carbonizzare L" diye okunuyordu; her atılan okunuş da hatırlanır). Rozet okunuşu
+    /// bloğun kalanını götürmez (rozet altyazıyla aynı bloğa düşebiliyor). Mac/iPhone (badgeSimilarity) ve Android aynı.
+    /// </summary>
+    public const double BadgeSimilarity = 0.6;
 
     private sealed record Entry(string Text, string Reason, long SeenAt);
 
@@ -86,6 +95,13 @@ public sealed class SceneTextMemory
         if (!Remembers(reason)) return;
         foreach (var line in lines)
         {
+            if (reason == SceneText.BadgeReason)
+            {
+                if (SceneText.BadgeWord(line) is not { } word) continue;
+                entries.RemoveAll(entry => entry.Text == word);
+                entries.Add(new Entry(word, reason, time));
+                continue;
+            }
             var key = TextMatch.Normalize(line);
             if (!IsLongEnough(key) && !(reason == PhoneReason && Letters(key).Length >= PhoneLetters)) continue;
             entries.RemoveAll(entry => entry.Text == key);
@@ -117,8 +133,10 @@ public sealed class SceneTextMemory
             }
         if (removed.Count == 0) return reading;
         if (area is { } place)
-            foreach (var block in Reading.Blocks(reading.Lines.Where(line => line.Box is not null), place))
+            foreach (var whole in Reading.Blocks(reading.Lines.Where(line => line.Box is not null), place))
             {
+                // Rozet okunuşu bloğun kalanını götürmez: rozet altyazıyla aynı bloğa düşebiliyor (#1777).
+                var block = whole.Where(line => !(reasons.TryGetValue(line, out var why) && why == SceneText.BadgeReason)).ToList();
                 var gone = block.Where(reasons.ContainsKey).ToList();
                 if (gone.Count == 0 || gone.Count == block.Count) continue;
                 // Konuşan adlı satırın bloğu konuşmadır; bloğu oyunun altyazısının okunduğu yükseklikteyse altyazıdır.
@@ -163,9 +181,15 @@ public sealed class SceneTextMemory
                 if (entries[i].Reason == PhoneReason && Letters(entries[i].Text) == letters) return entries[i];
             return null;
         }
+        var badge = SceneText.BadgeWord(text);
         for (var i = entries.Count - 1; i >= 0; i--)
         {
             var entry = entries[i];
+            if (entry.Reason == SceneText.BadgeReason)
+            {
+                if (badge is not null && TextMatch.IsSimilar(badge, entry.Text, BadgeSimilarity)) return entry;
+                continue;
+            }
             var other = Letters(entry.Text);
             var same = letters.Length < ExactLetters || other.Length < ExactLetters
                 ? letters == other

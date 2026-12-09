@@ -633,6 +633,22 @@ struct LGInstallSection: View {
         return !target.isEmpty && LGKeys.load(target) != nil
     }
 
+    /// Kur düğmesi neden basılamıyor (Android LgInstallScreen ile aynı kural); basılabiliyorsa nil.
+    private var installBlock: LGInstallBlock? {
+        LGInstallBlock.reason(working: phase.isWorking, host: host,
+                              isPhoneAddress: NetworkAddress.isOwnAddress(host, own: phoneAddress(near: nil)),
+                              passphrase: passphrase, hasKey: hasKey)
+    }
+
+    static func blockText(_ block: LGInstallBlock?) -> String? {
+        switch block {
+        case .noAddress: TVText.lgBlockAddress
+        case .phoneAddress: TVText.addressIsPhone
+        case .passphrase: TVText.lgBlockPassphrase
+        case .working, nil: nil
+        }
+    }
+
     var body: some View {
         InstallIntro(body1: TVText.lgBody, note: TVText.lgSupported)
         InstallListTitle(text: TVText.lgTvs, searching: candidates == nil)
@@ -669,9 +685,18 @@ struct LGInstallSection: View {
             if phase.isDone {
                 Button(TVText.goHome, action: onDone).buttonStyle(.mobilePrimary)
             } else {
-                Button(phase == .idle || phase.isWorking ? TVText.button : TVText.retry) { install() }
-                    .buttonStyle(.mobilePrimary)
-                    .disabled(phase.isWorking || host.trimmingCharacters(in: .whitespaces).isEmpty || (passphrase.isEmpty && !hasKey))
+                // Düğme pasifse nedeni altında yazılır (#1788): kullanıcı düğmenin neden basılmadığını göremiyordu. Tek
+                // görünüm (VStack): Group'un .task'ı her çocukta ayrı çalışırdı.
+                let block = installBlock
+                VStack(spacing: Mobile.Space.gap) {
+                    Button(phase == .idle || phase.isWorking ? TVText.button : TVText.retry) { install() }
+                        .buttonStyle(.mobilePrimary)
+                        .disabled(block != nil)
+                    if let text = Self.blockText(block) {
+                        Text(verbatim: text).font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
+                            .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                    }
+                }
             }
         }
             .task { await search() }

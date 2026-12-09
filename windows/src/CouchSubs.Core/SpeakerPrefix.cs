@@ -26,7 +26,7 @@ public static partial class SpeakerPrefix
     private static partial Regex Pattern();
 
     /// <summary>Büyük harfle başlayıp iki noktayla biten ama ad olmayan oyun başlıkları (SubtitleSegmenter ile aynı).</summary>
-    private static readonly HashSet<string> NotNames =
+    internal static readonly HashSet<string> NotNames =
     [
         "note", "warning", "tip", "hint", "objective", "objectives", "quest", "goal", "new", "reward", "rewards",
         "location", "chapter", "mission", "task", "tutorial", "update", "info", "status", "level", "controls",
@@ -85,6 +85,15 @@ public static partial class SpeakerPrefix
         }
         return text;
     }
+
+    /// <summary>
+    /// Her satırın başındaki konuşan adı atılmış metin ("Satipo: A friend of yours?" → "A friend of yours?"); adsız satır
+    /// olduğu gibi kalır, tek başına okunan ad satırı ("Satipo:") boşalır. Windows yazım denetimi (WindowsSpellCheck)
+    /// için: oyunun uydurma adları ("Satipo", "Sunee") sözlükte yok, satır başındaki ad bozuk okuma sayılıp temiz altyazı
+    /// bekletiliyor, sonra atılıyordu (GitHub #1782).
+    /// </summary>
+    public static string WithoutNames(string text) =>
+        string.Join("\n", text.Split('\n').Select(line => Parse(line)?.Body ?? (NameOnly(line) is null ? line : "")));
 
     /// <summary>Ad uzunluğu aşılmamış ve tek sözcükse oyun başlığı ("Note", "Objective") değil.</summary>
     private static bool IsName(string name) =>

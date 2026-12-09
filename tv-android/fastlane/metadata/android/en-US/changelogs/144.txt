@@ -1,0 +1,1 @@
+0.9.141: The TV app slows down when it reopens the subtitle connection too often, and the overlay comes back if Android TV closes it in the background.

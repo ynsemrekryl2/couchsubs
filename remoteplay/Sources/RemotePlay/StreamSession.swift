@@ -523,6 +523,20 @@ public enum DisconnectReason: Equatable, Sendable {
         "Failed to receive session request response",
     ]
 
+    /// chiaki-takion-thread-end.patch: Takion'un okuma iş parçacığı akış sürerken soket hatasıyla bitti (PS5 UDP kapısını
+    /// kapattı: "Connection refused"). Oturum artık `.network` ile hemen biter; eskiden 11-16 sn kapalı sokete
+    /// "Bad file descriptor" ile kalp atışı gönderip 15 sn'lik görüntü bekçisini bekliyordu (GitHub #1752, CS-A246EU).
+    /// Ağ kopması değilse ya da metin yamadan gelmiyorsa nil (Windows ve Android'de aynı satır).
+    static func takionClosedLine(_ reason: DisconnectReason, remoteText: String?) -> String? {
+        let prefix = "Takion closed: "
+        guard reason == .network, let text = remoteText, text.hasPrefix(prefix) else { return nil }
+        var detail = text.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+        guard !detail.isEmpty else { return nil }
+        if detail == "10054" || detail == "10061" { detail = "Connection refused" }
+        let closed = detail.caseInsensitiveCompare("Connection refused") == .orderedSame
+        return "PS5 akışı \(closed ? "kapattı" : "kesildi") (\(detail)), hemen yeniden bağlanılıyor"
+    }
+
     /// Oturum isteği bilinmeyen nedenle düştüyse günlükten anlaşılan neden kullanılır. Günlükte neden yoksa (PS5'in
     /// yanıtı okunamadı) PS5 oturumu başlatmamıştır: anlamsız İngilizce metin yerine `.rejected(nil)`.
     init(quit: ChiakiQuitReason, sessionRequestHint hint: DisconnectReason?, remoteText: String? = nil) {
@@ -712,6 +726,12 @@ public final class StreamSession: @unchecked Sendable {
     /// autorelease eder, kuyruk hiç boşalmadan döndüğünde havuz boşaltılmayabiliyordu.
     private let decodeQueue = DispatchQueue(label: "couchsubs.decode", autoreleaseFrequency: .workItem)
     private var decoder = H264FrameDecoder()
+    /// Çözme kuyruğuna verilip henüz bitmemiş kare (bellek dökümü, CS-U6WG2E): kuyruk sınırsız; çözücü gelen kareye
+    /// yetişemezse her kare örneğiyle birlikte birikir.
+    private let backlogLock = NSLock()
+    private var backlog = 0
+    /// Görüntü çözücü kuyruğunda bekleyen (ve süren) kare sayısı.
+    public var decodeBacklog: Int { backlogLock.withLock { backlog } }
     private var throttle = FrameThrottle(minInterval: 1.0 / 20)
     private var policy = ReconnectPolicy()
     /// Dinlenmedeki PS5 yalnız çeviri başlarken uyandırılır (yalnız `queue`).
@@ -987,8 +1007,9 @@ public final class StreamSession: @unchecked Sendable {
                 }
             }
         case CHIAKI_EVENT_QUIT:
-            let reason = DisconnectReason(quit: event.quit.reason, sessionRequestHint: sessionRequestHint,
-                                          remoteText: event.quit.reason_str.map { String(cString: $0) })
+            let remoteText = event.quit.reason_str.map { String(cString: $0) }
+            let reason = DisconnectReason(quit: event.quit.reason, sessionRequestHint: sessionRequestHint, remoteText: remoteText)
+            if let line = DisconnectReason.takionClosedLine(reason, remoteText: remoteText) { RemotePlayLog.write(line) }
             queue.async { [weak self] in
                 // Eski bir oturumun (ör. reconnectNow ile kapatılanın) kapanma olayı yeni oturumu etkilemez.
                 guard let self, self.box?.generation == eventGeneration else { return }
@@ -1107,8 +1128,10 @@ public final class StreamSession: @unchecked Sendable {
     /// Her kare çözülür (sonraki kareler öncekilere dayanır); görüntü saniyede en çok 20 kez üretilir.
     /// Okuma meşgulken gelen kareler zaten atlanır; sık kare, altyazının erken ve eksiksiz yakalanmasını sağlar.
     fileprivate func ingest(_ sample: Data) {
+        backlogLock.withLock { backlog += 1 }
         decodeQueue.async { [weak self] in
             guard let self else { return }
+            defer { self.backlogLock.withLock { self.backlog -= 1 } }
             let wanted = self.throttle.shouldPass()
             if let image = self.decoder.decode(annexB: sample, makeImage: wanted), wanted {
                 self.watch { $0.picture() }

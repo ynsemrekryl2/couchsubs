@@ -296,7 +296,7 @@ class MenuScreenTextTest {
         assertEquals("#191919", first[1].surface!!.background)
         // Harf düzeni korunur: her sözcüğü büyük harfle başlayan özgün ("Photo Studio") Türkçede de öyle; hepsi arayüz
         // sözlüğünden, çevirmene gidilmez.
-        assertEquals(listOf("Harita", "Oyun", "Dükkân", "Yardım", "Fotoğraf Stüdyosu", "Ayarlar"), first.map { it.translation })
+        assertEquals(listOf("Harita", "Oyun", "Mağaza", "Yardım", "Fotoğraf Stüdyosu", "Ayarlar"), first.map { it.translation })
         assertEquals(0, engine.requests)
         val requests = engine.requests
         // Seçim bir alt satıra kayar: çeviri yeniden istenmez, yalnız renkler gider.

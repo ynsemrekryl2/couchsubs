@@ -48,6 +48,10 @@ public partial class MainView : UserControl
         // Uzun pencerede perde boş yüksekliği doldurur (sol sütun en az 2/3, en çok %70), kalan boşlukta içerik cam
         // çubukların arasında dikeyde ortalanır (Mac HomeStage.leftWidth).
         Page.SizeChanged += (_, _) => FitStage();
+        // Sağ sütun en az perde + düğmeler kadar; Canlı Akış listesi kalan yüksekliği doldurur (en az 200), bildirimler
+        // uzayınca sütun sayfayla birlikte büyür ve liste kesilmez.
+        foreach (var part in new FrameworkElement[] { Stage, Tiles, Notices, ProblemCard, FeedCard })
+            part.SizeChanged += (_, _) => FitRight();
         Loaded += (_, _) =>
         {
             connectionWatch.Start();
@@ -144,9 +148,40 @@ public partial class MainView : UserControl
         var free = Page.ActualHeight - inset.Top - inset.Bottom - 2 * gap;
         var fill = (free - Sp.V("m") - Palette.Size["button"]) * 16 / 9;
         var left = Math.Floor(Math.Min(Math.Max(total * 2 / 3, fill), total * 0.7));
+        // Keep enough room for both the preview controls and two status tiles.
+        var stacked = total < 900;
+        Grid.SetColumnSpan(Stage, stacked ? 3 : 1);
+        Grid.SetRow(Right, stacked ? 1 : 0);
+        Grid.SetColumn(Right, stacked ? 0 : 2);
+        Grid.SetColumnSpan(Right, stacked ? 3 : 1);
+        Right.Margin = new Thickness(0, stacked ? gap : 0, 0, 0);
+        this.stacked = stacked;
         Body.ColumnDefinitions[0].Width = new GridLength(Math.Max(0, left));
         Body.ColumnDefinitions[2].Width = new GridLength(1, GridUnitType.Star);
-        Body.MinHeight = Math.Max(0, free);
+        FitRight();
+    }
+
+    private bool stacked;
+
+    /// <summary>Yan yanayken sağ sütun perde kadar uzun; Canlı Akış listesi karolar, bildirimler ve kart başlığından kalan
+    /// yüksekliği alır (en az 200). Alt alta dizilince liste 200'de kalır, sayfa kayar.</summary>
+    private void FitRight()
+    {
+        const double least = 200;
+        var stage = stacked ? 0 : Stage.ActualHeight;
+        if (Math.Abs(Right.MinHeight - stage) > 0.5) Right.MinHeight = stage;
+        var room = least;
+        if (!stacked && FeedCard.Visibility == Visibility.Visible)
+        {
+            var others = Tiles.ActualHeight + Tiles.Margin.Top + Tiles.Margin.Bottom
+                + Notices.ActualHeight + Notices.Margin.Top + Notices.Margin.Bottom
+                + (ProblemCard.Visibility == Visibility.Visible ? ProblemCard.ActualHeight + ProblemCard.Margin.Top + ProblemCard.Margin.Bottom : 0);
+            // Kart çerçevesi, başlık, sayılar ve ayraç: listenin karttaki üst kenarı + alt iç boşluk ve kenarlık.
+            var chrome = FeedScroll.TranslatePoint(new System.Windows.Point(0, 0), FeedCard).Y
+                + FeedCard.Padding.Bottom + FeedCard.BorderThickness.Bottom;
+            room = Math.Max(least, Math.Floor(stage - others - chrome));
+        }
+        if (Math.Abs(FeedScroll.MaxHeight - room) > 0.5) FeedScroll.MaxHeight = room;
     }
 
     /// <summary>Kayıt arka planda hazırlanır; hazır olunca arayüz iş parçacığında gösterilir.</summary>
@@ -182,6 +217,7 @@ public partial class MainView : UserControl
         var text = Localizer.Current;
         if (notesVersion is not null && notesVersion != controller.UpdateVersion)
         {
+            NotesScroll.ScrollToTop();
             UpdateNotes.IsExpanded = false;
             UpdateNotesText.Inlines.Clear();
             notesVersion = null;
@@ -195,6 +231,20 @@ public partial class MainView : UserControl
         var problem = controller.UpdateError ?? controller.UpdateHint;
         UpdateErrorText.Text = problem ?? "";
         UpdateErrorText.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnNotesWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (e.Delta > 0 && NotesScroll.VerticalOffset > 0 ||
+            e.Delta < 0 && NotesScroll.VerticalOffset < NotesScroll.ScrollableHeight)
+            return;
+
+        // At either edge, let the home page handle the next wheel step.
+        e.Handled = true;
+        Page.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+        {
+            RoutedEvent = MouseWheelEvent
+        });
     }
 
     private async void OnUpdateNotesExpanded(object sender, RoutedEventArgs e)

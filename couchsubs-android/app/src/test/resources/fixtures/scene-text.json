@@ -2602,6 +2602,182 @@
     }
    ],
    "subtitle": "Applies boosted colors on trails to assist\nwith visibility and colorblindness."
+  },
+  {
+   "name": "#1777 GTA 6 araç rozeti ortada sondaki ünlemle okununca çevrilmez (\"Carbonierare!\")",
+   "lines": [
+    {
+     "text": "Carbonierare!",
+     "box": [
+      0.45,
+      0.31,
+      0.55,
+      0.37
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": ""
+  },
+  {
+   "name": "#1777 GTA 6 araç rozeti ortada noktayla okununca çevrilmez (\"Carbonierare.\")",
+   "lines": [
+    {
+     "text": "Carbonierare.",
+     "box": [
+      0.45,
+      0.31,
+      0.55,
+      0.37
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": ""
+  },
+  {
+   "name": "#1777 GTA 6 araç rozeti ortada kırıntı ve ünlemle okununca çevrilmez (\"Carbonizzare L!\")",
+   "lines": [
+    {
+     "text": "Carbonizzare L!",
+     "box": [
+      0.45,
+      0.31,
+      0.55,
+      0.37
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": ""
+  },
+  {
+   "name": "#1777 GTA 6 araç rozeti ortada iki ünlemle okununca çevrilmez (\"Carbonianare!!\")",
+   "lines": [
+    {
+     "text": "Carbonianare!!",
+     "box": [
+      0.45,
+      0.31,
+      0.55,
+      0.37
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": ""
+  },
+  {
+   "name": "#1777 ortadaki kısa ünlem konuşması kalır (\"Hey!\")",
+   "lines": [
+    {
+     "text": "Hey!",
+     "box": [
+      0.45,
+      0.31,
+      0.55,
+      0.37
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": "Hey!"
+  },
+  {
+   "name": "#1777 ortadaki ad seslenmesi kalır (\"Jason!\")",
+   "lines": [
+    {
+     "text": "Jason!",
+     "box": [
+      0.45,
+      0.31,
+      0.55,
+      0.37
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": "Jason!"
+  },
+  {
+   "name": "#1777 ortadaki kısa soru kalır (\"What?!\")",
+   "lines": [
+    {
+     "text": "What?!",
+     "box": [
+      0.45,
+      0.31,
+      0.55,
+      0.37
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": "What?!"
+  },
+  {
+   "name": "#1777 ortadaki sözlükteki uzun sözcük kalır (\"Absolutely!\")",
+   "lines": [
+    {
+     "text": "Absolutely!",
+     "box": [
+      0.45,
+      0.31,
+      0.55,
+      0.37
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": "Absolutely!"
+  },
+  {
+   "name": "#1777 ortadaki uzatılmış sözcük kalır (\"Noooooooo!\")",
+   "lines": [
+    {
+     "text": "Noooooooo!",
+     "box": [
+      0.45,
+      0.31,
+      0.55,
+      0.37
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": "Noooooooo!"
+  },
+  {
+   "name": "#1777 ortadaki gülme kalır (\"Hahahahaha!\")",
+   "lines": [
+    {
+     "text": "Hahahahaha!",
+     "box": [
+      0.45,
+      0.31,
+      0.55,
+      0.37
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": "Hahahahaha!"
+  },
+  {
+   "name": "#1777 ortadaki iki sözcüklük konuşma kalır (\"Everybody, down!\")",
+   "lines": [
+    {
+     "text": "Everybody, down!",
+     "box": [
+      0.45,
+      0.31,
+      0.55,
+      0.37
+     ],
+     "confidence": 1.0
+    }
+   ],
+   "subtitle": "Everybody, down!"
   }
  ]
 }

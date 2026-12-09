@@ -60,7 +60,7 @@ class SceneTextMemoryTest {
     fun rememberedReasonsMatchTheGate() {
         for (reason in listOf(SceneText.SIGN_REASON, SceneText.NUMBER_REASON, SceneText.PLATE_NUMBER_REASON,
             SceneText.MENU_ITEM_REASON, SceneText.TILTED_REASON, InkTone.REASON, Reading.OFF_BAND_REASON,
-            SceneTextMemory.PHONE_REASON)) {
+            SceneTextMemory.PHONE_REASON, SceneText.BADGE_REASON)) {
             assertTrue(reason, SceneTextMemory.remembers(reason))
         }
         for (reason in listOf(SceneMotion.REASON, PackageText.REASON, Reading.LIST_REASON, "karenin ortasında kısa satır")) {

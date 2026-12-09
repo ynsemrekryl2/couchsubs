@@ -6,7 +6,7 @@
   'use strict';
 
   // TV uygulamasının sürümü: appinfo.json, tv-tizen/config.xml ve tv-android/app/build.gradle ile aynı tutulur.
-  var APP_VERSION = '0.9.140';
+  var APP_VERSION = '0.9.141';
   var t = window.t;
   var config = window.COUCHSUBS_CONFIG || {};
   var platform = window.COUCHSUBS_PLATFORM;
@@ -420,7 +420,7 @@
       adoptAddress = address;
       if (address !== server || oldKey !== serverKey(address)) {
         save('server', address);
-        connect(address);
+        connect(address, 'params');
       } else if (eventSource && eventSource.readyState === 1) {
         learnServer(server);
       }
@@ -469,7 +469,7 @@
     setStatus('st-hdmi', hdmiText(port));
     shownPort = port;
     // Akış başka girişle açılmışsa bilgisayar/telefon yeni girişi öğrensin diye yeniden açılır (giriş değişince bir kez).
-    if (eventSource && server && streamPort !== port && !pausedByHidden && !demoRunning()) connectStream(server);
+    if (eventSource && server && streamPort !== port && !pausedByHidden && !demoRunning()) connectStream(server, 'hdmi');
     var statuses = {
       loading: ['loading', 'muted'],
       ready: ['videoReady', 'ok'],
@@ -3723,7 +3723,7 @@
     pairingFailed = false;
     notePairMiss(failure);
     clearTimeout(pairingTimer);
-    pairingTimer = setTimeout(function () { if (generation === connectionGeneration) connect(address); }, ms || PAIR_RETRY_MS);
+    pairingTimer = setTimeout(function () { if (generation === connectionGeneration) connect(address, 'pair-retry'); }, ms || PAIR_RETRY_MS);
   }
   // Eşleştirme kodu ve yönlendirmesi bekleme kutusunun dışında, her şeyin üstünde durur (X @Eaglaris, 20 Kas: Android
   // TV'de kod hiç görünmedi, bilgisayarda onaylayınca bağlandı). Kod bekleme kutusunun içindeydi; o kutu katman modunda
@@ -3746,8 +3746,10 @@
     try { xhr.open(method, address + path); xhr.timeout = 4000; xhr.send(); }
     catch (e) { finish(null); }
   }
-  function connect(address) {
+  // via: bağlantıyı açtıran yol (bkz. linkGate); "link storm" satırına yazılır.
+  function connect(address, via) {
     address = address.replace(/\/+$/, '');
+    via = via || 'connect';
     var generation = ++connectionGeneration;
     clearTimeout(pairingTimer);
     pairingActive = false;
@@ -3774,12 +3776,12 @@
         var asking = $('pairing').textContent;
         if (asking && asking !== t('pairRetry') && asking !== t('pairClosed')) notePairMiss('hello ' + status);
         scanForServer();
-        if (!hello) pairingTimer = setTimeout(function () { if (generation === connectionGeneration) connect(address); }, HELLO_RETRY_MS);
+        if (!hello) pairingTimer = setTimeout(function () { if (generation === connectionGeneration) connect(address, 'hello-retry'); }, HELLO_RETRY_MS);
         return;
       }
       // Do not restart discovery while waiting for human approval.
       cancelScan();
-      if (hello.auth !== 1) { connectStream(address); return; }
+      if (hello.auth !== 1) { connectStream(address, via); return; }
       var identities;
       try { identities = JSON.parse(load('server-identities') || '{}'); } catch (e) { identities = {}; }
       // Kimlik, /hello'daki kurulum kimliğidir (GitHub #425; bilgisayarı seçmek için de kullanılır).
@@ -3792,7 +3794,7 @@
       if (key) {
         pairRequest('GET', address, '/pair?validate=1&k=' + encodeURIComponent(key), function (result, status) {
           if (generation !== connectionGeneration) return;
-          if (result && result.state === 'valid') { remember(key); connectStream(address); }
+          if (result && result.state === 'valid') { remember(key); connectStream(address, via); }
           // Yanıt gelmedi (ağ bir an koptu, sunucu yeniden açılıyor): anahtar geçerli olabilir, boşuna onay istenmez.
           else if (!status) retryPairing(address, generation, 5000, 'validate 0');
           else beginPair();
@@ -3818,7 +3820,7 @@
             pairingFailed = true;
             pairMisses = 0;
             setPairing(t('pairClosed'));
-            pairingTimer = setTimeout(function () { if (generation === connectionGeneration) connect(address); }, 5000);
+            pairingTimer = setTimeout(function () { if (generation === connectionGeneration) connect(address, 'pair-closed'); }, 5000);
             return;
           }
           if (!ticket || !/^[A-Za-z0-9_-]{22}$/.test(ticket.id || '') || !/^[0-9]{6}$/.test(ticket.code || '')) {
@@ -3836,7 +3838,7 @@
             pairRequest('GET', address, '/pair?id=' + encodeURIComponent(ticket.id), function (result) {
               if (generation !== connectionGeneration) return;
               if (result && result.state === 'approved' && /^[A-Za-z0-9_-]{22}$/.test(result.key || '')) {
-                remember(result.key); setPairing(''); connectStream(address); return;
+                remember(result.key); setPairing(''); connectStream(address, 'pair-approved'); return;
               }
               // Reddedildi: Tamam beklenir. Süresi doldu ya da istek düştü: yeni istek gönderilir.
               if (result && result.state === 'expired') {
@@ -3852,10 +3854,72 @@
     });
   }
 
-  function connectStream(address) {
+  // --- Bağlantı fırtınası koruması (#1757) ---
+  // Android TV (AOSP) altyazı akışını saniyede ~20 kez açıp kapatıyordu; her bağlantı karşı tarafta "TV kapattı" ile
+  // bitiyor, TV'de "link drop" satırı yoktu (akışı kopmuş saymadan yeniden açan bir yol). 5 sn'de 3'ten çok akış
+  // açılacaksa sıradaki artan beklemeyle (1→2→4→8→15 sn) ertelenir; ertelenirken gelen istekler tek isteğe toplanır
+  // (en sonuncusu açılır). Akış STORM_CALM_MS açık kalınca bekleme sıfırlanır. Olağan yeniden bağlanma (5 sn'de bir,
+  // HDMI değişince bir kez) sınırın altında kalır. Günlüğe "link storm (N bağlantı/5 sn, açan yol: <yol>, …)".
+  var STORM_WINDOW_MS = 5000;
+  var STORM_MAX_OPENS = 3;
+  var STORM_STEPS_MS = [1000, 2000, 4000, 8000, 15000];
+  var STORM_CALM_MS = 30000;
+  var stormOpens = [];
+  var stormAsks = [];
+  var stormStep = 0;
+  var stormTimer = null;
+  var stormPending = null;
+
+  function stormCalm(now) {
+    if (stormStep && linkOpenedAt && now - linkOpenedAt >= STORM_CALM_MS) stormStep = 0;
+  }
+
+  // true: akış şimdi açılabilir. false: ertelendi, zamanı gelince connectStream yeniden çağrılır.
+  function linkGate(address, via) {
+    var now = Date.now();
+    stormCalm(now);
+    while (stormAsks.length && now - stormAsks[0] >= STORM_WINDOW_MS) stormAsks.shift();
+    while (stormOpens.length && now - stormOpens[0] >= STORM_WINDOW_MS) stormOpens.shift();
+    stormAsks.push(now);
+    if (stormTimer !== null) {
+      stormPending = { address: address, via: via, generation: connectionGeneration };
+      return false;
+    }
+    if (stormOpens.length < STORM_MAX_OPENS) {
+      stormOpens.push(now);
+      return true;
+    }
+    var wait = STORM_STEPS_MS[Math.min(stormStep, STORM_STEPS_MS.length - 1)];
+    stormStep++;
+    stormPending = { address: address, via: via, generation: connectionGeneration };
+    tvLog('link storm (' + stormAsks.length + ' bağlantı/5 sn, açan yol: ' + via + ', bekleme ' +
+      Math.round(wait / 1000) + ' sn)');
+    stormTimer = setTimeout(function () {
+      stormTimer = null;
+      var next = stormPending;
+      stormPending = null;
+      // Arada başka adrese bağlanma başladıysa (connect, /hello bekleniyor) eski istek bırakılır.
+      if (!next || next.generation !== connectionGeneration) return;
+      stormOpens.push(Date.now());
+      openStream(next.address);
+    }, wait);
+    return false;
+  }
+
+  function connectStream(address, via) {
     address = address.replace(/\/+$/, '');
+    via = via || 'stream';
     pairingActive = false;
     setPairing('');
+    if (pausedByHidden) {
+      server = address;
+      return;
+    }
+    if (!linkGate(address, via)) return;
+    openStream(address);
+  }
+
+  function openStream(address) {
     if (pausedByHidden) {
       server = address;
       return;
@@ -3900,7 +3964,7 @@
       if (linkOpenedAt) noteLinkDrop('stream error rs' + source.readyState);
       var failedGeneration = connectionGeneration;
       clearTimeout(pairingTimer);
-      pairingTimer = setTimeout(function () { if (failedGeneration === connectionGeneration) connect(address); }, 5000);
+      pairingTimer = setTimeout(function () { if (failedGeneration === connectionGeneration) connect(address, 'stream-error'); }, 5000);
       // Bağlantı kısa süre içinde geri gelmezse eski altyazı ekranda asılı kalmasın. Bir anlık kopma yazıyı silmez.
       diag.drops++;
       renderDiag();
@@ -3922,6 +3986,7 @@
       if (source !== eventSource) return;
       lastActivity = Date.now();
       pingSeen = true;
+      stormCalm(lastActivity);
       sendAck();
     });
     // Yeni bilgisayar/telefon akışın kimliğini bildirir; TV her ping'de alındı gönderir (bkz. sendAck).
@@ -3986,7 +4051,7 @@
       diag.drops++;
       renderDiag();
       pingSeen = false;
-      connect(server);
+      connect(server, closed ? 'watch-closed' : 'watch-silent');
     }
   }
 
@@ -4024,7 +4089,7 @@
       noteLinkDrop('ack failed ' + ACK_MISS_LIMIT + 'x');
       diag.drops++;
       renderDiag();
-      connect(server);
+      connect(server, 'ack-failed');
     }
     xhr.onload = function () {
       if (settled) return;
@@ -4036,7 +4101,7 @@
         noteLinkDrop('ack 404, sender dropped link');
         diag.drops++;
         renderDiag();
-        connect(server);
+        connect(server, 'ack-404');
         return;
       }
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -4565,7 +4630,7 @@
         // Aynı bilgisayarsa EventSource kendisi yeniden bağlanır; kapanıp vazgeçtiyse (CLOSED) yeniden kurulur.
         // Eşleştirme beklemiyor (ya da Tamam'ı beklemiyor) ve bağlantı da yoksa (bilgisayar kapalıyken /hello yanıtsız
         // kalmıştı) yeniden kurulur.
-        if (choice.address !== server || (eventSource ? eventSource.readyState === 2 : !pairingActive && !pairingFailed)) connect(choice.address);
+        if (choice.address !== server || (eventSource ? eventSource.readyState === 2 : !pairingActive && !pairingFailed)) connect(choice.address, 'scan');
         else if (fallback || idleServer) scheduleScan(FALLBACK_SCAN_MS);
       }
       pump();
@@ -4702,7 +4767,7 @@
   function resumeAfterHidden() {
     if (!pausedByHidden) return false;
     pausedByHidden = false;
-    if (server) connect(server);
+    if (server) connect(server, 'resume');
     return true;
   }
 
@@ -4724,7 +4789,7 @@
     diag.revived = (diag.revived || 0) + 1;
     renderDiag();
     noteLinkDrop(open ? 'revive, no ping' : 'revive, stream not open');
-    connect(server);
+    connect(server, 'revive');
   }
 
   // Son satır hâlâ geçerliyse (süresi dolmadı, "temizle" gelmedi) ve ekranda değilse kalan süresiyle yeniden çizilir.
@@ -4868,7 +4933,7 @@
     hidePanelTip();
     if (sourceTipShown()) hideSourceTip();
     else if (noPictureShown()) return;
-    else if (pairingFailed && server) connect(server);
+    else if (pairingFailed && server) connect(server, 'ok-click');
     else if ($('waiting').className !== 'hidden') startDemo();
     else if (!demoRunning()) togglePanel();
   });
@@ -4911,7 +4976,7 @@
     } else if (code === KEY.BLUE) {
       if (demoRunning()) stopDemo(); else startDemo();
     } else if (code === KEY.OK && pairingFailed && server) {
-      connect(server);
+      connect(server, 'ok-key');
     } else if (code === KEY.OK && $('waiting').className !== 'hidden') {
       startDemo();
     } else if (code === KEY.OK && !demoRunning()) {
@@ -4944,7 +5009,7 @@
       if (server && !pausedByHidden && !pairingActive && !demoRunning()) {
         diag.revived = (diag.revived || 0) + 1;
         renderDiag();
-        connect(server);
+        connect(server, 'relaunch');
         return;
       }
     }
@@ -4969,7 +5034,7 @@
   var address = initial.server || load('server') || config.server;
   applyParams(initial);
   if (!server) {
-    if (address) connect(address); else $('waiting').className = '';
+    if (address) connect(address, 'start'); else $('waiting').className = '';
   }
   if (!server) scanForServer();
   // Bekleme ekranı açıksa panel kendiliğinden açılmaz; yeşil tuşla açılabilir.

@@ -122,6 +122,22 @@ enum class DisconnectKind {
             return if (unreachableLines.any { line.contains(it) }) SessionState.Disconnected(NETWORK) else null
         }
 
+        /**
+         * chiaki-takion-thread-end.patch: Takion'un okuma iş parçacığı akış sürerken soket hatasıyla bitti (PS5 UDP kapısını
+         * kapattı: "Connection refused"). Oturum artık [NETWORK] ile hemen biter; eskiden 11-16 sn kapalı sokete
+         * "Bad file descriptor" ile kalp atışı gönderip 15 sn'lik görüntü bekçisini bekliyordu (GitHub #1752, CS-A246EU).
+         * Ağ kopması değilse ya da metin yamadan gelmiyorsa null (Mac/iPhone ve Windows'ta aynı satır).
+         */
+        fun takionClosedLine(kind: DisconnectKind, text: String?): String? {
+            val prefix = "Takion closed: "
+            if (kind != NETWORK || text == null || !text.startsWith(prefix)) return null
+            var detail = text.substring(prefix.length).trim()
+            if (detail.isEmpty()) return null
+            if (detail == "10054" || detail == "10061") detail = "Connection refused"
+            val closed = detail.equals("Connection refused", ignoreCase = true)
+            return "PS5 akışı ${if (closed) "kapattı" else "kesildi"} ($detail), hemen yeniden bağlanılıyor"
+        }
+
         /** Günlük satırlarından anlaşılan son neden (sonraki satır öncekinden daha yenidir). */
         fun sessionRequestHint(lines: List<String>): SessionState.Disconnected? =
             lines.mapNotNull(::sessionRequestHint).lastOrNull()
@@ -916,9 +932,14 @@ class StreamSession(
                     val state = hint
                         ?: if (general == DisconnectKind.OTHER && text == DisconnectKind.UNKNOWN_SESSION_REQUEST)
                             SessionState.Disconnected(DisconnectKind.REJECTED)
-                        else SessionState.Disconnected(general, text)
+                        // Ağ kopmasının metni (yamadaki "Takion closed: …") ekranda gösterilmez (Mac/iPhone ve Windows'ta da yok).
+                        else SessionState.Disconnected(general, if (general == DisconnectKind.NETWORK) null else text)
                     val kind = state.kind
                     Log.i(TAG, "Oturum kapandı: $kind ${state.detail.orEmpty()} $text")
+                    DisconnectKind.takionClosedLine(kind, text)?.let {
+                        Log.i(TAG, it)
+                        Backend.breadcrumb(it)
+                    }
                     // Bekçi değil libchiaki kapattı (PS5 ya da ağ); görüntünün son ana kadar gelip gelmediği nedeni ayırır.
                     watchdog.summary(SystemClock.elapsedRealtime())?.let {
                         val note = "PS5 oturumunu libchiaki kapattı ($kind); $it"

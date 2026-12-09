@@ -411,7 +411,7 @@ internal static partial class GamePhoneText
             {
                 var previous = run[^1];
                 var gapShare = flat && !home ? PhoneChat.BubbleGap : flat && EndsSentence(previous.Text) ? 0.65 : 1;
-                if (listed || BreaksBlock(Layout(previous), Layout(line), gapShare)) Finish();
+                if (listed || (BreaksBlock(Layout(previous), Layout(line), gapShare) && !Wraps(previous, line, gapShare))) Finish();
             }
             run.Add(line);
         }
@@ -550,6 +550,18 @@ internal static partial class GamePhoneText
         for (var position = 0; position < order.Count; position++)
             placed[order[position]] = placed[order[position]] with { Phone = placed[order[position]].Phone! with { Role = roles[position] } };
         return placed;
+    }
+
+    /// <summary>
+    /// Düz telefon ekranında ortalı satırın alt satıra sarılmış devamı (<see cref="PhoneChat.WrapsOnto"/>; boşluk dar): sola/sağa
+    /// hizalı olmasa da aynı parçadır. #1606: "Jason has notifications turned" / "off." ikiye bölünüp alttaki cevap seçeneği
+    /// sayılıyordu. Mac/iPhone ve Android ile aynı.
+    /// </summary>
+    private static bool Wraps(TextLine previous, TextLine next, double gapShare)
+    {
+        if (previous.PhoneBox is not { } a || next.PhoneBox is not { } b) return false;
+        var lineHeight = Math.Max(a.Bottom - a.Top, b.Bottom - b.Top);
+        return b.Top - a.Bottom <= lineHeight * gapShare && PhoneChat.WrapsOnto(previous.Text, a, next.Text, b);
     }
 
     private static bool EndsSentence(string text) => text.TrimEnd().LastOrDefault() is '.' or '!' or '?';

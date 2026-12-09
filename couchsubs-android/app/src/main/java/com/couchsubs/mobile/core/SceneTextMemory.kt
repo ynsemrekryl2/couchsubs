@@ -11,7 +11,7 @@ package com.couchsubs.mobile.core
  * olarak çevriliyordu; sola yaslı sohbet mesajı bir karede "menü açıklaması" sayılıp ötekinde çevriliyordu.
  * Güvenilir nedenle ([remembers]) atılan satırlar [HOLD_MS] boyunca hatırlanır; okumadaki satır onlardan birine
  * [SIMILARITY] oranında benziyorsa altyazı bloğu seçilmeden çıkarılır. Kamerayla kayan yazı, düşük güven, ortadaki kısa
- * satır, ürün yazısı ve menü listesi hatırlanmaz; [MIN_LETTERS] harften kısa satır ne hatırlanır ne çıkarılır,
+ * satır, ürün yazısı ve menü listesi hatırlanmaz (ortadaki rozet sözcüğü hatırlanır, bkz. [BADGE_SIMILARITY]); [MIN_LETTERS] harften kısa satır ne hatırlanır ne çıkarılır,
  * [EXACT_LETTERS] harften kısa satır yalnız harfleri birebir aynıysa çıkarılır; konuşan adlı satır hiç çıkarılmaz; eğik
  * satır (tabela) diye hatırlanan satırın sözcük yerleriyle yatay ölçülen okunuşu çıkarılmaz (beta.112, Mafia: "me in San
  * Celeste" zincirleme atılıyordu); süre
@@ -48,8 +48,16 @@ class SceneTextMemory {
 
         private val REMEMBERED = setOf(
             SceneText.SIGN_REASON, SceneText.NUMBER_REASON, SceneText.PLATE_NUMBER_REASON, SceneText.MENU_ITEM_REASON,
-            SceneText.TILTED_REASON, InkTone.REASON, Reading.OFF_BAND_REASON, PHONE_REASON,
+            SceneText.TILTED_REASON, InkTone.REASON, Reading.OFF_BAND_REASON, PHONE_REASON, SceneText.BADGE_REASON,
         )
+
+        /**
+         * Rozet sözcüğü ([SceneText.badgeWord]) olarak hatırlanan satır yalnız yine rozet biçimli okunuşla, baştaki/sondaki
+         * noktalama ve kırıntı atılmış sözcükleri en az bu oranda benzerse çıkarılır (#1777: "Carbonizzare" rozeti
+         * "Carbonierare!", "Cartonizzare!", "Carbonizzare L" diye okunuyordu; her atılan okunuş da hatırlanır). Rozet okunuşu
+         * bloğun kalanını götürmez (rozet altyazıyla aynı bloğa düşebiliyor). Mac/iPhone (badgeSimilarity) ve Windows aynı.
+         */
+        const val BADGE_SIMILARITY = 0.6
 
         /** Bu nedenle atılan satır hatırlanır mı. */
         fun remembers(reason: String) = reason in REMEMBERED
@@ -82,6 +90,12 @@ class SceneTextMemory {
     fun remember(lines: List<String>, reason: String, time: Long) {
         if (!remembers(reason)) return
         for (line in lines) {
+            if (reason == SceneText.BADGE_REASON) {
+                val word = SceneText.badgeWord(line) ?: continue
+                entries.removeAll { it.text == word }
+                entries.add(Entry(word, reason, time))
+                continue
+            }
             val key = TextMatch.normalize(line)
             if (!isLongEnough(key) && !(reason == PHONE_REASON && letters(key).length >= PHONE_LETTERS)) continue
             entries.removeAll { it.text == key }
@@ -114,7 +128,9 @@ class SceneTextMemory {
         if (out.isEmpty()) return reading
         if (area != null) {
             val boxed = lines.indices.filter { lines[it].box != null }
-            for (block in Reading.blocks(boxed.map { lines[it] }, area).map { block -> block.map { boxed[it] } }) {
+            for (whole in Reading.blocks(boxed.map { lines[it] }, area).map { block -> block.map { boxed[it] } }) {
+                // Rozet okunuşu bloğun kalanını götürmez: rozet altyazıyla aynı bloğa düşebiliyor (#1777).
+                val block = whole.filter { reasons[it] != SceneText.BADGE_REASON }
                 val gone = block.filter { it in reasons }
                 if (gone.isEmpty() || gone.size == block.size) continue
                 // Konuşan adlı satırın bloğu konuşmadır; bloğu oyunun altyazısının okunduğu yükseklikteyse altyazıdır.
@@ -158,7 +174,10 @@ class SceneTextMemory {
             if (own.length < PHONE_LETTERS || SceneText.looksSpoken(text)) return null
             return entries.lastOrNull { it.reason == PHONE_REASON && letters(it.text) == own }
         }
+        val badge = SceneText.badgeWord(text)
         return entries.lastOrNull { entry ->
+            if (entry.reason == SceneText.BADGE_REASON) return@lastOrNull badge != null &&
+                TextMatch.isSimilar(badge, entry.text, BADGE_SIMILARITY)
             val other = letters(entry.text)
             if (own.length < EXACT_LETTERS || other.length < EXACT_LETTERS) own == other
             else TextMatch.isSimilar(key, entry.text, SIMILARITY)

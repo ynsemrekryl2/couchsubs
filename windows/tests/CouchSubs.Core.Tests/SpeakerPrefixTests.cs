@@ -31,6 +31,17 @@ public class SpeakerPrefixTests
     [InlineData("ARTHUR:")]
     public void FalseMatchesAreLeftAlone(string text) => Assert.Null(SpeakerPrefix.Parse(text));
 
+    /// <summary>Windows yazım denetimi konuşan adını değil yalnız cümleyi denetler (GitHub #1782, Indiana Jones).</summary>
+    [Fact]
+    public void WithoutNamesLeavesOnlyTheSentences()
+    {
+        Assert.Equal("A friend of yours?", SpeakerPrefix.WithoutNames("Satipo: A friend of yours?"));
+        Assert.Equal("Most of us followed.\nAre you?", SpeakerPrefix.WithoutNames("Sunee: Most of us followed.\nSatipo: Are you?"));
+        Assert.Equal("\nToo far to jump.", SpeakerPrefix.WithoutNames("Satipo:\nToo far to jump."));
+        Assert.Equal("Note: the gate is shut.", SpeakerPrefix.WithoutNames("Note: the gate is shut."));
+        Assert.Equal("Arfgfit man", SpeakerPrefix.WithoutNames("Arfgfit man"));
+    }
+
     [Fact]
     public void PresentAddsOrHidesTheName()
     {

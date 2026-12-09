@@ -359,6 +359,16 @@ public final class ReadQueue: @unchecked Sendable {
         fastLevelSince = now
     }
 
+    /// Sırada bekleyen ve süren okumalar (iki kuyruk) ile bırakılıp hâlâ bitmemiş okumalar; bellek dökümü için
+    /// (`MemoryBreakdown`): "3 (süren 1, bırakılmış 0)".
+    public var backlogText: String {
+        lock.withLock {
+            let pending = primary.pending.count + rescue.pending.count
+            let running = (primary.running == nil ? 0 : 1) + (rescue.running == nil ? 0 : 1)
+            return "\(pending) (süren \(running), bırakılmış \(abandonedStalls))"
+        }
+    }
+
     /// Asıl okuyucu takılı mı ve kaç milisaniyedir.
     public var stalledMs: Int? { lock.withLock { primary.stalledSince.map { Self.uptimeMs() - $0 } } }
 

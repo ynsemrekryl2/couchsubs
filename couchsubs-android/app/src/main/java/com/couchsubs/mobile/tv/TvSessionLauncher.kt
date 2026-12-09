@@ -178,6 +178,8 @@ object TvSessionLauncher {
      * @param sleep en çok verilen süre bekler; "Otomatik açmayı dene" istendiyse true döner (sayaç sıfırlanır).
      * @param current kayıtlı TV (her turda okunur): Android TV DHCP'den yeni adres alıp kurulum onu yeni adreste bulunca
      *   bekçi yeni adrese geçer. Eskiden çeviri boyunca eski adreste açmaya çalışıyordu (#985; Mac, Windows, iPhone ile aynı).
+     * @param followPort (adres, kayıtlı ADB portu) → kayıtlı port bağlantı kabul etmiyorsa ağda (mDNS) bulunan yeni kablosuz hata
+     *   ayıklama portu, yoksa null ([AdbMode.followPort]; #1757). Açma yeni portla başarılı olursa [onPortChanged] kaydı günceller.
      */
     internal fun keepAndroidTvOpen(
         tv: InstalledTv, server: String, active: () -> Boolean, connected: () -> Boolean,
@@ -186,25 +188,38 @@ object TvSessionLauncher {
         onOpenResult: (TvOpenProblem?) -> Unit = {}, now: () -> Long = { android.os.SystemClock.elapsedRealtime() },
         rule: AndroidTvOpenRule = AndroidTvOpenRule(), current: () -> InstalledTv? = { tv },
         resumeWaitMs: Long = SAMSUNG_RESUME_WAIT_MS,
+        followPort: (String, Int) -> Int? = { _, _ -> null }, onPortChanged: (Int) -> Unit = {},
     ) {
         var target = tv
         var adbPort = adbPortOf(target)
+        // Kayıttaki port: bekçi kendi bulduğu portu kaydedince "yeni adreste" sayılıp sayaç sıfırlanmasın.
+        var seenPort = adbPort
         val params = com.couchsubs.mobile.tv.android.AndroidTvInstaller.launchParams(server)
         var last: String? = null
         while (active()) {
             val saved = current()
-            if (saved != null && saved.brand == TvBrand.ANDROID_TV && (saved.host != target.host || adbPortOf(saved) != adbPort)) {
+            if (saved != null && saved.brand == TvBrand.ANDROID_TV && (saved.host != target.host || adbPortOf(saved) != seenPort)) {
                 log("Android TV yeni adreste: ${target.host}:$adbPort → ${saved.host}:${adbPortOf(saved)}")
                 target = saved
                 adbPort = adbPortOf(saved)
+                seenPort = adbPort
                 last = null
                 rule.reset()
             }
             if (rule.shouldTry(connected(), now())) {
                 val result = try {
                     val host = target.host
-                    val port = adbPort
+                    // Kablosuz hata ayıklamanın portu TV yeniden başlayınca değişir (#1757): kayıtlı port reddederse ağda aranır.
+                    val moved = followPort(host, adbPort)
+                    val port = moved ?: adbPort
                     val output = openAndroidTv({ restart -> open(host, port, params, restart) }, connected, waitMs = resumeWaitMs, log = log)
+                    if (moved != null) {
+                        log(com.couchsubs.mobile.tv.android.AdbMode.portChangedLine(adbPort, moved))
+                        adbPort = moved
+                        seenPort = moved
+                        last = null
+                        onPortChanged(moved)
+                    }
                     // Uygulama TV'de çalışırken bulunduysa `am start` gönderilmedi: açılış sayılmaz.
                     if (output != com.couchsubs.mobile.tv.android.AndroidTvInstaller.ALREADY_RUNNING) rule.opened()
                     onOpenResult(null)
@@ -250,6 +265,18 @@ object TvSessionLauncher {
         if (connected()) return output
         log("Android TV: TV uygulaması çalışıyordu ($output) ama ${waitMs / 1000} sn'de bağlanmadı; kapatılıp (kapanma isteği, gerekirse am force-stop) yeniden açılıyor")
         return open(true).trim()
+    }
+
+    /**
+     * Kayıtlı ADB portu bağlantı kabul etmiyorsa aynı TV'de ağda (mDNS) bulunan yeni kablosuz hata ayıklama portu; yoksa null
+     * (#1757; [com.couchsubs.mobile.tv.android.AdbMode.followPort]). Bloklar (en çok ~1,5 sn); bekçi iş parçacığında çağrılır.
+     */
+    internal fun followAdbPort(host: String, port: Int): Int? {
+        val reachable = { candidate: Int -> com.couchsubs.mobile.tv.android.AndroidTvInstaller.isReachable(host, candidate) }
+        if (reachable(port)) return null
+        return com.couchsubs.mobile.tv.android.AdbMode.followPort(port, reachable) {
+            com.couchsubs.mobile.tv.android.AdbDiscovery.findConnectPort(host, com.couchsubs.mobile.tv.android.AdbMode.FOLLOW_TIMEOUT_MS)
+        }
     }
 
     private fun adbPortOf(tv: InstalledTv) = tv.port.takeIf { it > 0 } ?: com.couchsubs.mobile.tv.android.AdbConnection.DEFAULT_PORT
@@ -443,7 +470,15 @@ object TvSessionLauncher {
                 com.couchsubs.mobile.tv.android.AndroidTvInstaller(host, adbPort,
                     adbKey = { com.couchsubs.mobile.tv.samsung.AdbKey.loadOrCreate(adbKeyFile) })
                     .open(params, restart)
-            }, log = log, onOpenResult = onOpenResult, current = { settings.installedTv })
+            }, log = log, onOpenResult = onOpenResult, current = { settings.installedTv },
+                followPort = { host, adbPort -> followAdbPort(host, adbPort) },
+                onPortChanged = { port ->
+                    val saved = settings.installedTv
+                    if (saved != null && saved.brand == TvBrand.ANDROID_TV && saved.host == tv.host) {
+                        settings.installedTv = saved.copy(port = port)
+                        installLog(com.couchsubs.mobile.tv.android.AdbMode.portChangedLine(adbPortOf(saved), port))
+                    }
+                })
             return
         }
         // Samsung: önce geliştirici bağlantısı (sdb `was_execute`; Windows, Mac ve iPhone ile aynı). Uzaktan kumanda

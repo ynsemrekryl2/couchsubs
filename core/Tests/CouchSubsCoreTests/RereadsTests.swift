@@ -44,4 +44,19 @@ final class RereadsTests: XCTestCase {
         XCTAssertTrue(Rereads.related("Get Franklin close", "Get Franklin close to the house."))
         XCTAssertFalse(Rereads.related("And you watch your language!", "r guage! fair!"))
     }
+
+    /// Addaki harf ("Andrés:") ya da tek başıboş harf ("Y 'know") yüzünden bozuk sayılan okunur satır, bekleme sırasında
+    /// yerine başka satır gelince ya da bölge boşalınca atılmaz; gerçek OCR çöpü atılır (#1735 g1335; Windows:
+    /// MisreadKeepTests, Android: RereadsTest).
+    func testReadableMisreadIsNotDiscarded() {
+        for kept in ["Andrés: Listen man, I don't wanna play that card,",
+                     "I: Y 'know, officer, c'mon-\nUh, ma'am, please back up."] {
+            XCTAssertTrue(Rereads.looksMisread(kept), kept)
+            XCTAssertFalse(Rereads.discards(kept), kept)
+        }
+        for garbage in ["Dre'Quan: Alight, a)ght,", "Gét dovvn!", "Gb tb f.he.", "Y u ave to ask?", "IYie«t.", "ooe 41d"] {
+            XCTAssertTrue(Rereads.discards(garbage), garbage)
+        }
+        XCTAssertFalse(Rereads.discards("Hold the gate"))
+    }
 }

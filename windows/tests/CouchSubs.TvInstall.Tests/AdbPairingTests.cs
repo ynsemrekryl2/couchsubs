@@ -107,6 +107,55 @@ public class AdbPairingTests
     [Fact]
     public void CodeKeepsOnlyDigits() => Assert.Equal("123456", AdbPairing.Digits(" 123 456\n"));
 
+    /// <summary>
+    /// #1757 (CS-JQE8YD, CS-DS23XU): TV yeniden başlayınca kablosuz hata ayıklamanın portu değişti; hatırlanan port reddediyor.
+    /// Aynı adreste ağda (mDNS; burada sahte) bulunan yeni port bağlantı kabul ediyorsa kullanılır, hatırlanır ve günlüğe yazılır.
+    /// </summary>
+    [Fact]
+    public async Task ChangedWirelessPortIsFoundOnTheNetworkAndRemembered()
+    {
+        var directory = Directory.CreateTempSubdirectory("couchsubs-adb").FullName;
+        var closed = new TcpListener(IPAddress.Loopback, 0);
+        closed.Start();
+        var old = ((IPEndPoint)closed.LocalEndpoint).Port;
+        closed.Stop();
+        var tv = new TcpListener(IPAddress.Loopback, 0);
+        tv.Start();
+        var moved = ((IPEndPoint)tv.LocalEndpoint).Port;
+        try
+        {
+            AdbWireless.Remember(directory, "127.0.0.1", old);
+            var logged = new List<string>();
+            var asked = new List<string>();
+            var port = await AdbWireless.PortForAsync("127.0.0.1", directory, TimeSpan.FromSeconds(1), logged.Add,
+                host => { asked.Add(host); return Task.FromResult<int?>(moved); });
+            Assert.Equal(moved, port);
+            Assert.Equal(["127.0.0.1"], asked);
+            Assert.Equal(moved, AdbWireless.RememberedPort(directory, "127.0.0.1"));
+            Assert.Equal([$"kablosuz hata ayıklama portu değişti: {old} → {moved}"], logged);
+
+            // Hatırlanan port yanıt veriyorsa ağda aranmaz.
+            Assert.Equal(moved, await AdbWireless.PortForAsync("127.0.0.1", directory, TimeSpan.FromSeconds(1), logged.Add,
+                host => { asked.Add(host); return Task.FromResult<int?>(null); }));
+            Assert.Single(asked);
+        }
+        finally
+        {
+            tv.Stop();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ChangedPortIsFollowedOnlyWhenItIsNewAndAnswers()
+    {
+        Assert.Equal(38981, await AdbWireless.FollowPortAsync(41153, p => Task.FromResult(p == 38981), () => Task.FromResult<int?>(38981)));
+        Assert.Null(await AdbWireless.FollowPortAsync(41153, _ => Task.FromResult(true), () => Task.FromResult<int?>(41153)));
+        Assert.Null(await AdbWireless.FollowPortAsync(41153, _ => Task.FromResult(true), () => Task.FromResult<int?>(null)));
+        Assert.Null(await AdbWireless.FollowPortAsync(41153, _ => Task.FromResult(false), () => Task.FromResult<int?>(38981)));
+        Assert.Equal("kablosuz hata ayıklama portu değişti: 41153 → 38981", AdbWireless.PortChangedLine(41153, 38981));
+    }
+
     [Fact]
     public void WirelessPortIsRememberedPerTvAndForgottenOn5555()
     {

@@ -109,7 +109,7 @@ public static class ReadPlausibility
         return result.Where(word => word.Any(char.IsLetter)).ToList();
     }
 
-    private static bool IsKnown(string word)
+    internal static bool IsKnown(string word)
     {
         var key = word.ToLowerInvariant().Replace('’', '\'');
         return Common.Contains(key) || Chat.Contains(key);

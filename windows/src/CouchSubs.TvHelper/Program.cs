@@ -63,7 +63,7 @@ try
             var host = Option("--host");
             var keyDirectory = Option("--key-dir");
             var port = int.TryParse(OptionalArg("--port"), out var given) && given is > 0 and <= 65535
-                ? given : await AdbWireless.PortForAsync(host, keyDirectory);
+                ? given : await AdbWireless.PortForAsync(host, keyDirectory, log: log.Write);
             var pairCode = Environment.GetEnvironmentVariable("COUCHSUBS_ADB_PAIR_CODE") is { } code ? AdbPairing.Digits(code) : "";
             AdbPairingCode? pairing = int.TryParse(OptionalArg("--pair-port"), out var pairPort) && pairPort is > 0 and <= 65535 && pairCode.Length > 0
                 ? new AdbPairingCode(pairPort, pairCode) : null;

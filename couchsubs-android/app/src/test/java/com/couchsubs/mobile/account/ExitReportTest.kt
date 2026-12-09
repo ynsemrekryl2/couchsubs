@@ -71,4 +71,17 @@ class ExitReportTest {
         // PowerManager.THERMAL_STATUS_*: 0 yok, 1-2 hafif/orta, 3 ciddi, 4+ kritik.
         assertEquals(listOf(0, 1, 1, 2, 3, 3, 3), (0..6).map(SessionHealth::thermalLevel))
     }
+
+    @Test
+    fun memoryBreakdownLine() {
+        val stats = mapOf("summary.total-pss" to "921600", "summary.java-heap" to "122880", "summary.native-heap" to "307200",
+            "summary.graphics" to "204800", "summary.code" to "61440", "summary.stack" to "2048", "summary.private-other" to "40960",
+            "summary.system" to "10240")
+        assertEquals("bellek dökümü: ayak izi 900 MB; java 120 MB, yerel 300 MB, grafik 200 MB, kod 60 MB, yığın 2 MB, diğer 40 MB, sistem 10 MB",
+            SessionHealth.breakdownLine(stats))
+        // Okunamayan parçalar yazılmaz.
+        assertEquals("bellek dökümü: ayak izi 0 MB; grafik 1 MB",
+            SessionHealth.breakdownLine(mapOf("summary.graphics" to "1024", "summary.code" to "x")))
+        assertEquals("bellek dökümü: ayak izi 0 MB", SessionHealth.breakdownLine(emptyMap()))
+    }
 }

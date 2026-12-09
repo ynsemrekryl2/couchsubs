@@ -397,6 +397,24 @@ final class DisconnectReasonTests: XCTestCase {
         XCTAssertEqual(DisconnectReason.consoleClosed("").logName, "consoleClosed")
     }
 
+    /// GitHub #1752 (CS-A246EU): PS5 UDP kapısını kapatınca Takion'un okuma iş parçacığı biter; yama oturumu hemen ağ
+    /// kopmasıyla kapatır ve nedeni yazar. Ağ kopması sayılır, günlüğe tek Türkçe satır yazılır (Windows/Android ile aynı).
+    func testTakionClosedIsANetworkDropWithItsOwnLogLine() {
+        let text = "Takion closed: Connection refused"
+        let reason = DisconnectReason(quit: CHIAKI_QUIT_REASON_STREAM_CONNECTION_UNKNOWN, sessionRequestHint: nil, remoteText: text)
+        XCTAssertEqual(reason, .network)
+        XCTAssertTrue(QualityFallback.countsAsDrop(reason))
+        XCTAssertEqual(DisconnectReason.takionClosedLine(reason, remoteText: text),
+                       "PS5 akışı kapattı (Connection refused), hemen yeniden bağlanılıyor")
+        XCTAssertEqual(DisconnectReason.takionClosedLine(.network, remoteText: "Takion closed: 10054"),
+                       "PS5 akışı kapattı (Connection refused), hemen yeniden bağlanılıyor")
+        XCTAssertEqual(DisconnectReason.takionClosedLine(.network, remoteText: "Takion closed: Network is unreachable"),
+                       "PS5 akışı kesildi (Network is unreachable), hemen yeniden bağlanılıyor")
+        XCTAssertNil(DisconnectReason.takionClosedLine(.network, remoteText: nil))
+        XCTAssertNil(DisconnectReason.takionClosedLine(.network, remoteText: "Takion closed: "))
+        XCTAssertNil(DisconnectReason.takionClosedLine(.consoleClosed(text), remoteText: text))
+    }
+
     /// GitHub #519: PS5'teki Uzaktan Oynatma çöktüyse İngilizce libchiaki metni (.other) değil, ayrı bir neden.
     func testConsoleRemotePlayCrashIsItsOwnReason() {
         XCTAssertEqual(DisconnectReason(quit: CHIAKI_QUIT_REASON_SESSION_REQUEST_RP_CRASH), .consoleRemotePlayCrashed)

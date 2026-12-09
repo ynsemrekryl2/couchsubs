@@ -87,6 +87,7 @@ final class BackgroundPiP: NSObject, ObservableObject {
             self.controller = controller
         }
         guard renderTask == nil else { return }
+        enqueuedFrames = 0
         renderTask = Task { [weak self] in
             while !Task.isCancelled {
                 self?.renderFrame()
@@ -191,7 +192,30 @@ final class BackgroundPiP: NSObject, ObservableObject {
         enqueue(buffer)
     }
 
+    /// Hazırlandığından beri katmana verilen kare (bellek dökümü).
+    private var enqueuedFrames = 0
+
+    /// Bellek dökümü için katmanın durumu (CS-U6WG2E): PiP hazırlanınca pencere açılmasa da saniyede 3 kare katmana
+    /// verilir; katman yeni kare istemiyorsa kareler birikiyor olabilir.
+    var memoryState: String {
+        guard renderTask != nil else { return "kapalı" }
+        let ready: Bool
+        let failed: Bool
+        if #available(iOS 17.0, *) {
+            ready = displayLayer.sampleBufferRenderer.isReadyForMoreMediaData
+            failed = displayLayer.sampleBufferRenderer.status == .failed
+        } else {
+            ready = displayLayer.isReadyForMoreMediaData
+            failed = displayLayer.status == .failed
+        }
+        return [isActive ? "açık" : "hazırlandı (pencere kapalı)",
+                displayLayer.superlayer == nil ? "katman ekran dışı" : "katman görünümde",
+                "\(enqueuedFrames) kare verildi",
+                failed ? "katman hatada" : (ready ? "yeni kareye hazır" : "kuyruk dolu, yeni kare almıyor")].joined(separator: ", ")
+    }
+
     private func enqueue(_ buffer: CMSampleBuffer) {
+        enqueuedFrames += 1
         if #available(iOS 17.0, *) {
             let renderer = displayLayer.sampleBufferRenderer
             if renderer.status == .failed { renderer.flush() }

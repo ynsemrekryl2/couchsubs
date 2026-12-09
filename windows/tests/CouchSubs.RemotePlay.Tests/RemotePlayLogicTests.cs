@@ -401,6 +401,29 @@ public class DisconnectReasonTests
     [InlineData(null)]
     public void OtherLogLinesGiveNoHint(string? line) => Assert.Null(DisconnectReasons.SessionRequestHint(line));
 
+    /// <summary>GitHub #1752 (CS-A246EU): PS5 UDP kapısını kapatınca Takion'un okuma iş parçacığı biter; yama oturumu
+    /// hemen ağ kopmasıyla kapatır ve nedeni yazar. Ağ kopması sayılır (yeniden bağlanma yolu, 720p'ye düşürme sayımı),
+    /// ekranda İngilizce metin gösterilmez, günlüğe tek Türkçe satır yazılır.</summary>
+    [Fact]
+    public void TakionClosedIsANetworkDropWithItsOwnLogLine()
+    {
+        Assert.Equal(new DisconnectReason(DisconnectKind.Network),
+                     DisconnectReasons.FromNative(NativeMethods.QuitNetwork, "Takion closed: Connection refused", null));
+        Assert.True(QualityFallback.CountsAsDrop(DisconnectKind.Network));
+        Assert.Equal("PS5 akışı kapattı (Connection refused), hemen yeniden bağlanılıyor",
+                     DisconnectReasons.TakionClosedLine(NativeMethods.QuitNetwork, "Takion closed: Connection refused"));
+        // Windows'ta soket hatası sayı olarak gelir (WSAECONNRESET / WSAECONNREFUSED).
+        Assert.Equal("PS5 akışı kapattı (Connection refused), hemen yeniden bağlanılıyor",
+                     DisconnectReasons.TakionClosedLine(NativeMethods.QuitNetwork, "Takion closed: 10054"));
+        Assert.Equal("PS5 akışı kesildi (Network is unreachable), hemen yeniden bağlanılıyor",
+                     DisconnectReasons.TakionClosedLine(NativeMethods.QuitNetwork, "Takion closed: Network is unreachable"));
+        // Yamadan gelmeyen metin ya da başka neden: satır yok.
+        Assert.Null(DisconnectReasons.TakionClosedLine(NativeMethods.QuitNetwork, null));
+        Assert.Null(DisconnectReasons.TakionClosedLine(NativeMethods.QuitNetwork, "Takion closed: "));
+        Assert.Null(DisconnectReasons.TakionClosedLine(NativeMethods.QuitConsoleClosed, "Takion closed: Connection refused"));
+        Assert.Null(DisconnectReasons.TakionClosedLine(NativeMethods.QuitOther, "Unknown"));
+    }
+
     /// Günlükten anlaşılan neden yalnız bilinmeyen oturum isteği hatasının yerine geçer.
     [Fact]
     public void SessionRequestHintRefinesOnlyUnknownSessionRequest()

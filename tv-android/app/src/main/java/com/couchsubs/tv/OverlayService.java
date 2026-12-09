@@ -65,7 +65,20 @@ public class OverlayService extends Service implements TvPage.Host {
     static void deliver(String params) {
         OverlayService service = current;
         if (service == null) return;
-        service.ui.post(() -> { if (service.page != null) service.page.relaunch(params); });
+        service.ui.post(() -> {
+            if (service.page == null) return;
+            lease(service).update(params);
+            service.page.relaunch(params);
+        });
+    }
+
+    /** Katmanın açık olduğu kalıcı kayıt (bkz. OverlayLease); commit: süreç her an öldürülebilir. */
+    static OverlayLease lease(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences("couchsubs", Context.MODE_PRIVATE);
+        return new OverlayLease(new OverlayLease.Store() {
+            @Override public String read() { return prefs.getString("overlayLease", ""); }
+            @Override public void write(String value) { prefs.edit().putString("overlayLease", value).commit(); }
+        });
     }
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -130,16 +143,31 @@ public class OverlayService extends Service implements TvPage.Host {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        // Intent'siz başlatma: katman açıkken süreç öldürülmüştü, sistem servisi START_STICKY ile yeniden başlattı (#1757).
+        boolean restarted = intent == null && page == null;
+        OverlayLease lease = lease(this);
+        String savedParams = "";
+        if (page == null) {
+            if (restarted && !lease.open()) {
+                // Kayıt yok: kullanıcı katmanı kapatmıştı ya da CouchSubs ekranı açıldı; katman geri gelmez.
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            savedParams = lease.params();
+            String lost = lease.takeLost(System.currentTimeMillis(), restarted ? "restarted" : "started again");
+            if (lost != null) event(lost);
+        }
         if (!goForeground()) {
             // TV ön plan servisine izin vermedi: katman açılamaz, uygulama içi moda dönülür ve nedeni söylenir.
             stop("foreground refused");
-            if (page == null) {
+            // Arka planda yeniden başlatılırken ekran açılmaz; kayıp yukarıda günlüğe yazıldı.
+            if (page == null && !restarted) {
                 TvPage.markOverlayBroken(this);
                 openApp(DisplayMode.FAILED_FOREGROUND);
             }
             return START_NOT_STICKY;
         }
-        String params = intent == null ? null : intent.getStringExtra(EXTRA_PARAMS);
+        String params = restarted ? savedParams : intent == null ? null : intent.getStringExtra(EXTRA_PARAMS);
         if (page == null) {
             if (!canDrawOverlays(this)) {
                 // İzin geri alınmış: uygulama içi moda dönülür, iznin nasıl verileceği gösterilir.
@@ -156,12 +184,15 @@ public class OverlayService extends Service implements TvPage.Host {
             }
             running = true;
             current = this;
+            lease.opened(params, System.currentTimeMillis());
         } else if (params != null && !params.isEmpty()) {
             // CouchSubs yeni adresle yeniden başlatıldı; TV başka bir uygulamaya geçmiş olabilir, giriş yeniden açılır.
             tunedPort = 0;
+            lease.update(params);
             page.relaunch(params);
         }
-        return START_NOT_STICKY;
+        // Katman açıkken süreç öldürülürse sistem servisi yeniden başlatır (Intent'siz; son adres OverlayLease'ten).
+        return START_STICKY;
     }
 
     private boolean showWindow(String params) {
@@ -487,6 +518,8 @@ public class OverlayService extends Service implements TvPage.Host {
 
     @Override
     public void onDestroy() {
+        // Olağan kapanış (kullanıcı, boşta, CouchSubs, hata): yeniden başlatılmaz.
+        lease(this).closed();
         running = false;
         if (current == this) current = null;
         ui.removeCallbacksAndMessages(null);

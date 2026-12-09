@@ -40,6 +40,25 @@ object AdbMode {
         return PortResolution.PairedNeedPort
     }
 
+    /** Port değişince ağda (mDNS) aramanın süresi: bekçi ve kurulum bunu kısa tutar (#1757). */
+    const val FOLLOW_TIMEOUT_MS = 1500L
+
+    /**
+     * Kayıtlı kablosuz hata ayıklama portu bağlantıyı reddetti ya da yanıt vermedi (#1757, CS-JQE8YD / CS-DS23XU): TV yeniden
+     * başlayınca Android 11+ kablosuz hata ayıklama yeni bir rastgele port açar (41153 → 38981), telefon eski porta gitmeye
+     * devam ediyor, TV uygulaması açılmıyordu; kullanıcı yeni portu elle yazınca düzeliyordu. Aynı TV adresinde
+     * `_adb-tls-connect` hizmeti ağda (mDNS, [AdbDiscovery]) aranır; bulunan port kayıtlıdan farklı ve bağlantı kabul ediyorsa
+     * o döner, yoksa null (çağıran eski "ADB kapalı" yoluna, eşleşme gerekiyorsa var olan eşleme akışına düşer). Windows'taki
+     * AdbWireless.FollowPortAsync ve Mac/iPhone'daki AdbDiscovery.followPort ile aynı kural.
+     */
+    fun followPort(saved: Int, reachable: (Int) -> Boolean, discover: () -> Int?): Int? {
+        val found = discover()?.takeIf { it in 1..65535 && it != saved } ?: return null
+        return found.takeIf(reachable)
+    }
+
+    /** Günlük satırı (dört platformda aynı). */
+    fun portChangedLine(old: Int, new: Int): String = "kablosuz hata ayıklama portu değişti: $old → $new"
+
     /** Kablosuz sekmeye geçerken adresteki port bırakılır (kablosuz hata ayıklamanın portu farklıdır, TV'den yazılır). */
     fun hostOnly(address: String): String {
         val trimmed = address.trim()

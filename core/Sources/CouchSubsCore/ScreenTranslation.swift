@@ -284,12 +284,16 @@ public enum ScreenTranslation {
     /// "@" ya da baştaki tek harf olarak okunur) satırdan atılır; kutu yalnız yazının sözcüklerini kapsar (#827). Önceden
     /// çeviri kutusu simgeyi de örtüyordu. Sözcük yerleri bilinmiyorsa harf sayısına göre kestirilir. Kumanda simgeli
     /// satıra (simge çeviride yerinde gösterilir), sayıya, noktalamaya ve geriye iki harf kalmayacaksa dokunulmaz.
+    /// Baştaki tek rakam da simgedir, ardı sözlükteki bir arayüz komutuysa (#1606: GTA 6 duraklatma menüsünde dükkân
+    /// simgesi "9" okunuyor, "9 Store"; çeviri `UiCommands.translateCommand` ile rakamsız yapılıyor ama kutu simgeyi de
+    /// örtüyordu). "5 Estus Flask" gibi sayılı satıra dokunulmaz.
     public static func withoutEdgeMarks(_ line: TextLine) -> TextLine {
         guard (line.icons ?? []).isEmpty, !line.text.contains(ButtonIcons.marker), let box = line.box else { return line }
         let measured = !(line.words ?? []).isEmpty
         let words = measured ? line.words! : ButtonIcons.estimate(line.text, box)
         var start = 0, end = words.count
         while start < end - 1, isEdgeMark(words[start].text, leading: true) { start += 1 }
+        if start == 0, isDigitMark(words) { start = 1 }
         while end - 1 > start, isEdgeMark(words[end - 1].text, leading: false) { end -= 1 }
         guard start > 0 || end < words.count else { return line }
         let kept = Array(words[start..<end])
@@ -300,6 +304,12 @@ public enum ScreenTranslation {
                               right: end < words.count ? kept[kept.count - 1].box.right : box.right, bottom: box.bottom)
         trimmed.words = measured ? kept : nil
         return trimmed
+    }
+
+    /// Baştaki tek rakam simgeden okunmuş ve ardındaki yazı sözlükteki bir arayüz komutu ("9 Store") mu (#1606).
+    static func isDigitMark(_ words: [TextWord]) -> Bool {
+        guard words.count >= 2, words[0].text.count == 1, words[0].text.first?.isNumber == true else { return false }
+        return UiCommands.translateCommand(words.dropFirst().map(\.text).joined(separator: " ")) != nil
     }
 
     /// Yalnız noktalamadan oluşan parça simge değildir ("...", "-").

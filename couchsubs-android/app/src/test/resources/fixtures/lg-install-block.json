@@ -1,0 +1,13 @@
+{
+  "_": "LG kurulum düğmesi pasifken altında yazılan neden (#1788). Swift LGInstallBlockTests ve Android LgInstallBlockTest aynı dosyayı okur.",
+  "cases": [
+    {"name": "kurulum sürüyor", "working": true, "host": "192.168.1.20", "phone": false, "passphrase": "", "hasKey": false, "reason": "working"},
+    {"name": "adres boş", "working": false, "host": "", "phone": false, "passphrase": "ABC123", "hasKey": false, "reason": "noAddress"},
+    {"name": "adres yalnız boşluk", "working": false, "host": "  ", "phone": false, "passphrase": "", "hasKey": true, "reason": "noAddress"},
+    {"name": "adres telefonun kendisi", "working": false, "host": "192.168.1.30", "phone": true, "passphrase": "ABC123", "hasKey": true, "reason": "phoneAddress"},
+    {"name": "parola yok, anahtar yok (IP değişti / Dev Mode yenilendi)", "working": false, "host": "192.168.1.20", "phone": false, "passphrase": "", "hasKey": false, "reason": "passphrase"},
+    {"name": "parola yalnız boşluk, anahtar yok", "working": false, "host": "192.168.1.20", "phone": false, "passphrase": "  ", "hasKey": false, "reason": "passphrase"},
+    {"name": "parola yok ama anahtar kayıtlı", "working": false, "host": "192.168.1.20", "phone": false, "passphrase": "", "hasKey": true, "reason": null},
+    {"name": "parola yazıldı", "working": false, "host": "192.168.1.20", "phone": false, "passphrase": "ABC123", "hasKey": false, "reason": null}
+  ]
+}

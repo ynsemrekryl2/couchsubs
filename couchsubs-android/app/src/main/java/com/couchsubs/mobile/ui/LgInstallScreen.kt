@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
 import com.couchsubs.mobile.tv.InstalledTv
@@ -37,6 +38,7 @@ import com.couchsubs.mobile.tv.TvPackages
 import com.couchsubs.mobile.tv.TvReach
 import com.couchsubs.mobile.tv.TvRelocation
 import com.couchsubs.mobile.tv.lg.JschShell
+import com.couchsubs.mobile.tv.lg.LgInstallBlock
 import com.couchsubs.mobile.tv.lg.LgInstallError
 import com.couchsubs.mobile.tv.lg.LgInstallException
 import com.couchsubs.mobile.tv.lg.LgInstaller
@@ -177,12 +179,16 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
     // "TV uygulamasını güncelle"den gelindiyse ve anahtar kayıtlıysa kurulum hemen başlar; değilse parola beklenir.
     LaunchedEffect(preset) { if (preset != null && state is LgState.Idle && hasKey) install() }
 
+    // Düğme pasifse nedeni altında yazılır (#1788): kullanıcı düğmenin neden basılmadığını göremiyordu.
+    val block = LgInstallBlock.reason(working, host, TvAddress.isPhoneAddress(host, phoneIp), passphrase, hasKey)
     ScreenScaffold(top = { TopBar(onBack = onBack) }, ambient = true, bottom = {
         // Kurulum bitince ana düğme ana ekrana götürür; kurulumda geri düğmesi 3. adıma dönüyor, kullanıcı orada kalıyordu (#113).
         if (state is LgState.Done) PrimaryButton(stringResource(R.string.tvinstall_go_home), onClick = onDone)
-        else PrimaryButton(stringResource(if (state is LgState.Failed) R.string.tvinstall_retry else R.string.tvinstall_button),
-            enabled = !working && host.isNotBlank() && !TvAddress.isPhoneAddress(host, phoneIp) && (passphrase.isNotBlank() || hasKey),
-            busy = working) { install() }
+        else Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.gap)) {
+            PrimaryButton(stringResource(if (state is LgState.Failed) R.string.tvinstall_retry else R.string.tvinstall_button),
+                enabled = block == null, busy = working) { install() }
+            lgBlockText(block)?.let { BlockReason(it) }
+        }
     }) {
         Heading(stringResource(R.string.tvinstall_title), stringResource(R.string.tvinstall_lg_body))
         if (!working) brandPicker()
@@ -260,4 +266,18 @@ private fun lgFailureText(failure: LgState.Failed): String {
     }
     val detail = failure.detail?.takeIf { it.isNotBlank() && failure.error != LgInstallError.WRONG_PASSPHRASE && it != TvReach.NOT_RESPONDING_LINE } ?: return advice
     return advice + "\n\n" + context.getString(R.string.tvinstall_lg_tv_says, detail)
+}
+
+/** Düğme pasifken altında yazılan neden (#1788); kurulum sürerken ya da düğme basılabiliyorsa null. iPhone ile aynı metinler. */
+@Composable
+private fun lgBlockText(block: LgInstallBlock?): String? = when (block) {
+    LgInstallBlock.NO_ADDRESS -> stringResource(R.string.tvinstall_lg_block_address)
+    LgInstallBlock.PHONE_ADDRESS -> stringResource(R.string.tvinstall_address_is_phone)
+    LgInstallBlock.PASSPHRASE -> stringResource(R.string.tvinstall_lg_block_passphrase)
+    LgInstallBlock.WORKING, null -> null
+}
+
+@Composable
+private fun BlockReason(text: String) {
+    Text(text, style = Tokens.Type.caption, color = Tokens.Color.secondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
 }

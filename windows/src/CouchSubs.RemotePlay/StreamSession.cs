@@ -483,6 +483,21 @@ internal static class DisconnectReasons
         return UnreachableLines.Any(line.Contains) ? new(DisconnectKind.Network) : null;
     }
 
+    /// <summary>chiaki-takion-thread-end.patch: Takion'un okuma iş parçacığı akış sürerken soket hatasıyla bitti (PS5 UDP
+    /// kapısını kapattı: "Connection refused"; Windows'ta WSAECONNRESET 10054 / WSAECONNREFUSED 10061). Oturum artık
+    /// CS_QUIT_NETWORK ile hemen biter; eskiden 11-16 sn kapalı sokete "Bad file descriptor" ile kalp atışı gönderip
+    /// 15 sn'lik görüntü bekçisini bekliyordu (GitHub #1752, CS-A246EU). Ağ kopması değilse ya da metin yamadan gelmiyorsa null.</summary>
+    public static string? TakionClosedLine(int quit, string? text)
+    {
+        const string prefix = "Takion closed: ";
+        if (quit != NativeMethods.QuitNetwork || text is null || !text.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        var detail = text[prefix.Length..].Trim();
+        if (detail.Length == 0) return null;
+        if (detail is "10054" or "10061") detail = "Connection refused";
+        var closed = detail.Equals("Connection refused", StringComparison.OrdinalIgnoreCase);
+        return $"PS5 akışı {(closed ? "kapattı" : "kesildi")} ({detail}), hemen yeniden bağlanılıyor";
+    }
+
     /// <summary>Oturum isteği bilinmeyen nedenle düştüyse günlükten anlaşılan neden kullanılır. Günlükte neden yoksa
     /// (PS5'in yanıtı okunamadı) PS5 oturumu başlatmamıştır: anlamsız İngilizce metin yerine <see cref="DisconnectKind.Rejected"/>.</summary>
     public static DisconnectReason FromNative(int quit, string? text, DisconnectReason? sessionRequestHint) =>
@@ -829,6 +844,7 @@ public sealed class StreamSession : IStreamSession
             case NativeMethods.EventQuit:
                 var reason = DisconnectReasons.FromNative(quitReason, text, sessionRequestHint);
                 RemotePlayLog.Write(1, $"Oturum kapandı: neden {quitReason} ({reason.Kind}) {text}");
+                if (DisconnectReasons.TakionClosedLine(quitReason, text) is { } takionClosed) RemotePlayLog.Note(takionClosed);
                 if (reason.Kind == DisconnectKind.ConsoleClosed)
                     RemotePlayLog.Write(1, $"PS5 Uzaktan Oynatma'yı kendisi kapattı (PS5'in nedeni: \"{text}\"); ağ kopması değil, çoğunlukla PS5'te kullanıcı değişince olur");
                 queue.Post(() =>

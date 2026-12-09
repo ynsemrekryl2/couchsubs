@@ -148,18 +148,25 @@ object CrashSummaries {
         }
     }
 
+    /** Kapanış anı ("yyyy-MM-dd HH:mm:ss"). */
+    fun exitTime(timestamp: Long): String = secondFormat().format(Date(timestamp))
+
     /**
-     * ApplicationExitInfo kaydının özeti (Android 11+; [ExitRecord] alanları). [trace]: ANR'de sistemin iz metni (yerel
-     * çökmenin izi ikili biçimdedir, eklenmez).
+     * ApplicationExitInfo kaydının özeti (Android 11+; [ExitRecord] alanları). [trace]: ANR'de sistemin iz metni ("İz:"
+     * altında); yerel çökmede tombstone özeti ([Tombstone.text]: Sinyal, Abort iletisi, Çöken iş parçacığı, Yığın) olduğu
+     * gibi eklenir.
      */
     fun exitSummary(reason: String, timestamp: Long, description: String?, importance: Int, pssKb: Long, rssKb: Long,
                     trace: String? = null): String = buildString {
+        val tombstone = reason == "crash_native"
         append("Tür: önceki kapanış (Android ApplicationExitInfo)\n")
         append("Zaman: ").append(secondFormat().format(Date(timestamp))).append('\n')
         append("Neden: ").append(reason).append('\n')
         append("Açıklama: ").append(description ?: "-").append('\n')
         append("Önem: ").append(importance).append(if (importance <= 100) " (ön planda)" else " (arka planda)").append('\n')
         append("Bellek: pss ").append(pssKb / 1024).append(" MB, rss ").append(rssKb / 1024).append(" MB\n")
-        if (!trace.isNullOrEmpty()) append("İz:\n").append(trace).append('\n')
+        if (!trace.isNullOrEmpty()) {
+            if (tombstone) append(trace.trimEnd('\n')).append('\n') else append("İz:\n").append(trace).append('\n')
+        }
     }
 }

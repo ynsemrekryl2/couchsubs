@@ -103,11 +103,17 @@
                 <!-- LG: Key Server parolası tam yuvarlak kutuda, "TV'ye kur" kutunun içinde sağda. -->
                 <c:Unit x:Name="PassphraseArea" Title="{t:T 'Passphrase'}" Visibility="Collapsed"
                         Hint="{t:T 'Open the Developer Mode app on the TV, turn on Key Server and keep the app on screen. Type the Passphrase it shows.'}">
-                    <Grid>
-                        <TextBox x:Name="Passphrase" FontFamily="{StaticResource MonoFont}" Padding="{t:Sp 'm,0,xxl,0'}" ToolTip="{t:T 'Passphrase'}" />
-                        <Button Content="{t:T 'Install on the TV'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                Margin="{t:Sp '0,0,xs,0'}" Click="OnInstall" />
-                    </Grid>
+                    <StackPanel>
+                        <Grid>
+                            <TextBox x:Name="Passphrase" FontFamily="{StaticResource MonoFont}" Padding="{t:Sp 'm,0,xxl,0'}" ToolTip="{t:T 'Passphrase'}"
+                                     TextChanged="OnPassphraseChanged" />
+                            <Button x:Name="InstallWithPassphrase" Content="{t:T 'Install on the TV'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Right"
+                                    VerticalAlignment="Center" Margin="{t:Sp '0,0,xs,0'}" Click="OnInstall" IsEnabled="False" />
+                        </Grid>
+                        <!-- Düğme pasifken nedeni (#1788; Mac, iPhone ve Android LG kurulumuyla aynı metin). -->
+                        <TextBlock x:Name="PassphraseNeeded" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="{t:Sp '0,xs,0,0'}"
+                                   Text="{t:T 'To install, type the 6-character Passphrase shown in the Developer Mode app on the TV.'}" />
+                    </StackPanel>
                 </c:Unit>
             </c:SpacedStack>
         </c:Card>

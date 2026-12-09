@@ -488,8 +488,19 @@ public static class PackFuzzy
     /// garip sözcük, çok uzun (birleşmiş) sözcük. İzi olmayan satırın neredeyse aynı olması gerekir: temiz ama pakette
     /// olmayan satır büyük olasılıkla başka bir satırdır.
     /// </summary>
-    internal static bool Damaged(string text)
+    internal static bool Damaged(string text) => Damaged(text, strays: 0);
+
+    /// <summary>
+    /// Bozuk sayılan (bekletilen) okuma yine de okunur bir cümle mi: konuşan adları dışında OCR izi yok, en çok bir tek
+    /// harfli garip sözcük var ("Y 'know, officer"). Adlardaki ASCII dışı harf ("Andrés:") iz sayılmaz. Bekleyen okuma
+    /// yerine başka satır gelince ya da bölge boşalınca atılmaz, çevrilir (#1735 g1335; Mac: PackFuzzy.readable,
+    /// Android: PackFuzzy.readable).
+    /// </summary>
+    internal static bool Readable(string text) => !Damaged(SpeakerPrefix.WithoutNames(text), strays: 1);
+
+    private static bool Damaged(string text, int strays)
     {
+        var stray = 0;
         foreach (var rune in text.EnumerateRunes())
             if (rune.Value > 127 && !Typographic.Contains(rune.ToString(), StringComparison.Ordinal)) return true;
         foreach (var word in text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
@@ -507,7 +518,7 @@ public static class PackFuzzy
                 Rune previous = core[index - 1], current = core[index];
                 if ((IsLetter(previous) && IsDigit(current)) || (IsDigit(previous) && IsLetter(current))) return true;
             }
-            if (core.Count == 1 && IsLetter(core[0]) && core[0].Value is not ('a' or 'A' or 'I' or 'o' or 'O')) return true;
+            if (core.Count == 1 && IsLetter(core[0]) && core[0].Value is not ('a' or 'A' or 'I' or 'o' or 'O') && ++stray > strays) return true;
             if (core.Count > 14) return true;
         }
         return false;

@@ -101,7 +101,11 @@ object TvAppUpdate {
     fun reported(context: Context, version: String, host: String = "") {
         runningVersion = version
         val tv = Services.settings.installedTv ?: return
-        if (!concernsInstalled(tv, host, version) { line -> InstallLog(File(context.filesDir, "tvinstall.log")).write(line) }) return
+        if (!concernsInstalled(tv, host, version) { line -> InstallLog(File(context.filesDir, "tvinstall.log")).write(line) }) {
+            // Android TV yeni adres almış olabilir: aynı TV ise kayıt taşınır, bildirim yeniden işlenir (#1757).
+            AndroidTvFollow.reportedFromOther(context, host, version)
+            return
+        }
         if (tv.brand == TvBrand.LG && lgRunningReported(context, tv, version)) return
         val bundled = bundledVersion(context, tv.brand) ?: return
         state.value = decide(tv, version, bundled) ?: return
@@ -275,8 +279,16 @@ object TvAppUpdate {
                 version
             }
             TvBrand.ANDROID_TV -> {
-                val port = tv.port.takeIf { it > 0 } ?: com.couchsubs.mobile.tv.android.AdbConnection.DEFAULT_PORT
-                if (!AndroidTvInstaller.isReachable(tv.host, port)) return null
+                val saved = tv.port.takeIf { it > 0 } ?: com.couchsubs.mobile.tv.android.AdbConnection.DEFAULT_PORT
+                // Kablosuz hata ayıklamanın portu TV yeniden başlayınca değişir (#1757): ağda bulunursa kayıt da güncellenir.
+                val port = if (AndroidTvInstaller.isReachable(tv.host, saved)) saved
+                else TvSessionLauncher.followAdbPort(tv.host, saved)?.also { moved ->
+                    log.write(com.couchsubs.mobile.tv.android.AdbMode.portChangedLine(saved, moved))
+                    val current = Services.settings.installedTv
+                    if (current != null && current.brand == TvBrand.ANDROID_TV && current.host == tv.host) {
+                        Services.settings.installedTv = current.copy(port = moved)
+                    }
+                } ?: return null
                 AndroidTvInstaller(tv.host, port, adbKey = { AdbKey.loadOrCreate(File(context.noBackupFilesDir, "adb/adbkey")) }, log = log)
                     .installedVersion()
             }

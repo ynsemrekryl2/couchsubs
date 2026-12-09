@@ -149,6 +149,13 @@ public class MainActivity extends Activity implements TvPage.Host {
         super.onCreate(savedInstanceState);
         current = this;
         Intent intent = getIntent();
+        // Katman açıkken süreç öldürülmüştü ve servis henüz yeniden başlamadı (#1757): bir kez günlüğe; kayıt tükenince
+        // geç gelen yeniden başlatma katmanı açmaz, ekran kendi kararını verir.
+        if (!OverlayService.running) {
+            String lost = OverlayService.lease(this).takeLost(System.currentTimeMillis(),
+                    intent != null && intent.getBooleanExtra(EXTRA_EXIT, false) ? "app opened to exit" : "app opened");
+            if (lost != null) event(lost);
+        }
         if (intent != null && intent.getBooleanExtra(EXTRA_EXIT, false)) {
             // Kapanma isteği uygulama kapalıyken geldi (ya da yalnız katman çalışıyordu): hiçbir giriş açılmaz, katman da kapanır.
             event("exit intent (keeper, " + (OverlayService.running ? "overlay running" : "not running") + ")");

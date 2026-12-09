@@ -986,6 +986,12 @@ public interface IAppServices
     /// TV ağda yeniden aranır; adresi değişmiş TV'de "geliştirici modu kapalı" ya da "Key Server kapalı" denmez.
     /// </summary>
     Task<bool> TvRespondsAsync(string host, TvBrand brand) => Task.FromResult(true);
+    /// <summary>
+    /// Kayıtlı Android TV'nin adresi dışından TV uygulaması bağlandı: aynı Android TV yeni adrese mi geçmiş
+    /// (<see cref="AndroidTvFollow.FindAsync(LgTv, string)"/>; kayıtlı adreste ADB kapalı, bağlanan adres Android TV). Taşınacak
+    /// kayıt ve nasıl tanındığı; değilse null (#1757).
+    /// </summary>
+    Task<(LgTv Tv, TvMatch How)?> FindMovedAndroidTvAsync(LgTv saved, string reporter) => Task.FromResult<(LgTv Tv, TvMatch How)?>(null);
     Task<string> FetchDevKeyAsync(string host, string passphrase);
     /// <summary>TV'deki sürüm; TV'de CouchSubs'ın kimliğiyle başka bir uygulama varsa DevModeError.ForeignApp fırlatır.</summary>
     Task<string?> InstalledTvAppVersionAsync(string host, string devKey);

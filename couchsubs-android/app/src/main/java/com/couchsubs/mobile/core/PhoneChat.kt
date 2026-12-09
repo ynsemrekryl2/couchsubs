@@ -367,6 +367,7 @@ object PhoneChat {
     private fun continues(row: Row, last: Row, first: Row, median: Double): Boolean {
         if (row.spot.top - last.spot.bottom >= median * BUBBLE_GAP) return false
         if (abs(row.spot.left - first.spot.left) <= LEFT_ALIGN) return true
+        if (wrapsOnto(last.text, last.spot, row.text, row.spot)) return true
         return minOf(row.spot.left, first.spot.left) > 0.2 && abs(row.spot.right - last.spot.right) <= RIGHT_ALIGN
     }
 
@@ -377,6 +378,7 @@ object PhoneChat {
      * satır olduğu için not sayılıp soluk ortalı yazıyla, öbür seçenek sarı giden balonla çiziliyordu (iPhone ile aynı).
      */
     internal fun role(bubble: List<Row>): ScreenPhoneCard.Role {
+        if (isSystemNote(bubble.joinToString(" ") { it.text })) return ScreenPhoneCard.Role.NOTE
         val spot = bubble.drop(1).fold(bubble[0].spot) { total, row -> total.union(row.spot) }
         val left = maxOf(0.0, spot.left)
         val right = maxOf(0.0, 1 - spot.right)
@@ -387,6 +389,30 @@ object PhoneChat {
         if (right < left * SIDE_RATIO) return ScreenPhoneCard.Role.OUTGOING
         if (left < right * SIDE_RATIO) return ScreenPhoneCard.Role.INCOMING
         return ScreenPhoneCard.Role.MESSAGE
+    }
+
+    /**
+     * Telefonun kendi durum satırı ("Jason has notifications turned off."): kimsenin mesajı ya da cevap seçeneği değil,
+     * ortalı nottur. #1606 (CS-YZRMUJ, Android beta.125): satır ikiye bölünüp alttaki "off." cevap seçeneği sayılıyor,
+     * tek başına "Defol!" çevriliyordu. iPhone/Mac ve Windows ile aynı.
+     */
+    private val SYSTEM_NOTE = Regex("""\bnotifications\s+(?:are\s+)?(?:turned\s+)?(?:off|silenced|muted)\b""", RegexOption.IGNORE_CASE)
+
+    fun isSystemNote(text: String): Boolean = SYSTEM_NOTE.containsMatchIn(text)
+
+    /** Alt satıra sarılmış satırın ortası üst satırın yanları içinde bu payla kalır (ortalı not, ortalı seçenek). */
+    const val WRAP_SLACK = 0.02
+
+    /**
+     * Alt satır üsttekinin devamı: üst satır cümleyi bitirmiyor, alt satır küçük harfle başlıyor ve ortası üst satırın
+     * altında (ortalı yazı sola/sağa hizalı değildir: "Jason has notifications turned" / "off."; #1606). Boşluk denetimi
+     * çağırandadır. iPhone/Mac ve Windows ile aynı.
+     */
+    fun wrapsOnto(previous: String, previousSpot: TextBox, next: String, nextSpot: TextBox): Boolean {
+        val first = next.trim().firstOrNull()
+        if (endsSentence(previous) || first == null || !first.isLetter() || !first.isLowerCase()) return false
+        val center = (nextSpot.left + nextSpot.right) / 2
+        return center >= previousSpot.left - WRAP_SLACK && center <= previousSpot.right + WRAP_SLACK
     }
 
     /** Not satırı en çok bu kadar sözcük ("Today 9:41 PM", "New messages", "Delivered"). */
