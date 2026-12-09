@@ -1104,7 +1104,7 @@ class SubtitlePipeline(
             return missed?.let { callback -> { callback(source) } }
         }
         // Çeviri sürerken TV'deki örtü yeni İngilizce satırı da kaplasın.
-        val announce = announceBox(box, source)
+        announceBox(box, source)
         val current = inFlight
         if (current == null) {
             inFlight = request
@@ -1117,10 +1117,7 @@ class SubtitlePipeline(
             // Süren çeviri bu cümlenin yarım okumasınınsa (daktilo efekti) sonucu gösterilmez; tamamı sıradan çevrilir.
             if (!current.superseded && !current.abandoned && current.session == session && TextMatch.isLooseGrowth(source, current.source)) current.superseded = true
         }
-        val after = missed?.let { callback -> { callback(source) } }
-        if (announce == null) return after
-        if (after == null) return announce
-        return { announce(); after() }
+        return missed?.let { callback -> { callback(source) } }
     }
 
     /** TV'ye son giden altyazı kutusu (altyazıyla ya da [announceBox] ile); aynı kutu yeniden gönderilmez. */
@@ -1132,13 +1129,14 @@ class SubtitlePipeline(
      * daha geniş yeni satır yanlardan görünüyordu: TCL Android TV katmanı, GTA 6, iki kayıtta 420 yeni satırın 171'i eski
      * örtünün dışındaydı, taşma çoğunlukla yan başına 40-160 piksel (1920 genişlikte). Ekrandaki satırın uzamış ya da yeniden
      * okunmuş hali ([revisesShown]) gönderilmez: yanındaki satırdan kırıntı karışan okumanın kutusu 3-4 satır boyunda
-     * olabiliyor; TV aynı çeviriyle gelen böyle okumada örtüyü büyütmüyor. Kilit içinde çağrılır; gönderim dönen işte.
-     * Mac/iPhone (announceBox) ve Windows (AnnounceBox) aynı.
+     * olabiliyor; TV aynı çeviriyle gelen böyle okumada örtüyü büyütmüyor. Kilit içinde çağrılır ve kutuyu hemen
+     * gönderir (yayın beklemez): çeviri başka iş parçacığında başlıyor; önbellekten hemen dönerse altyazı, kilitten sonra
+     * gönderilecek kutunun önüne geçebiliyordu. Mac/iPhone (announceBox) ve Windows (AnnounceBox) aynı.
      */
-    private fun announceBox(box: TextBox?, source: String): (() -> Unit)? {
-        if (box == null || box == announcedBox || revisesShown(source)) return null
+    private fun announceBox(box: TextBox?, source: String) {
+        if (box == null || box == announcedBox || revisesShown(source)) return
         announcedBox = box
-        return { sender.sendSubtitleBox(box) }
+        sender.sendSubtitleBox(box)
     }
 
     // Tam okuma geri gelirse aradaki kısalmış kayıtları birleştir; sıra ve okuma zamanı korunur.
