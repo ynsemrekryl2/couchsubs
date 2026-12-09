@@ -732,12 +732,6 @@ class SubtitleServer(
      * sonraki her altyazı `keep` alanında taşır (sonradan bağlanan TV de alır). TV ve OBS sayfası altyazıyı (örtüsüyle)
      * görev satırının üstüne taşır; eski TV uygulamaları yok sayar. Mac/iPhone ve Windows aynı.
      */
-    /**
-     * "TV'de test et" (Ayarlar › TV görüntüyü büyütüyor mu): TV örtüyü [durationMs] boyunca saydam yapar, İngilizce satırın iki
-     * olası yerini çerçeveler (kırmızı: büyütme yok, yeşil: %5 büyütülmüş). Eski TV yok sayar. Mac/iPhone ve Windows aynı.
-     */
-    fun sendZoomTest(durationMs: Int = 60000) = broadcast(frame("zoom-test", mapOf("duration" to durationMs)))
-
     override fun sendObjective(box: TextBox?) {
         synchronized(lock) {
             if (objective == box) return
