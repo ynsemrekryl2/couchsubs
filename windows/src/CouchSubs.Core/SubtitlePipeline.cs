@@ -1510,7 +1510,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             return missed is null ? null : () => missed(source);
         }
         // Çeviri sürerken TV'deki örtü yeni İngilizce satırı da kaplasın.
-        var announce = AnnounceBox(box, source);
+        AnnounceBox(box, source);
         if (inFlight is not { } current)
         {
             Write(request, $"{SubtitleLog.Excerpt(source)} → çeviriye");
@@ -1539,8 +1539,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 inFlightCancel?.Cancel();
             }
         }
-        Action? after = missed is null ? null : () => missed(source);
-        return announce is null ? after : after is null ? announce : () => { announce(); after(); };
+        return missed is null ? null : () => missed(source);
     }
 
     /// <summary>TV'ye son giden altyazı kutusu (altyazıyla ya da <see cref="AnnounceBox"/> ile); aynı kutu yeniden gönderilmez.</summary>
@@ -1552,14 +1551,15 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// daha geniş yeni satır yanlardan görünüyordu: TCL Android TV katmanı, GTA 6, iki kayıtta 420 yeni satırın 171'i eski
     /// örtünün dışındaydı, taşma çoğunlukla yan başına 40-160 piksel (1920 genişlikte). Ekrandaki satırın uzamış ya da yeniden
     /// okunmuş hali (<see cref="RevisesShown"/>) gönderilmez: yanındaki satırdan kırıntı karışan okumanın kutusu 3-4 satır
-    /// boyunda olabiliyor; TV aynı çeviriyle gelen böyle okumada örtüyü büyütmüyor. Kilit içinde çağrılır; gönderim dönen
-    /// işte. Mac/iPhone (announceBox) ve Android (announceBox) aynı.
+    /// boyunda olabiliyor; TV aynı çeviriyle gelen böyle okumada örtüyü büyütmüyor. Kilit içinde çağrılır ve kutuyu hemen
+    /// gönderir (yayın beklemez): çeviri hemen dönerse (önbellek) <see cref="Pump"/> altyazıyı kilit bırakılmadan gönderiyor,
+    /// kutu sonraya kalsa altyazıdan sonra gidiyordu. Mac/iPhone (announceBox) ve Android (announceBox) aynı.
     /// </summary>
-    private Action? AnnounceBox(TextBox? box, string source)
+    private void AnnounceBox(TextBox? box, string source)
     {
-        if (box is not { } b || announcedBox == b || RevisesShown(source)) return null;
+        if (box is not { } b || announcedBox == b || RevisesShown(source)) return;
         announcedBox = b;
-        return () => sender.SendSubtitleBox(b);
+        sender.SendSubtitleBox(b);
     }
 
     /// <summary>
