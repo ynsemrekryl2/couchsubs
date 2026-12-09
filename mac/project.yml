@@ -12,6 +12,10 @@ settings:
     # Dağıtım kanalı: yalnız resmi sürüm (release.yml, release-mac.sh) "release" verir. Başka her derleme (Xcode, CI deneme
     # paketi mac-test.yml, elle xcodebuild) deneme sürümüdür; pencerede ve Dock'ta "DENEME" işareti görünür (BuildChannel).
     CS_BUILD_CHANNEL: test
+    # Yerel (PR'a girmez): deneme sürümü ayrı kimlikle (com.couchsubs.mac.deneme) resmi uygulamanın yanında durur; ayarları
+    # ve izinleri ayrıdır. Oyun paketleri ~/Library/Application Support/CouchSubs'ta ortak (resmi sürüm günceller).
+    CS_BUNDLE_SUFFIX_test: .deneme
+    CS_BUNDLE_SUFFIX_release: ""
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_IDENTITY: "-"
@@ -121,7 +125,7 @@ targets:
         com.apple.security.app-sandbox: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.couchsubs.mac
+        PRODUCT_BUNDLE_IDENTIFIER: com.couchsubs.mac$(CS_BUNDLE_SUFFIX_$(CS_BUILD_CHANNEL))
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   # Mac App Store sürümü: aynı kaynaklar, iPhone/iPad uygulamasıyla aynı kimlik (com.couchsubs.ios, tek App Store
   # kaydı, ortak satın alma), App Sandbox açık, Sparkle yok (güncellemeyi App Store yapar). Kodda APP_STORE bayrağıyla

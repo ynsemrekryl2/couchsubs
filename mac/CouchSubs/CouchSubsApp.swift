@@ -28,8 +28,9 @@ struct CouchSubsApp: App {
     @State private var dim = ScreenDimWindowController()
     #if !APP_STORE
     /// Sparkle: her açılışta ve uygulama açıkken saatte bir GitHub'daki son sürüme bakar; testlerde başlamaz.
+    /// Yerel (PR'a girmez): deneme sürümünde de başlamaz; resmi sürüm onu kendi kimliğiyle değiştirmesin.
     private let updater = SPUStandardUpdaterController(
-        startingUpdater: ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+        startingUpdater: ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil && !BuildChannel.isTest,
         updaterDelegate: Self.updateRecorder, userDriverDelegate: nil)
     /// Kurulmak üzere olan güncellemeyi kaydeder (Sparkle temsilciyi zayıf tutar; burada yaşar).
     private static let updateRecorder = AppUpdateRecorder()
@@ -40,7 +41,7 @@ struct CouchSubsApp: App {
         #if APP_STORE
         nil
         #else
-        { [updater] in updater.checkForUpdates(nil) }
+        BuildChannel.isTest ? nil : { [updater] in updater.checkForUpdates(nil) }
         #endif
     }
 
