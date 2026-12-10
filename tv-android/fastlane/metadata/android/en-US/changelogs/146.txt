@@ -1,0 +1,1 @@
+0.9.143: The "Cover" overlay now also covers the new English line while its translation is on the way.

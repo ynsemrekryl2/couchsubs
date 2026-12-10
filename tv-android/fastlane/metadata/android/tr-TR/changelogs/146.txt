@@ -1,0 +1,1 @@
+0.9.143: "Üstünü örtsün" örtüsü yeni satırın çevirisi gelene kadar İngilizce satırı da kaplıyor.
