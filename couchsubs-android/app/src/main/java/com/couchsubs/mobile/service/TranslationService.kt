@@ -1593,6 +1593,7 @@ class TranslationService : Service() {
     private fun toggleScreen() {
         val server = server ?: return
         if (LiveState.status.value.screenState != LiveStatus.ScreenState.IDLE) {
+            com.couchsubs.mobile.translation.TranslationLog.write(com.couchsubs.mobile.core.ScreenTranslateLog.REMOVED)
             hideScreen()
             return
         }
@@ -1600,6 +1601,9 @@ class TranslationService : Service() {
             server.sendSubtitle(getString(ConsoleText.screenNoPicture(Services.settings.xbox)), 4000)
             return
         }
+        // Tanı (CS-K8SY6V): düğmeye basılınca ve bitince kalıcı ceviri.log'a satır (Mac/iPhone/Windows ile aynı).
+        screenStartedAt = com.couchsubs.mobile.core.monotonicClock()
+        com.couchsubs.mobile.translation.TranslationLog.write(com.couchsubs.mobile.core.ScreenTranslateLog.STARTED)
         // Düğmeye basıldı: süren telefon izlemesi bırakılır; yeni çeviri telefonu yeniden izlemeye başlar.
         screenFollow = null
         screenRefreshRequested.set(false)
@@ -1609,6 +1613,15 @@ class TranslationService : Service() {
         server.sendStyle(settings.style)
         server.sendSubtitle(getString(R.string.screen_translating), 2500)
         screenRequested.set(true)
+    }
+
+    /** "Ekranı çevir" düğmesine basıldığı an (monotonicClock); bitiş satırındaki süre buna göre. */
+    @Volatile private var screenStartedAt = 0L
+
+    /** "Ekranı çevir" bitti ya da hata verdi: süreyle günlük satırı (izlemenin yenilemesi yazılmaz). */
+    private fun logScreen(line: (Long) -> String) {
+        val elapsed = com.couchsubs.mobile.core.monotonicClock() - screenStartedAt
+        com.couchsubs.mobile.translation.TranslationLog.write(line(elapsed))
     }
 
     /** Ekrandaki son sonuçlar ve kalkacakları an (ms): telefon kartı izlenirken süre bunlarla uzatılır. */
@@ -1740,13 +1753,19 @@ class TranslationService : Service() {
         val pixels = SubtitleReader.copyRegion(frame, CropRegion(0.0, 1.0, 0.0, 1.0))
         val generation = screenGeneration.get()
         if (pixels == null) {
-            if (!refresh) failScreen(generation, getString(ConsoleText.screenNoPicture(Services.settings.xbox)))
+            if (!refresh) {
+                logScreen { com.couchsubs.mobile.core.ScreenTranslateLog.failed("kare kopyalanamadı", it) }
+                failScreen(generation, getString(ConsoleText.screenNoPicture(Services.settings.xbox)))
+            }
             return
         }
         val free = freeTranslator
         val server = server
         if (free == null || server == null) {
-            if (!refresh) failScreen(generation, getString(R.string.error_translation))
+            if (!refresh) {
+                logScreen { com.couchsubs.mobile.core.ScreenTranslateLog.failed("çevirmen ya da sunucu yok", it) }
+                failScreen(generation, getString(R.string.error_translation))
+            }
             return
         }
         val memoryKey = "${settings.target}|${settings.engine}|${settings.localAiServer?.engineId}"
@@ -1779,6 +1798,9 @@ class TranslationService : Service() {
                     scheduleScreenExpiry(shown, milliseconds, generation)
                 }
                 if (screenGeneration.get() != generation) return@Runnable
+                if (!refresh) logScreen {
+                    com.couchsubs.mobile.core.ScreenTranslateLog.done(items.size, it, com.couchsubs.mobile.core.ScreenTranslateLog.ML_KIT)
+                }
                 if (!refresh) server.clear()
                 if (items.isEmpty()) {
                     // Yeni karede yazı yok: önceki ekranın sonuçları da kalkar.
@@ -1792,6 +1814,9 @@ class TranslationService : Service() {
                 return@Runnable
             } catch (error: Exception) {
                 Log.w(TAG, "screen", error)
+                if (!refresh) logScreen {
+                    com.couchsubs.mobile.core.ScreenTranslateLog.failed("${error.javaClass.simpleName}: ${error.message.orEmpty()}", it)
+                }
                 // İzlemenin yenilemesi başarısızsa eski kart kalır; aynı görüntü yeniden denenmez.
                 if (refresh) followPhone(pixels, generation)
                 else failScreen(generation, getString(R.string.screen_failed, getString(R.string.error_translation)))
@@ -2108,7 +2133,6 @@ class TranslationService : Service() {
         Services.onLocalPacksChanged = null
         Services.dubberIfCreated?.stop()
         Services.dubberIfCreated?.server = null
-        settings.translating = false
         if (startedAt > 0) settings.lastSessionMs = System.currentTimeMillis() - startedAt
         if (startedAt > 0) Telemetry.event(Telemetry.SESSION_STOP, "seconds" to (System.currentTimeMillis() - startedAt) / 1000,
             "pack_lines" to (pipeline?.packHits ?: 0), "lines" to LiveState.status.value.recent.size)
@@ -2135,6 +2159,9 @@ class TranslationService : Service() {
         tvReconnectTimer?.cancel(false)
         LiveState.update { it.copy(running = false, phase = "", streaming = false, framesSince = null, subtitleOffTip = false, tvOpenProblem = null, tvReconnecting = false, tvLostWhileAway = false, current = "", previous = "", regions = emptyList(), screen = emptyList(), screenState = LiveStatus.ScreenState.IDLE) }
         TvAwayAlert.reset(this)
+        // Çeviri izi durdurma işi bittikten sonra silinir (önceden onDestroy'un başındaydı): durdurma sırasında çöken
+        // süreç açılışta "önceki oturum beklenmedik bitti" olarak raporlanır (CS-K8SY6V; iPhone SessionHealth.stopping).
+        settings.translating = false
         super.onDestroy()
     }
 }

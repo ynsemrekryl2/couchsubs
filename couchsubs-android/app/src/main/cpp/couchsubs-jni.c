@@ -58,9 +58,12 @@ typedef struct {
 	char *errors[MAX_ERRORS];
 	int count;
 	uint32_t reason;
+	/* Son kare özeti satırı (boşsa yok); Kotlin okuyunca silinir (StreamSession DecoderFallback). */
+	char video_stats[256];
 } cs_log_sink;
 
 static const char cs_reason_prefix[] = "Reported Application Reason: 0x";
+static const char cs_video_stats_prefix[] = "Video in the last ";
 
 static void cs_sink_cb(ChiakiLogLevel level, const char *message, void *user)
 {
@@ -80,6 +83,9 @@ static void cs_sink_cb(ChiakiLogLevel level, const char *message, void *user)
 		if(end != found + sizeof(cs_reason_prefix) - 1)
 			sink->reason = (uint32_t)value;
 	}
+	/* Çözücünün yetişip yetişmediği bu satırın sayılarından anlaşılır (chiaki-stream-recovery.patch). */
+	if(strncmp(message, cs_video_stats_prefix, sizeof(cs_video_stats_prefix) - 1) == 0)
+		snprintf(sink->video_stats, sizeof(sink->video_stats), "%s", message);
 	if((level & CHIAKI_LOG_ERROR) && sink->count < MAX_ERRORS)
 		sink->errors[sink->count++] = strdup(message);
 	chiaki_mutex_unlock(&sink->mutex);
@@ -695,6 +701,25 @@ JNIEXPORT jstring JNICALL JNI_FCN(sessionErrors)(JNIEnv *env, jclass cls, jlong 
 	(void)cls;
 	cs_session *session = (cs_session *)(intptr_t)ptr;
 	return session ? cs_sink_errors(env, &session->sink) : NULL;
+}
+
+/* Son kare özeti satırı; okununca silinir (yoksa NULL). Satır yalnız ASCII. */
+JNIEXPORT jstring JNICALL JNI_FCN(sessionVideoStats)(JNIEnv *env, jclass cls, jlong ptr)
+{
+	(void)cls;
+	cs_session *session = (cs_session *)(intptr_t)ptr;
+	if(!session)
+		return NULL;
+	char line[sizeof(session->sink.video_stats)];
+	chiaki_mutex_lock(&session->sink.mutex);
+	memcpy(line, session->sink.video_stats, sizeof(line));
+	session->sink.video_stats[0] = '\0';
+	chiaki_mutex_unlock(&session->sink.mutex);
+	if(!line[0])
+		return NULL;
+	for(char *c = line; *c; c++)
+		if(*c & 0x80) *c = '?';
+	return (*env)->NewStringUTF(env, line);
 }
 
 /* Çözücünün dinleyiciye verdiği kare sayısı (tanı: görüntü geliyor mu). */

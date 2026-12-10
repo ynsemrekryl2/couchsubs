@@ -197,6 +197,81 @@ public class QualityFallbackTests
     [InlineData(DisconnectKind.ConsoleClosed, false)]
     [InlineData(DisconnectKind.Stopped, false)]
     public void OnlyNetworkLikeDropsCount(DisconnectKind kind, bool counts) => Assert.Equal(counts, QualityFallback.CountsAsDrop(kind));
+
+    [Fact]
+    public void DecoderFallbackLowersOnlyOnce()
+    {
+        var quality = new QualityFallback();
+        Assert.True(quality.Lower());
+        Assert.True(quality.Lowered);
+        Assert.False(quality.Lower());
+        Assert.False(quality.Dropped(0));
+    }
+}
+
+/// <summary>CS-55WBMD (Galaxy S7 Edge, yazılım çözücü): 150 karenin ~50'si çözücüce reddediliyor, FEC kaybı yok.</summary>
+public class DecoderFallbackTests
+{
+    private static string Line(int elapsed, int frames, int refused, int fec = 0) =>
+        $"Video in the last {elapsed} ms: {frames} frames, {frames - refused - 45} delivered, {fec} FEC failed, " +
+        $"0 skipped waiting for IDR, 45 missing reference, {refused} refused by decoder, 99 corrupt reports, 0 IDR requests, 0 IDR received";
+
+    private static DecoderFallback.VideoStats Stats(long elapsed, int frames, int refused, int fec = 0) =>
+        new(elapsed, frames, frames - refused, fec, refused);
+
+    [Fact]
+    public void StatsLineIsParsed()
+    {
+        Assert.Equal(new DecoderFallback.VideoStats(5005, 150, 51, 0, 54), DecoderFallback.Parse(Line(5005, 150, 54)));
+        Assert.Null(DecoderFallback.Parse("Missing reference frame 5890 for decoding frame 5891"));
+    }
+
+    [Fact]
+    public void DecoderThatRefusesFramesSwitchesTo720pOnce()
+    {
+        var fallback = new DecoderFallback();
+        Assert.Null(fallback.Report(DecoderFallback.Parse(Line(5005, 150, 54))!.Value, 5_005));
+        var verdict = fallback.Report(DecoderFallback.Parse(Line(5033, 151, 38))!.Value, 10_040);
+        Assert.Equal(new DecoderFallback.Verdict(92, 301), verdict);
+        Assert.Equal("PS5: çözücü yetişemiyor (92/301 kare reddedildi), 720p'ye geçiliyor", DecoderFallback.LineFor(verdict!.Value));
+        Assert.True(fallback.Switched);
+        // Oturum başına bir kez: sonraki kötü pencereler yeniden geçiş istemez.
+        fallback.Reset();
+        Assert.Null(fallback.Report(Stats(5000, 150, 60), 20_000));
+        Assert.Null(fallback.Report(Stats(5000, 150, 60), 25_000));
+    }
+
+    [Fact]
+    public void NetworkLossOrFewRefusalsKeep1080p()
+    {
+        // FEC kaybı yüksek: sorun ağ, kopma kuralına kalır.
+        var lossy = new DecoderFallback();
+        lossy.Report(Stats(5000, 150, 50, fec: 10), 5_000);
+        Assert.Null(lossy.Report(Stats(5000, 150, 50, fec: 10), 10_000));
+        // %20 ve altı ret geçiş yapmaz.
+        var mild = new DecoderFallback();
+        mild.Report(Stats(5000, 150, 30), 5_000);
+        Assert.Null(mild.Report(Stats(5000, 150, 30), 10_000));
+        Assert.False(mild.Switched);
+    }
+
+    [Fact]
+    public void ShortOrSeparatedBadSpellsKeep1080p()
+    {
+        var fallback = new DecoderFallback();
+        // Tek 5 sn'lik kötü pencere yetmez.
+        Assert.Null(fallback.Report(Stats(5000, 150, 60), 5_000));
+        // Arada sağlıklı (yazılmamış) süre: pencere baştan başlar.
+        Assert.Null(fallback.Report(Stats(5000, 150, 60), 30_000));
+        // Yeni oturum: önceki oturumun sayıları sayılmaz.
+        fallback.Reset();
+        Assert.Null(fallback.Report(Stats(5000, 150, 60), 35_000));
+        Assert.False(fallback.Switched);
+        // Neredeyse hiç kare yok: görüntü bekçisinin işi.
+        var starved = new DecoderFallback();
+        starved.Report(Stats(5000, 20, 15), 5_000);
+        Assert.Null(starved.Report(Stats(5000, 20, 15), 10_000));
+    }
 }
 
 public class PictureWatchdogTests

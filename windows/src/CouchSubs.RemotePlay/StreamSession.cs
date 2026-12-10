@@ -339,9 +339,92 @@ internal sealed class QualityFallback
         return true;
     }
 
+    /// <summary>Çözücü yetişemiyor (<see cref="DecoderFallback"/>): kopma beklemeden 720p. Bu çağrıyla geçildiyse true.</summary>
+    public bool Lower()
+    {
+        if (Lowered) return false;
+        Lowered = true;
+        return true;
+    }
+
     /// <summary>Kopma ağ kaynaklı mı (akış sürerken PS5 ile bağlantı gitti ya da görüntü kesildi). PS5'in reddi, başka
     /// cihazda kullanım ya da durdurma sayılmaz: düşük çözünürlük bunlara çare değildir.</summary>
     public static bool CountsAsDrop(DisconnectKind kind) => kind is DisconnectKind.Network or DisconnectKind.Other;
+}
+
+/// <summary>
+/// Çözücü PS5'in 1080p akışına yetişemiyorsa (eski cihazda yazılım çözücü, CS-55WBMD, CS-5KWE5M) çeviri boyunca bir kez
+/// 720p'ye geçilir (Mac/iPhone ve Android'deki DecoderFallback ile aynı kural). chiaki-stream-recovery.patch akışta sorun
+/// olan her ~5 sn'yi tek satırla yazar ("Video in the last …"); sağlıklı süreler yazılmaz. Art arda gelen satırlar en az
+/// <see cref="Window"/> kapsadığında gelen karelerin %20'sinden fazlası çözücüce reddedilmişse ve FEC onarımı tutmayan kare
+/// (ağ kaybı) %2'yi geçmiyorsa sorun ağ değil çözücüdür: <see cref="QualityFallback.Lower"/> ile 720p istenir ve oturum bir
+/// kez yeniden kurulur. Ağ kaybı kopma kuralına kalır. Çözücü türü ve sırası değişmez.
+/// </summary>
+internal sealed partial class DecoderFallback
+{
+    public const long WindowMs = 10_000;
+    /// <summary>Satırların süreleri ölçüm aralığından birkaç ms kısa ya da uzun olabilir (5005 + 5004 ms).</summary>
+    public const long WindowSlackMs = 500;
+    /// <summary>Satırlar arasında bundan uzun boşluk: arada akış sağlıklıydı (yazılmadı), pencere baştan başlar.</summary>
+    public const long GapMs = 2_000;
+    public const double RefusedShare = 0.20;
+    public const double MaxFecShare = 0.02;
+    /// <summary>Bundan az kare gelen pencerede karar verilmez (akış neredeyse durmuş: görüntü bekçisinin işi).</summary>
+    public const int MinFrames = 60;
+
+    public readonly record struct VideoStats(long ElapsedMs, int Frames, int Delivered, int FecFailed, int Refused);
+    public readonly record struct Verdict(int Refused, int Frames);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"Video in the last (\d+) ms: (\d+) frames, (\d+) delivered, (\d+) FEC failed, \d+ skipped waiting for IDR, \d+ missing reference, (\d+) refused by decoder")]
+    private static partial System.Text.RegularExpressions.Regex Line();
+
+    /// <summary>libchiaki'nin kare özeti satırı; başka satırda null.</summary>
+    public static VideoStats? Parse(string line)
+    {
+        var match = Line().Match(line);
+        if (!match.Success) return null;
+        int At(int index) => int.Parse(match.Groups[index].ValueSpan, System.Globalization.CultureInfo.InvariantCulture);
+        return new VideoStats(At(1), At(2), At(3), At(4), At(5));
+    }
+
+    /// <summary>Geçişin günlük satırı (Mac/iPhone ve Android'de aynı biçim).</summary>
+    public static string LineFor(Verdict verdict) =>
+        $"PS5: çözücü yetişemiyor ({verdict.Refused}/{verdict.Frames} kare reddedildi), 720p'ye geçiliyor";
+
+    private readonly LinkedList<(long AtMs, VideoStats Stats)> entries = new();
+
+    /// <summary>Bu çeviride 720p'ye geçildi mi (yalnız bir kez).</summary>
+    public bool Switched { get; private set; }
+
+    /// <summary>Yeni oturum: önceki oturumun sayıları sayılmaz.</summary>
+    public void Reset() => entries.Clear();
+
+    /// <summary>Kare özeti satırı geldi (<paramref name="nowMs"/>: satırın alındığı an). Geçiş gerekiyorsa sayılarla döner,
+    /// yalnız bir kez.</summary>
+    public Verdict? Report(VideoStats stats, long nowMs)
+    {
+        if (Switched) return null;
+        if (entries.Last is { } last && nowMs - stats.ElapsedMs - last.Value.AtMs > GapMs) entries.Clear();
+        entries.AddLast((nowMs, stats));
+        long covered = 0;
+        foreach (var entry in entries) covered += entry.Stats.ElapsedMs;
+        while (entries.Count > 1 && covered - entries.First!.Value.Stats.ElapsedMs >= WindowMs)
+        {
+            covered -= entries.First.Value.Stats.ElapsedMs;
+            entries.RemoveFirst();
+        }
+        if (covered < WindowMs - WindowSlackMs) return null;
+        int frames = 0, refused = 0, fec = 0;
+        foreach (var (_, item) in entries)
+        {
+            frames += item.Frames;
+            refused += item.Refused;
+            fec += item.FecFailed;
+        }
+        if (frames < MinFrames || refused <= frames * RefusedShare || fec > frames * MaxFecShare) return null;
+        Switched = true;
+        return new Verdict(refused, frames);
+    }
 }
 
 /// <summary>
@@ -582,6 +665,8 @@ public sealed class StreamSession : IStreamSession
     private readonly WakePolicy wakePolicy = new();
     /// <summary>Bağlantı sık koparsa görüntü 720p'ye düşürülür (yalnız kuyrukta).</summary>
     private readonly QualityFallback quality = new();
+    /// <summary>Çözücü 1080p'ye yetişemiyorsa bir kez 720p'ye geçilir (yalnız kuyrukta).</summary>
+    private readonly DecoderFallback decoderFallback = new();
     /// <summary>Geçerli oturum bağlandı mı (yalnız kuyrukta): yalnız akış sürerken olan kopmalar sayılır.</summary>
     private bool streaming;
     /// <summary>Bağlıyken görüntü gelmezse oturum yeniden kurulur (kare iş parçacığından da yazılır, kendi kilidi var).</summary>
@@ -818,6 +903,7 @@ public sealed class StreamSession : IStreamSession
                     retryLimit.Connected(Environment.TickCount64);
                     search.Connected();
                     streaming = true;
+                    decoderFallback.Reset();
                     watchdog.Connected(Environment.TickCount64);
                     Emit(SessionState.Streaming);
                     ScheduleWatch(eventGeneration);
@@ -899,6 +985,7 @@ public sealed class StreamSession : IStreamSession
             if (box?.Generation != boxGeneration || !IsCurrent(boxGeneration)) return;
             if (watchdog.Stalled(Environment.TickCount64) is not { } gap)
             {
+                if (DecoderFallsBehind(boxGeneration)) return;
                 ScheduleWatch(boxGeneration);
                 return;
             }
@@ -909,6 +996,19 @@ public sealed class StreamSession : IStreamSession
             NoteDrop();
             ScheduleReconnect(boxGeneration, new DisconnectReason(DisconnectKind.Other, PictureWatchdog.Reason));
         });
+    }
+
+    /// <summary>libchiaki'nin son kare özetine bakar (yalnız kuyrukta): çözücü 1080p'ye yetişemiyorsa
+    /// (<see cref="DecoderFallback"/>) 720p istenir ve oturum bir kez yeniden kurulur. Yeniden kurulduysa true.</summary>
+    private bool DecoderFallsBehind(int current)
+    {
+        if (box?.TakeVideoStats() is not { } line || DecoderFallback.Parse(line) is not { } stats || quality.Lowered) return false;
+        if (decoderFallback.Report(stats, Environment.TickCount64) is not { } verdict) return false;
+        quality.Lower();
+        RemotePlayLog.Note(DecoderFallback.LineFor(verdict));
+        CloseBox("çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor");
+        Connect(current);
+        return true;
     }
 
     /// <summary>Akış sürerken bağlantı koptu: sık oluyorsa sonraki oturumlar 720p açılır.</summary>
@@ -970,6 +1070,11 @@ public sealed class StreamSession : IStreamSession
         private string? lastError;
         /// <summary>Oturum isteğinin günlükten anlaşılan düşme nedeni (yerel iş parçacığında yazılır, okunur).</summary>
         private volatile DisconnectReason? sessionRequestHint;
+        /// <summary>libchiaki'nin son kare özeti satırı (<see cref="DecoderFallback"/>); okununca silinir.</summary>
+        private string? videoStats;
+
+        /// <summary>Son kare özeti satırı; okununca silinir, yeni satır yoksa null.</summary>
+        public string? TakeVideoStats() => Interlocked.Exchange(ref videoStats, null);
 
         private SessionBox(StreamSession owner, int generation)
         {
@@ -1068,6 +1173,8 @@ public sealed class StreamSession : IStreamSession
             try
             {
                 var text = NativeMethods.Utf8(message);
+                if (text is not null && text.StartsWith("Video in the last ", StringComparison.Ordinal) && From(user) is { } stats)
+                    Volatile.Write(ref stats.videoStats, text);
                 // Oturum başlatılamazsa nedeni son hata satırıdır (cs_session_start aynı iş parçacığında yazar).
                 if (level == 0 && text is not null && From(user) is { } box)
                 {

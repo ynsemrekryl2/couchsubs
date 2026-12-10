@@ -18,6 +18,19 @@ class OcrMisreadTest {
 
     private fun objects(name: String) = root.getJSONArray(name).let { array -> (0 until array.length()).map { array.getJSONObject(it) } }
 
+    /** Adlardaki aksan ("César:", "But César, like…") bozuk okuma sayılmaz; gerçek çöp ("Yasmåfii?") bozuk (#1735 g1033). */
+    @Test fun accentedNamesAreNotMisreads() {
+        val accents = root.getJSONObject("accents")
+        val clean = accents.getJSONArray("clean")
+        for (i in 0 until clean.length()) {
+            val line = clean.getString(i)
+            org.junit.Assert.assertFalse(line, Rereads.looksMisread(line))
+            org.junit.Assert.assertFalse(line, Rereads.discards(line))
+        }
+        val damaged = accents.getJSONArray("damaged")
+        for (i in 0 until damaged.length()) org.junit.Assert.assertTrue(damaged.getString(i), Rereads.looksMisread(damaged.getString(i)))
+    }
+
     @Test fun strayLookalikeLettersBecomeLatin() {
         for (vector in objects("latin")) {
             assertEquals(vector.getString("in"), vector.getString("out"), LatinLookalikes.fold(vector.getString("in")))

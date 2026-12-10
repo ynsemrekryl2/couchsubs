@@ -283,6 +283,8 @@ final class PhoneModel: ObservableObject {
     private var startedAt: Date?
     /// On dakikada bir sağlık satırı yazan iş; çeviri sürerken var.
     private var healthTask: Task<Void, Never>?
+    /// Durdurulan oturumun izini `SessionHealth.stopGrace` sonra silen iş (`clearStopMark`).
+    private var stopMarkTask: Task<Void, Never>?
     /// Bu oturumda iOS'un gönderdiği bellek uyarıları.
     private var memoryWarnings = 0
     /// Bellek koruması (#1488, #1490, #1492, #1494): uyarıda ya da sınırın %60'ı geçilince önbellekler boşaltılır, telefon
@@ -1001,6 +1003,11 @@ final class PhoneModel: ObservableObject {
     }
 
     func stop() {
+        // Oturum izi durdurmanın başında silinmez, "durduruluyor" olur: durdurma sırasında ya da hemen ardından çöken
+        // uygulama açılışta yine raporlanır (CS-K8SY6V). İz, durdurma bittikten `SessionHealth.stopGrace` sonra silinir.
+        if let mark = SessionHealth.stopping(SessionHealth.loadMark(defaults), at: Date()) {
+            SessionHealth.saveMark(mark, defaults)
+        }
         if let startedAt {
             let seconds = Int(Date().timeIntervalSince(startedAt))
             onAnalytics(.sessionStop(seconds: seconds))
@@ -1022,7 +1029,6 @@ final class PhoneModel: ObservableObject {
         endTVReconnecting()
         tvAway.reset()
         tvLostWhileAway = false
-        SessionHealth.saveMark(nil, defaults)
         runningSince = nil
         packInUse = nil
         gameChoice.stop()
@@ -1059,6 +1065,21 @@ final class PhoneModel: ObservableObject {
         phoneHide()
         wakeScreen(.translationStopped)
         keepScreenAwake(false)
+        stopMarkTask?.cancel()
+        stopMarkTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(SessionHealth.stopGrace))
+            guard !Task.isCancelled else { return }
+            self?.clearStopMark()
+        }
+    }
+
+    /// Durdurulan oturumun izi silinir (durdurma bitti ve süre geçti, uygulama arka plana geçti ya da olağan kapandı).
+    /// Bu arada yeni oturum başladıysa onun izine dokunulmaz.
+    private func clearStopMark() {
+        stopMarkTask?.cancel()
+        stopMarkTask = nil
+        guard !isRunning, SessionHealth.clearsAfterStop(SessionHealth.loadMark(defaults)) else { return }
+        SessionHealth.saveMark(nil, defaults)
     }
 
     // MARK: Ekranı karart (#1584)
@@ -1160,6 +1181,8 @@ final class PhoneModel: ObservableObject {
     /// (pencere açılınca uyarı kalkar). Deneme modunda PS5 yok, uyarı da yok.
     func enteredBackground() {
         resignedActive()
+        // Çeviri durdurulmuşken arka plana geçildi: durdurma bitmiştir, arka planda iOS'un kapatması çökme sayılmasın.
+        if !isRunning { clearStopMark() }
         if isRunning {
             markBackground(true)
             if backgroundSince == nil {
@@ -1277,7 +1300,7 @@ final class PhoneModel: ObservableObject {
     func closeXboxOnQuit() {
         // Uygulama sistemden kapatıldı (uygulama değiştiriciden kaydırma): süreç biter, çeviri de durur (Android'deki
         // TranslationService.onTaskRemoved ile aynı satır).
-        if isRunning { RemotePlayLog.write("uygulama kapatıldı, çeviri durduruldu") }
+        if isRunning { RemotePlayLog.write("uygulama kapatıldı, çeviri durduruldu") } else { clearStopMark() }
         guard session is XboxStreamSession else { return }
         RemotePlayLog.write("Xbox: uygulama kapanıyor; oturum kapatılıyor")
         session?.stop()
@@ -2534,14 +2557,20 @@ final class PhoneModel: ObservableObject {
     func translateScreen(refresh: Bool = false) {
         guard isRunning else { return }
         if (!refresh && screenState != .idle) || (refresh && screenTask != nil) {
-            if !refresh { hideScreen() }
+            if !refresh {
+                SubtitleLog.write(ScreenTranslateLog.removed)
+                hideScreen()
+            }
             return
         }
         guard let frame = framePreview.image else {
             if !refresh { server.sendSubtitle(ConsoleText.screenNoPicture(xbox: isXbox), durationMs: 4000) }
             return
         }
+        // Tanı (CS-K8SY6V): düğmeye basılınca ve bitince günlüğe satır; izlemenin yenilemesi yazılmaz.
+        let started = ContinuousClock.now
         if !refresh {
+            SubtitleLog.write(ScreenTranslateLog.started)
             // Yeniden okunurken önceki sonuçların süresi dolup yeni çeviriyi iptal etmesin.
             screenExpiry?.cancel()
             screenExpiry = nil
@@ -2571,6 +2600,10 @@ final class PhoneModel: ObservableObject {
                 if read.lacksPlaces {
                     guard !Task.isCancelled else { return }
                     SubtitleLog.write("ekranı çevir: yazı tanıma kilitli, okuma satır yeri vermeyen yedekte; ekran çevrilemedi")
+                    if !refresh {
+                        SubtitleLog.write(ScreenTranslateLog.done(items: 0, milliseconds: ScreenTranslateLog.elapsedMs(since: started),
+                                                                  reader: ScreenTranslateLog.liveText))
+                    }
                     if refresh {
                         self?.hideScreen()
                     } else {
@@ -2594,6 +2627,10 @@ final class PhoneModel: ObservableObject {
                     self?.showScreen(shown, milliseconds: milliseconds)
                 }
                 guard !Task.isCancelled else { return }
+                if !refresh {
+                    SubtitleLog.write(ScreenTranslateLog.done(items: items.count, milliseconds: ScreenTranslateLog.elapsedMs(since: started),
+                                                              reader: ScreenTranslateLog.reader(read)))
+                }
                 if !refresh { server.clear() }
                 if items.isEmpty {
                     if refresh { self?.hideScreen() }
@@ -2605,6 +2642,10 @@ final class PhoneModel: ObservableObject {
             } catch is CancellationError {
                 return
             } catch {
+                if !refresh {
+                    SubtitleLog.write(ScreenTranslateLog.failed("\(type(of: error)): \(error.localizedDescription)",
+                                                                milliseconds: ScreenTranslateLog.elapsedMs(since: started)))
+                }
                 // İzlemenin yenilemesi başarısızsa eski kart kalır; aynı görüntü yeniden denenmez.
                 if refresh { self?.followPhone(in: frame) } else { self?.showScreenFailure(error, translator: translator) }
             }

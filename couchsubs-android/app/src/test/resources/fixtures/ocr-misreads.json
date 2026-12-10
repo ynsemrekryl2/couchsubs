@@ -94,11 +94,29 @@
     { "in": "Pass the corn, I'll burn it.", "out": "Pass the corn, I'll burn it." },
     { "in": "Clear the area. Don't lie to me.", "out": "Clear the area. Don't lie to me." },
     { "in": "Clay and Maria started a riot.", "out": "Clay and Maria started a riot." },
-    { "in": "THIS IS RRIY MISSION", "out": "THIS IS RRIY MISSION" }
+    { "in": "THIS IS RRIY MISSION", "out": "THIS IS RRIY MISSION" },
+    { "in": "Pm going home.", "out": "I'm going home." },
+    { "in": "César: Pm not going back.", "out": "César: I'm not going back." },
+    { "in": "Okay. Pm done.", "out": "Okay. I'm done." },
+    { "in": "See you at 5 Pm tomorrow.", "out": "See you at 5 Pm tomorrow." },
+    { "in": "I-ley, wait up!", "out": "Hey, wait up!" },
+    { "in": "Lucia: I-ley.", "out": "Lucia: Hey." }
   ],
   "variants": [
     { "reads": ["He's dead to rie, alright?", "Hlel's deacl to ne, alrigh?"], "requested": ["He's dead to me, alright?"] },
     { "reads": ["Corme on, Come on. Let's yo.", "Conmion. Corns on Lers gjo."], "requested": ["Come on, Come on. Let's yo."] },
     { "reads": ["Come on, let's go.", "We need to get out of here."], "requested": ["Come on, let's go.", "We need to get out of here."] }
-  ]
+  ],
+  "accents": {
+    "about": "#1735 g1033 (Windows beta.125, GTA 6): adlardaki aksanlı harf (César, Andrés, José) OCR izi sayılıp temiz satır 800 ms bekletiliyordu. clean: bozuk okuma sayılmaz (Rereads.looksMisread / SubtitlePipeline.LooksMisread yanlış) ve bekletilip atılmaz; damaged: gerçek OCR çöpü, bozuk sayılır.",
+    "clean": [
+      "César: Okay.",
+      "César: What?",
+      "Andrés: Listen man, I don't wanna play that card,",
+      "But César, like, dealt with that.",
+      "José's gonna be there.",
+      "Tell Andrés I said hi."
+    ],
+    "damaged": ["Yasmåfii?", "I(öä", "(bö td", "Gét dovvn!", "Dre'Quan: Alight, a)ght,"]
+  }
 }

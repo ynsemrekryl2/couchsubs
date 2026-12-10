@@ -42,8 +42,13 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// </summary>
     public const int CleanWaitMs = 300;
     public int CleanWait { get; set; } = CleanWaitMs;
-    /// <summary>Okuma bozuk mu (bekletilecek mi); uygulama yazım denetimiyle daha iyisini verebilir.</summary>
-    public Func<string, bool> LooksMisread { get; set; } = text => PackFuzzy.Damaged(text) || (ExtraMisreadCheck?.Invoke(text) ?? false);
+    /// <summary>
+    /// Okuma bozuk mu (bekletilecek mi); uygulama yazım denetimiyle daha iyisini verebilir. Satır başındaki konuşan adı
+    /// denetlenmez, yalnız cümle: adın harfi ("César:", "Andrés:") temiz satırı 800 ms bekletiyordu (#1735 g1033;
+    /// Mac/Android: Rereads.looksMisread).
+    /// </summary>
+    public Func<string, bool> LooksMisread { get; set; } =
+        text => PackFuzzy.Damaged(SpeakerPrefix.WithoutNames(text)) || (ExtraMisreadCheck?.Invoke(text) ?? false);
     /// <summary>Uygulamanın verdiği ek bozuk okuma ölçüsü (Windows'ta yazım denetimi); yoksa yalnız OCR izi kuralı.</summary>
     public static Func<string, bool>? ExtraMisreadCheck { get; set; }
 
@@ -59,8 +64,16 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         var body = SpeakerPrefix.WithoutNames(text);
         if (!PackFuzzy.Readable(body) || OcrNoise.LooksGarbled(body)) return true;
         var words = body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(token => token.Count(char.IsLetter) >= 2);
-        return words < 3 || ReadingScore(body) * 2 < body.Count(char.IsLetter);
+        return (words < 3 && !ShortReply(body)) || ReadingScore(body) * 2 < body.Count(char.IsLetter);
     }
+
+    /// <summary>
+    /// Adı atılmış temiz kısa replik ("Okay.", "What?"): OCR izi yok ve en az bir sık sözcük var. Üç sözcük şartı buna
+    /// uygulanmaz; yazım denetimi kısa repliği bozuk sayınca atılıyordu (#1735 g1033; Mac/Android: Rereads.shortReply).
+    /// </summary>
+    internal static bool ShortReply(string body) =>
+        !PackFuzzy.Damaged(body) && body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Any(token => OcrNoise.CommonWords.Contains(new string(token.Where(char.IsLetter).ToArray()).ToLowerInvariant()));
     /// <summary>
     /// Okumanın puanı (yüksek: daha çok gerçek sözcük, daha uzun). Bekleme süresince aynı satırın okumalarından en iyisi
     /// seçilir. Uygulama sözlük puanı verebilir (<see cref="ExtraReadingScore"/>); yoksa <see cref="OcrNoise.Score"/>.

@@ -268,6 +268,13 @@ struct QualityFallback {
         return true
     }
 
+    /// Çözücü yetişemiyor (`DecoderFallback`): kopma beklemeden 720p. Bu çağrıyla geçildiyse true.
+    mutating func lower() -> Bool {
+        guard !lowered else { return false }
+        lowered = true
+        return true
+    }
+
     /// Kopma ağ kaynaklı mı (akış sürerken PS5 ile bağlantı gitti ya da görüntü kesildi). PS5'in reddi, başka cihazda
     /// kullanım ya da durdurma sayılmaz: düşük çözünürlük bunlara çare değildir.
     static func countsAsDrop(_ reason: DisconnectReason) -> Bool {
@@ -275,6 +282,86 @@ struct QualityFallback {
         case .network, .other: return true
         default: return false
         }
+    }
+}
+
+/// Çözücü PS5'in 1080p akışına yetişemiyorsa (eski cihazda yazılım çözücü, CS-55WBMD, CS-5KWE5M) çeviri boyunca bir kez
+/// 720p'ye geçilir (Windows ve Android'deki DecoderFallback ile aynı kural).
+///
+/// chiaki-stream-recovery.patch akışta sorun olan her ~5 sn'yi tek satırla yazar ("Video in the last …"); sağlıklı süreler
+/// yazılmaz. Art arda gelen satırlar en az `window` kapsadığında gelen karelerin %20'sinden fazlası çözücüce reddedilmişse ve
+/// FEC onarımı tutmayan kare (ağ kaybı) %2'yi geçmiyorsa sorun ağ değil çözücüdür: `QualityFallback.lower()` ile 720p istenir
+/// ve oturum bir kez yeniden kurulur. Ağ kaybı kopma kuralına kalır. Çözücü türü ve sırası değişmez.
+struct DecoderFallback {
+    static let window: TimeInterval = 10
+    /// Satırların süreleri ölçüm aralığından birkaç ms kısa ya da uzun olabilir (5005 + 5004 ms).
+    static let windowSlack: TimeInterval = 0.5
+    /// Satırlar arasında bundan uzun boşluk: arada akış sağlıklıydı (yazılmadı), pencere baştan başlar.
+    static let gap: TimeInterval = 2
+    static let refusedShare = 0.20
+    static let maxFecShare = 0.02
+    /// Bundan az kare gelen pencerede karar verilmez (akış neredeyse durmuş: görüntü bekçisinin işi).
+    static let minFrames = 60
+
+    struct VideoStats: Equatable {
+        var elapsed: TimeInterval
+        var frames: Int
+        var delivered: Int
+        var fecFailed: Int
+        var refused: Int
+    }
+
+    struct Verdict: Equatable {
+        var refused: Int
+        var frames: Int
+    }
+
+    private static let pattern = try! NSRegularExpression(
+        pattern: "Video in the last (\\d+) ms: (\\d+) frames, (\\d+) delivered, (\\d+) FEC failed, \\d+ skipped waiting for IDR, "
+            + "\\d+ missing reference, (\\d+) refused by decoder")
+
+    /// libchiaki'nin kare özeti satırı; başka satırda nil.
+    static func parse(_ line: String) -> VideoStats? {
+        let range = NSRange(line.startIndex..., in: line)
+        guard let match = pattern.firstMatch(in: line, range: range) else { return nil }
+        let numbers = (1...5).compactMap { index -> Int? in
+            guard let part = Range(match.range(at: index), in: line) else { return nil }
+            return Int(line[part])
+        }
+        guard numbers.count == 5 else { return nil }
+        return VideoStats(elapsed: TimeInterval(numbers[0]) / 1000, frames: numbers[1], delivered: numbers[2],
+                          fecFailed: numbers[3], refused: numbers[4])
+    }
+
+    /// Geçişin günlük satırı (Windows ve Android'de aynı biçim).
+    static func line(_ verdict: Verdict) -> String {
+        "PS5: çözücü yetişemiyor (\(verdict.refused)/\(verdict.frames) kare reddedildi), 720p'ye geçiliyor"
+    }
+
+    private var entries: [(at: Date, stats: VideoStats)] = []
+    /// Bu çeviride 720p'ye geçildi mi (yalnız bir kez).
+    private(set) var switched = false
+
+    /// Yeni oturum: önceki oturumun sayıları sayılmaz.
+    mutating func reset() { entries.removeAll() }
+
+    /// Kare özeti satırı geldi (`now`: satırın alındığı an). Geçiş gerekiyorsa sayılarla döner, yalnız bir kez.
+    mutating func report(_ stats: VideoStats, at now: Date = Date()) -> Verdict? {
+        guard !switched else { return nil }
+        if let last = entries.last, now.timeIntervalSince(last.at) - stats.elapsed > Self.gap { entries.removeAll() }
+        entries.append((now, stats))
+        var covered = entries.reduce(0) { $0 + $1.stats.elapsed }
+        while entries.count > 1, covered - entries[0].stats.elapsed >= Self.window {
+            covered -= entries.removeFirst().stats.elapsed
+        }
+        guard covered >= Self.window - Self.windowSlack else { return nil }
+        let frames = entries.reduce(0) { $0 + $1.stats.frames }
+        let refused = entries.reduce(0) { $0 + $1.stats.refused }
+        let fec = entries.reduce(0) { $0 + $1.stats.fecFailed }
+        guard frames >= Self.minFrames, Double(refused) > Double(frames) * Self.refusedShare,
+              Double(fec) <= Double(frames) * Self.maxFecShare else { return nil }
+        switched = true
+        return Verdict(refused: refused, frames: frames)
     }
 }
 
@@ -622,17 +709,35 @@ final class ChiakiSessionBox {
     /// Oturum isteğinin günlükten anlaşılan düşme nedeni. Ayrı kilit: `tearDown` join ederken `lock`'u tutar, o sırada
     /// libchiaki günlüğe yazabilir.
     private var hint: DisconnectReason?
+    /// libchiaki'nin son kare özeti satırı (`DecoderFallback`); `takeVideoStats` okuyunca silinir. `hintLock` ile korunur.
+    private var videoStats: String?
     private let hintLock = NSLock()
 
     init(generation: Int, owner: StreamSession?) {
         self.generation = generation
         self.owner = owner
         logger.onMessage = { [weak self] text, _ in
-            guard let self, let found = DisconnectReason.sessionRequestHint(fromLog: text) else { return }
+            guard let self else { return }
+            if text.hasPrefix("Video in the last ") {
+                self.hintLock.lock()
+                self.videoStats = text
+                self.hintLock.unlock()
+                return
+            }
+            guard let found = DisconnectReason.sessionRequestHint(fromLog: text) else { return }
             self.hintLock.lock()
             self.hint = found
             self.hintLock.unlock()
         }
+    }
+
+    /// Son kare özeti satırı; okununca silinir, yeni satır yoksa nil.
+    func takeVideoStats() -> String? {
+        hintLock.lock()
+        defer { hintLock.unlock() }
+        let line = videoStats
+        videoStats = nil
+        return line
     }
 
     var sessionRequestHint: DisconnectReason? {
@@ -738,6 +843,8 @@ public final class StreamSession: @unchecked Sendable {
     private var wakePolicy = WakePolicy()
     /// Bağlantı sık koparsa görüntü 720p'ye düşürülür (yalnız `queue`).
     private var quality = QualityFallback()
+    /// Çözücü 1080p'ye yetişemiyorsa bir kez 720p'ye geçilir (yalnız `queue`).
+    private var decoderFallback = DecoderFallback()
     /// Geçerli oturum bağlandı mı (yalnız `queue`): yalnız akış sürerken olan kopmalar sayılır.
     private var streaming = false
     /// Yalnız `queue` üzerinde okunup yazılır.
@@ -984,6 +1091,7 @@ public final class StreamSession: @unchecked Sendable {
                 self.retryLimit.connected()
                 self.search.connected()
                 self.streaming = true
+                self.decoderFallback.reset()
                 self.watch { $0.connected() }
                 self.emit(.streaming)
                 self.scheduleWatch(eventGeneration)
@@ -1062,7 +1170,10 @@ public final class StreamSession: @unchecked Sendable {
     private func scheduleWatch(_ boxGeneration: Int) {
         queue.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self, self.box?.generation == boxGeneration, self.isCurrent(boxGeneration) else { return }
-            guard let gap = self.watch({ $0.stalled() }) else { return self.scheduleWatch(boxGeneration) }
+            guard let gap = self.watch({ $0.stalled() }) else {
+                if self.decoderFallsBehind(boxGeneration) { return }
+                return self.scheduleWatch(boxGeneration)
+            }
             let next = self.watch { $0.afterStall() }
             let streak = self.watch { $0.noPictureSessions }
             let summary = self.watch { $0.summary() } ?? ""
@@ -1078,6 +1189,18 @@ public final class StreamSession: @unchecked Sendable {
             }
             self.scheduleReconnect(boxGeneration, reason: .other(PictureWatchdog.reason))
         }
+    }
+
+    /// libchiaki'nin son kare özetine bakar (yalnız `queue`): çözücü 1080p'ye yetişemiyorsa (`DecoderFallback`) 720p istenir
+    /// ve oturum bir kez yeniden kurulur. Yeniden kurulduysa true.
+    private func decoderFallsBehind(_ current: Int) -> Bool {
+        guard let line = box?.takeVideoStats(), let stats = DecoderFallback.parse(line), !quality.lowered,
+              let verdict = decoderFallback.report(stats) else { return false }
+        _ = quality.lower()
+        RemotePlayLog.write(DecoderFallback.line(verdict))
+        closeBox(why: "çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor")
+        connect(current)
+        return true
     }
 
     /// Akış sürerken bağlantı koptu: sık oluyorsa sonraki oturumlar 720p açılır.

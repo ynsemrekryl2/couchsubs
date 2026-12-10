@@ -51,7 +51,7 @@
   {
    "input": "Caffè, per favore, signora mia.",
    "folded": "caffeperfavoresignoramia",
-   "damaged": true,
+   "damaged": false,
    "length": 24,
    "bits": 128,
    "bloom": "00400801000001874990002115012800"

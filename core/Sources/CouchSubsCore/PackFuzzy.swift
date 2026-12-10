@@ -424,14 +424,26 @@ public enum PackFuzzy {
         }.joined(separator: "\n")
     }
 
+    /// İspanyolca/Fransızca adlardaki aksanlı küçük harfler ("César", "Andrés", "José"; `nameAccent`).
+    private static let accents = Set("éáíóúñüàèç".unicodeScalars)
+
+    /// Aksanlı harf ad içinde mi: büyük harfle başlayan, geri kalanı küçük harf olan en az dört harfli sözcük ("César",
+    /// "Andrés's"). Böyle bir addaki aksan OCR izi sayılmaz; "Gét", "Yasmåfii", "I(öä" yine iz (#1735 g1033; Windows:
+    /// PackFuzzy.NameAccent, Android: PackFuzzy.nameAccent).
+    static func nameAccent(_ core: [Unicode.Scalar]) -> Bool {
+        guard core.count >= 4, let first = core.first, ("A"..."Z").contains(first) else { return false }
+        return core.dropFirst().allSatisfy { ("a"..."z").contains($0) || accents.contains($0) || "'’".unicodeScalars.contains($0) }
+    }
+
     private static func damaged(_ text: String, strays: Int) -> Bool {
         var stray = 0
-        if text.unicodeScalars.contains(where: { $0.value > 127 && !typographic.contains($0) }) { return true }
+        if text.unicodeScalars.contains(where: { $0.value > 127 && !typographic.contains($0) && !accents.contains($0) }) { return true }
         for word in text.split(whereSeparator: \.isWhitespace) {
             var core = Array(word.unicodeScalars)
             while let first = core.first, edge.contains(first) { core.removeFirst() }
             while let last = core.last, edge.contains(last) { core.removeLast() }
             guard !core.isEmpty else { continue }
+            if core.contains(where: { accents.contains($0) }), !nameAccent(core) { return true }
             if core.count >= 3 {
                 for index in 1..<(core.count - 1)
                     where isLetter(core[index - 1]) && isLetter(core[index + 1]) && !isLetter(core[index])

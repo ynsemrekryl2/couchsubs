@@ -517,9 +517,24 @@ object PackFuzzy {
         SpeakerPrefix.split(line)?.body ?: if (SpeakerPrefix.nameOnly(line) == null) line else ""
     }
 
+    /** İspanyolca/Fransızca adlardaki aksanlı küçük harfler ("César", "Andrés", "José"; [nameAccent]). */
+    private const val ACCENTS = "éáíóúñüàèç"
+
+    private fun isAccent(codePoint: Int) = codePoint <= 0xffff && ACCENTS.indexOf(codePoint.toChar()) >= 0
+
+    /**
+     * Aksanlı harf ad içinde mi: büyük harfle başlayan, geri kalanı küçük harf olan en az dört harfli sözcük ("César",
+     * "Andrés's"). Böyle bir addaki aksan OCR izi sayılmaz; "Gét", "Yasmåfii", "I(öä" yine iz (#1735 g1033; Mac:
+     * PackFuzzy.nameAccent, Windows: PackFuzzy.NameAccent).
+     */
+    fun nameAccent(core: IntArray): Boolean {
+        if (core.size < 4 || core[0] !in 'A'.code..'Z'.code) return false
+        return (1 until core.size).all { val c = core[it]; c in 'a'.code..'z'.code || isAccent(c) || c == '\''.code || c == '’'.code }
+    }
+
     private fun damaged(text: String, strays: Int): Boolean {
         var stray = 0
-        if (text.codePoints().anyMatch { it > 127 && (it > 0xffff || TYPOGRAPHIC.indexOf(it.toChar()) < 0) }) return true
+        if (text.codePoints().anyMatch { it > 127 && (it > 0xffff || TYPOGRAPHIC.indexOf(it.toChar()) < 0) && !isAccent(it) }) return true
         for (word in words(text)) {
             var from = 0
             var to = word.size
@@ -527,6 +542,7 @@ object PackFuzzy {
             while (to > from && word[to - 1] <= 0xffff && EDGE.indexOf(word[to - 1].toChar()) >= 0) to--
             val core = word.copyOfRange(from, to)
             if (core.isEmpty()) continue
+            if (core.any { isAccent(it) } && !nameAccent(core)) return true
             for (index in 1 until core.size - 1) {
                 if (isLetter(core[index - 1]) && isLetter(core[index + 1]) && !isLetter(core[index]) &&
                     core[index] != '\''.code && core[index] != '’'.code && core[index] != '-'.code) return true

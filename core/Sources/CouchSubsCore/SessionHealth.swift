@@ -59,13 +59,21 @@ public enum SessionHealth {
         public var lastLine: String?
         /// Kapanmadan önce uygulama arka planda mıydı (arka planda iOS'un kapatması olağandır).
         public var background: Bool
+        /// Oturum durduruluyor (Durdur'a basıldı): iz durdurma işi bittikten `stopGrace` sonra silinir. Önceden iz
+        /// durdurmanın başında siliniyordu; durdurma sırasında ya da hemen ardından çöken uygulama "durdurulmadan bitti"
+        /// sayılmıyor, günlükte iz kalmıyordu (CS-K8SY6V). Eski sürümün izinde yok (nil).
+        public var stoppingAt: Date?
 
-        public init(startedAt: Date, lastLine: String? = nil, background: Bool = false) {
+        public init(startedAt: Date, lastLine: String? = nil, background: Bool = false, stoppingAt: Date? = nil) {
             self.startedAt = startedAt
             self.lastLine = lastLine
             self.background = background
+            self.stoppingAt = stoppingAt
         }
     }
+
+    /// Durdurma işi bittikten sonra izin daha bu kadar tutulduğu süre: bu arada çöken uygulama da raporlanır.
+    public static let stopGrace: TimeInterval = 15
 
     public static let markKey = "sessionHealthMark"
 
@@ -83,8 +91,20 @@ public enum SessionHealth {
     public static func unexpectedEnd(_ mark: Mark?) -> String? {
         guard let mark else { return nil }
         let place = mark.background ? "arka planda" : "ön planda"
-        return "Önceki çeviri oturumu durdurulmadan bitti (\(place)); son durum: \(mark.lastLine ?? "ilk 10 dk içinde")"
+        let how = mark.stoppingAt == nil ? "durdurulmadan bitti" : "durdurulurken ya da durdurulduktan hemen sonra bitti"
+        return "Önceki çeviri oturumu \(how) (\(place)); son durum: \(mark.lastLine ?? "ilk 10 dk içinde")"
     }
+
+    /// Durdur'a basıldı: iz silinmez, "durduruluyor" olarak işaretlenir (iz yoksa nil, yazılmaz).
+    public static func stopping(_ mark: Mark?, at date: Date) -> Mark? {
+        guard var mark else { return nil }
+        mark.stoppingAt = date
+        return mark
+    }
+
+    /// Durdurma bitti ve `stopGrace` geçti (ya da uygulama arka plana geçti / olağan kapandı): iz silinsin mi. Yalnız
+    /// durdurulan oturumun izi silinir; bu arada yeni oturum başladıysa (iz "durduruluyor" değil) dokunulmaz.
+    public static func clearsAfterStop(_ mark: Mark?) -> Bool { mark?.stoppingAt != nil }
 
     /// Bu sürecin bellek ayak izi (Xcode'un ve jetsam'ın ölçtüğü phys_footprint), MB.
     public static func footprintMB() -> Int {

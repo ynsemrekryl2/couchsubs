@@ -85,4 +85,6 @@ object NativeBridge {
     @JvmStatic external fun sessionSetLoginPin(ptr: Long, pin: ByteArray): Int
     @JvmStatic external fun sessionErrors(ptr: Long): String?
     @JvmStatic external fun sessionFrames(ptr: Long): Long
+    /** libchiaki'nin son kare özeti satırı ("Video in the last …"); okununca silinir, yeni satır yoksa null. */
+    @JvmStatic external fun sessionVideoStats(ptr: Long): String?
 }

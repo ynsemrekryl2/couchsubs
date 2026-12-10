@@ -498,17 +498,32 @@ public static class PackFuzzy
     /// </summary>
     internal static bool Readable(string text) => !Damaged(SpeakerPrefix.WithoutNames(text), strays: 1);
 
+    /// <summary>İspanyolca/Fransızca adlardaki aksanlı küçük harfler ("César", "Andrés", "José"; <see cref="NameAccent"/>).</summary>
+    private const string Accents = "éáíóúñüàèç";
+
+    private static bool IsAccent(Rune rune) => rune.IsBmp && Accents.Contains((char)rune.Value);
+
+    /// <summary>
+    /// Aksanlı harf ad içinde mi: büyük harfle başlayan, geri kalanı küçük harf olan en az dört harfli sözcük ("César",
+    /// "Andrés's"). Böyle bir addaki aksan OCR izi sayılmaz; "Gét", "Yasmåfii", "I(öä" yine iz (#1735 g1033; Mac:
+    /// PackFuzzy.nameAccent, Android: PackFuzzy.nameAccent).
+    /// </summary>
+    internal static bool NameAccent(IReadOnlyList<Rune> core) =>
+        core.Count >= 4 && core[0].Value is >= 'A' and <= 'Z'
+        && core.Skip(1).All(rune => rune.Value is (>= 'a' and <= 'z') or '\'' or '’' || IsAccent(rune));
+
     private static bool Damaged(string text, int strays)
     {
         var stray = 0;
         foreach (var rune in text.EnumerateRunes())
-            if (rune.Value > 127 && !Typographic.Contains(rune.ToString(), StringComparison.Ordinal)) return true;
+            if (rune.Value > 127 && !Typographic.Contains(rune.ToString(), StringComparison.Ordinal) && !IsAccent(rune)) return true;
         foreach (var word in text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
             var core = word.EnumerateRunes().ToList();
             while (core.Count > 0 && Edge.Contains(core[0].ToString(), StringComparison.Ordinal)) core.RemoveAt(0);
             while (core.Count > 0 && Edge.Contains(core[^1].ToString(), StringComparison.Ordinal)) core.RemoveAt(core.Count - 1);
             if (core.Count == 0) continue;
+            if (core.Any(IsAccent) && !NameAccent(core)) return true;
             for (var index = 1; index < core.Count - 1; index++)
                 if (IsLetter(core[index - 1]) && IsLetter(core[index + 1]) && !IsLetter(core[index])
                     && core[index].Value is not ('\'' or '’' or '-'))

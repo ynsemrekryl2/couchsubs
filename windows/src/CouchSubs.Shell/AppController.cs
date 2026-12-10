@@ -2616,6 +2616,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (screenWork is { } running)
         {
             if (refresh) return ScreenOutcome.Shown;
+            SubtitleLog.Write(ScreenTranslateLog.Removed);
             running.Cancel();
             screenWork = null;
             HideScreen();
@@ -2623,6 +2624,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         }
         var wasShown = !refresh && DateTime.UtcNow < screenShownUntil;
         var previous = screenFingerprint;
+        // Tanı (CS-K8SY6V): tuşa basılınca ve bitince günlüğe satır; izlemenin yenilemesi yazılmaz (Mac/iPhone/Android ile aynı).
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        long Elapsed() => (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        if (!refresh) SubtitleLog.Write(ScreenTranslateLog.Started);
 
         using var work = new CancellationTokenSource();
         screenWork = work;
@@ -2647,6 +2652,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 work.Token.ThrowIfCancellationRequested();
                 if (ScreenTranslation.IsSameScreen(fingerprint, previous))
                 {
+                    SubtitleLog.Write(ScreenTranslateLog.Removed);
                     if (screenWork == work) screenWork = null;
                     HideScreen();
                     return ScreenOutcome.Cleared;
@@ -2666,6 +2672,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 screenShownUntil = DateTime.UtcNow.AddMilliseconds(milliseconds);
             }, work.Token, frame, memory, phoneCard: settings.PhoneMessagesPanel,
                 panelScale: ScreenPhoneCard.TextScale(settings.Style.FontSize));
+            if (!refresh) SubtitleLog.Write(ScreenTranslateLog.Done(items.Count, Elapsed(), reader.GetType().Name));
             if (!refresh) server.Clear();
             if (items.Count == 0)
             {
@@ -2683,6 +2690,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         }
         catch (TranslatorException error)
         {
+            if (!refresh) SubtitleLog.Write(ScreenTranslateLog.Failed($"{error.GetType().Name}: {error.Message}", Elapsed()));
             post(() => TranslatorStatus = error.Status);
             // İzlemenin yenilemesi başarısızsa eski kart kalır; aynı görüntü yeniden denenmez.
             if (refresh) _ = FollowPhoneAsync(frame);
@@ -2692,6 +2700,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         catch (Exception error)
         {
             RemotePlayLog.Note($"Ekran çevrilemedi: {error.GetType().Name}: {error.Message}");
+            if (!refresh) SubtitleLog.Write(ScreenTranslateLog.Failed($"{error.GetType().Name}: {error.Message}", Elapsed()));
             if (refresh) _ = FollowPhoneAsync(frame);
             else ShowScreenFailure(error, translator);
             return ScreenOutcome.Failed;

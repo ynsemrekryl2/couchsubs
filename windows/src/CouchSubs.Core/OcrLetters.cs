@@ -47,6 +47,17 @@ public static partial class OcrLetters
     [GeneratedRegex(@"^((?:\p{Lu}\p{Ll}+: )?)Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?!\p{L}))")]
     private static partial Regex SplitYo();
 
+    /// <summary>
+    /// "I'm" satır başında, konuşan adının ardında ya da cümle başında "Pm" okunur ("Pm going home.", "César: Pm here.";
+    /// #1735 g1033; İngilizcede "Pm" diye başlayan cümle yok, "PM" saat dokunulmaz).
+    /// </summary>
+    [GeneratedRegex(@"(^(?:\p{Lu}\p{Ll}+: )?|[.!?] )Pm (?=\p{L})")]
+    private static partial Regex PmIm();
+
+    /// <summary>"Hey" "I-ley" okunur (H'nin iki dikmesi "I-l"; #1735 g1033).</summary>
+    [GeneratedRegex(@"(?<![\p{L}'’])I-ley(?!\p{L})")]
+    private static partial Regex DashedHey();
+
     /// <summary>Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You").</summary>
     [GeneratedRegex(@"(?<=[\p{L}.!?])['’](?=$|\s+[""“]?\p{Lu})")]
     private static partial Regex ClosingMark();
@@ -70,6 +81,8 @@ public static partial class OcrLetters
         var text = RepairWords(RepairCaps(line));
         if (text.StartsWith("Y ", StringComparison.Ordinal) || text.Contains(": Y ", StringComparison.Ordinal))
             text = SplitYo().Replace(text, "${1}Y");
+        if (text.Contains("Pm ", StringComparison.Ordinal)) text = PmIm().Replace(text, m => m.Groups[1].Value + "I'm ");
+        if (text.Contains("I-ley", StringComparison.Ordinal)) text = DashedHey().Replace(text, "Hey");
         if (text.Contains('\'') || text.Contains('’')) text = Exclamations(text);
         if (text.Contains(';')) text = SemicolonName().Replace(text, m =>
             NotSpeakers.Contains(m.Groups[1].Value.ToLowerInvariant()) ? m.Value : m.Groups[1].Value + ": ");

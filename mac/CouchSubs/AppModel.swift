@@ -3224,6 +3224,7 @@ final class AppModel: ObservableObject {
         }
         if let task = screenTask {
             if refresh { return }
+            SubtitleLog.write(ScreenTranslateLog.removed)
             task.cancel()
             screenTask = nil
             hideScreen()
@@ -3231,6 +3232,9 @@ final class AppModel: ObservableObject {
         }
         let wasShown = !refresh && Date() < screenShownUntil
         let previous = screenFingerprint
+        // Tanı (CS-K8SY6V): düğmeye basılınca ve bitince günlüğe satır; izlemenin yenilemesi yazılmaz (iPhone ile aynı).
+        let started = ContinuousClock.now
+        if !refresh { SubtitleLog.write(ScreenTranslateLog.started) }
         server.sendStyle(settings.style)
         if !wasShown && !refresh { server.sendSubtitle(String(localized: "Translating the screen…"), durationMs: 2500) }
         let reader = VisionReader(language: settings.sourceLanguage)
@@ -3255,6 +3259,10 @@ final class AppModel: ObservableObject {
                 if read.lacksPlaces {
                     guard !Task.isCancelled else { return }
                     SubtitleLog.write("ekranı çevir: yazı tanıma kilitli, okuma satır yeri vermeyen yedekte; ekran çevrilemedi")
+                    if !refresh {
+                        SubtitleLog.write(ScreenTranslateLog.done(items: 0, milliseconds: ScreenTranslateLog.elapsedMs(since: started),
+                                                                  reader: ScreenTranslateLog.liveText))
+                    }
                     if wasShown || refresh { self?.hideScreen() }
                     if !refresh {
                         server.clear()
@@ -3271,6 +3279,7 @@ final class AppModel: ObservableObject {
                 if wasShown {
                     guard !Task.isCancelled else { return }
                     if ScreenTranslation.isSameScreen(fingerprint, previous) {
+                        SubtitleLog.write(ScreenTranslateLog.removed)
                         self?.screenTask = nil
                         self?.hideScreen()
                         return
@@ -3290,6 +3299,10 @@ final class AppModel: ObservableObject {
                     self?.screenItems = shown
                     self?.screenShownUntil = Date().addingTimeInterval(Double(milliseconds) / 1000)
                 }
+                if !refresh {
+                    SubtitleLog.write(ScreenTranslateLog.done(items: items.count, milliseconds: ScreenTranslateLog.elapsedMs(since: started),
+                                                              reader: ScreenTranslateLog.reader(read)))
+                }
                 if !refresh { server.clear() }
                 if items.isEmpty {
                     // Yeni karede yazı yok: önceki ekranın çevirileri de kalkar.
@@ -3301,10 +3314,18 @@ final class AppModel: ObservableObject {
             } catch is CancellationError {
                 return
             } catch let error as TranslatorError {
+                if !refresh {
+                    SubtitleLog.write(ScreenTranslateLog.failed("\(type(of: error)): \(error.localizedDescription)",
+                                                                milliseconds: ScreenTranslateLog.elapsedMs(since: started)))
+                }
                 if let self { self.translatorStatus = TranslatorStatus.after(error, onlineActive: self.onlineTranslationActive) }
                 // İzlemenin yenilemesi başarısızsa eski kart kalır; aynı görüntü yeniden denenmez.
                 if refresh { self?.followPhone(in: frame) } else { self?.showScreenFailure(error, translator: translator) }
             } catch {
+                if !refresh {
+                    SubtitleLog.write(ScreenTranslateLog.failed("\(type(of: error)): \(error.localizedDescription)",
+                                                                milliseconds: ScreenTranslateLog.elapsedMs(since: started)))
+                }
                 if refresh { self?.followPhone(in: frame) } else { self?.showScreenFailure(error, translator: translator) }
             }
             if !Task.isCancelled { self?.screenTask = nil }

@@ -1,0 +1,14 @@
+{
+  "started": "ekranı çevir: başladı",
+  "removed": "ekranı çevir: kaldırıldı",
+  "maxMessage": 160,
+  "done": [
+    { "items": 5, "ms": 1840, "reader": "vision", "line": "ekranı çevir: 5 öğe, 1840 ms (okuyucu: vision)" },
+    { "items": 0, "ms": 312, "reader": "canlı metin", "line": "ekranı çevir: 0 öğe, 312 ms (okuyucu: canlı metin)" },
+    { "items": -1, "ms": -5, "reader": "ml kit", "line": "ekranı çevir: 0 öğe, 0 ms (okuyucu: ml kit)" }
+  ],
+  "failed": [
+    { "message": "TranslatorError: quota", "ms": 920, "line": "ekranı çevir: hata, 920 ms: TranslatorError: quota" },
+    { "message": "  first line\n\tsecond   line \r\n", "ms": 15, "line": "ekranı çevir: hata, 15 ms: first line second line" }
+  ]
+}

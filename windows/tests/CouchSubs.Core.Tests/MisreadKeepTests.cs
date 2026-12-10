@@ -81,7 +81,7 @@ public class MisreadKeepTests
     {
         const string line = "Andrés: Listen man, I don't wanna play that card,";
         const string next = "Andrés: but didn't your lawyer tell you you gotta be nice to me?";
-        Assert.True(PackFuzzy.Damaged(line));
+        Assert.False(PackFuzzy.Damaged(line)); // #1735 g1033: addaki aksan iz değil
         Assert.True(PackFuzzy.Readable(line));
         var translator = new FakeTranslator();
         long clock = 0;
@@ -108,6 +108,25 @@ public class MisreadKeepTests
         var frames = Enumerable.Repeat(garbage, 4).Concat(Enumerable.Repeat("", 12)).ToArray();
         await RunTimed(Pipeline(translator, () => clock, frames), frames.Length, () => clock += 100);
         Assert.Empty(translator.Requested);
+    }
+
+    /// <summary>
+    /// Yazım denetimi kısa repliği bozuk sayıyor ("César: Okay."): ad atılınca temiz ve sık sözcük taşıyor, üç sözcük
+    /// şartına takılmadan çevrilir; kısa çöp yine atılır (#1735 g1033).
+    /// </summary>
+    [Theory]
+    [InlineData("César: Okay.", true)]
+    [InlineData("César: What?", true)]
+    [InlineData("Gb tb", false)]
+    public async Task ShortCleanReplyIsKept(string line, bool kept)
+    {
+        var translator = new FakeTranslator();
+        long clock = 0;
+        var frames = Enumerable.Repeat(line, 4).Concat(Enumerable.Repeat("", 12)).ToArray();
+        var pipeline = new SubtitlePipeline(new FakeReader(frames), translator, new FakeSender(), clock: () => clock)
+            { HoldWithoutPacks = true, LooksMisread = _ => true, PackWait = 3000 };
+        await RunTimed(pipeline, frames.Length, () => clock += 100);
+        Assert.Equal(kept ? 1 : 0, translator.Requested.Count);
     }
 
     [Theory]

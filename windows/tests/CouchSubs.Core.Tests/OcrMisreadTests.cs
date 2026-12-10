@@ -17,6 +17,18 @@ public class OcrMisreadTests
         return fixture.RootElement.GetProperty(name).Clone();
     }
 
+    /// <summary>Adlardaki aksan ("César:", "But César, like…") bozuk okuma sayılmaz; gerçek çöp ("Yasmåfii?") bozuk (#1735 g1033).</summary>
+    [Fact]
+    public void AccentedNamesAreNotMisreads()
+    {
+        var pipeline = new SubtitlePipeline(new FakeReader([]), new FakeTranslator(), new FakeSender());
+        var accents = Vectors("accents");
+        foreach (var line in accents.GetProperty("clean").EnumerateArray())
+            Assert.False(pipeline.LooksMisread(line.GetString()!), line.GetString());
+        foreach (var line in accents.GetProperty("damaged").EnumerateArray())
+            Assert.True(pipeline.LooksMisread(line.GetString()!), line.GetString());
+    }
+
     [Fact]
     public void StrayLookalikeLettersBecomeLatin()
     {

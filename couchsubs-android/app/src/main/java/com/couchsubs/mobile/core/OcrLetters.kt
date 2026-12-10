@@ -33,6 +33,14 @@ object OcrLetters {
     /** "Y o", "Y up": satır başında ya da konuşan adının hemen ardında ("Freddie: Y o... listen up.", #1735). */
     private val splitYo = Regex("""^((?:\p{Lu}\p{Ll}+: )?)Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?!\p{L}))""")
 
+    /**
+     * "I'm" satır başında, konuşan adının ardında ya da cümle başında "Pm" okunur ("Pm going home.", "César: Pm here.";
+     * #1735 g1033; İngilizcede "Pm" diye başlayan cümle yok, "PM" saat dokunulmaz).
+     */
+    private val pmIm = Regex("""(^(?:\p{Lu}\p{Ll}+: )?|[.!?] )Pm (?=\p{L})""")
+    /** "Hey" "I-ley" okunur (H'nin iki dikmesi "I-l"; #1735 g1033). */
+    private val dashedHey = Regex("""(?<![\p{L}'’])I-ley(?!\p{L})""")
+
     /** Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You"). */
     private val closingMark = Regex("""(?<=[\p{L}.!?])['’](?=$|\s+["“]?\p{Lu})""")
 
@@ -49,6 +57,8 @@ object OcrLetters {
     fun repair(line: String): String {
         var text = repairWords(repairCaps(line))
         if (text.startsWith("Y ") || text.contains(": Y ")) text = splitYo.replace(text, "\$1Y")
+        if ("Pm " in text) text = pmIm.replace(text) { m -> m.groupValues[1] + "I'm " }
+        if ("I-ley" in text) text = dashedHey.replace(text, "Hey")
         if ('\'' in text || '’' in text) text = exclamations(text)
         if (';' in text) text = semicolonName.replace(text) { m ->
             if (m.groupValues[1].lowercase() in notSpeakers) m.value else m.groupValues[1] + ": "

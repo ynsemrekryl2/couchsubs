@@ -6,8 +6,10 @@ import Foundation
 /// KeepMissingLines, LooksComplete; Android: Rereads.kt). Hat, yarım ya da bozuk okumayı kısa süre bekletip aynı
 /// satırın en iyi okumasını çevirir; bu kurallar hangi okumanın aynı satır sayılacağını söyler.
 enum Rereads {
-    /// Okuma bozuk mu (OCR izi taşıyor mu).
-    static func looksMisread(_ text: String) -> Bool { PackFuzzy.damaged(text) }
+    /// Okuma bozuk mu (OCR izi taşıyor mu). Satır başındaki konuşan adı denetlenmez, yalnız cümle: adın harfi ("César:",
+    /// "Andrés:") temiz satırı 800 ms bekletiyordu (#1735 g1033; Windows: SubtitlePipeline.LooksMisread, Android:
+    /// Rereads.looksMisread).
+    static func looksMisread(_ text: String) -> Bool { PackFuzzy.damaged(PackFuzzy.withoutNames(text)) }
 
     /// Bekleyen bozuk okuma, yerine başka satır gelince ya da bölge boşalınca atılır mı. Yalnız addaki harf ("Andrés:")
     /// ya da tek bir başıboş harf ("Y 'know") yüzünden bozuk sayılan okunur cümle atılmaz, çevrilir: OCR izi yok
@@ -18,7 +20,16 @@ enum Rereads {
         let body = PackFuzzy.withoutNames(text)
         if !PackFuzzy.readable(body) || OcrNoise.looksGarbled(body) { return true }
         let words = body.split(whereSeparator: \.isWhitespace).filter { $0.filter(\.isLetter).count >= 2 }.count
-        return words < 3 || score(body) * 2 < body.filter(\.isLetter).count
+        return (words < 3 && !shortReply(body)) || score(body) * 2 < body.filter(\.isLetter).count
+    }
+
+    /// Adı atılmış temiz kısa replik ("Okay.", "What?"): OCR izi yok ve en az bir sık sözcük var. Üç sözcük şartı buna
+    /// uygulanmaz (#1735 g1033; Windows: SubtitlePipeline.ShortReply, Android: Rereads.shortReply).
+    static func shortReply(_ body: String) -> Bool {
+        guard !PackFuzzy.damaged(body) else { return false }
+        return body.split(whereSeparator: \.isWhitespace).contains { token in
+            OcrNoise.commonWords.contains(String(token.filter(\.isLetter)).lowercased())
+        }
     }
 
     /// Okumanın puanı: daha çok gerçek sözcük, daha uzun.

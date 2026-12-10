@@ -7,8 +7,12 @@ package com.couchsubs.mobile.core
  * satırın en iyi okumasını çevirir; bu kurallar hangi okumanın aynı satır sayılacağını söyler.
  */
 object Rereads {
-    /** Okuma bozuk mu (OCR izi taşıyor mu). */
-    fun looksMisread(text: String): Boolean = PackFuzzy.damaged(text)
+    /**
+     * Okuma bozuk mu (OCR izi taşıyor mu). Satır başındaki konuşan adı denetlenmez, yalnız cümle: adın harfi ("César:",
+     * "Andrés:") temiz satırı 800 ms bekletiyordu (#1735 g1033; Windows: SubtitlePipeline.LooksMisread, Mac:
+     * Rereads.looksMisread).
+     */
+    fun looksMisread(text: String): Boolean = PackFuzzy.damaged(PackFuzzy.withoutNames(text))
 
     /**
      * Bekleyen bozuk okuma, yerine başka satır gelince ya da bölge boşalınca atılır mı. Yalnız addaki harf ("Andrés:")
@@ -21,7 +25,18 @@ object Rereads {
         val body = PackFuzzy.withoutNames(text)
         if (!PackFuzzy.readable(body) || OcrNoise.looksGarbled(body)) return true
         val words = body.split(Regex("\\s+")).count { token -> token.count { it.isLetter() } >= 2 }
-        return words < 3 || score(body) * 2 < body.count { it.isLetter() }
+        return (words < 3 && !shortReply(body)) || score(body) * 2 < body.count { it.isLetter() }
+    }
+
+    /**
+     * Adı atılmış temiz kısa replik ("Okay.", "What?"): OCR izi yok ve en az bir sık sözcük var. Üç sözcük şartı buna
+     * uygulanmaz (#1735 g1033; Windows: SubtitlePipeline.ShortReply, Mac: Rereads.shortReply).
+     */
+    fun shortReply(body: String): Boolean {
+        if (PackFuzzy.damaged(body)) return false
+        return body.split(Regex("\\s+")).any { token ->
+            token.filter { it.isLetter() }.lowercase(java.util.Locale.ROOT) in OcrNoise.commonWords
+        }
     }
 
     /** Okumanın puanı: daha çok gerçek sözcük, daha uzun. */

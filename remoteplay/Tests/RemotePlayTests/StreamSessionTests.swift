@@ -147,6 +147,75 @@ final class QualityFallbackTests: XCTestCase {
         XCTAssertFalse(QualityFallback.countsAsDrop(.registrationInvalid))
         XCTAssertFalse(QualityFallback.countsAsDrop(.stopped))
     }
+
+    func testDecoderFallbackLowersOnlyOnce() {
+        var quality = QualityFallback()
+        XCTAssertTrue(quality.lower())
+        XCTAssertTrue(quality.lowered)
+        XCTAssertFalse(quality.lower())
+        XCTAssertFalse(quality.dropped(at: start))
+    }
+}
+
+/// CS-55WBMD (Galaxy S7 Edge, yazılım çözücü): 150 karenin ~50'si çözücüce reddediliyor, FEC kaybı yok.
+final class DecoderFallbackTests: XCTestCase {
+    private let start = Date(timeIntervalSince1970: 0)
+
+    private func line(_ elapsed: Int, _ frames: Int, _ refused: Int, fec: Int = 0) -> String {
+        "Video in the last \(elapsed) ms: \(frames) frames, \(frames - refused - 45) delivered, \(fec) FEC failed, "
+            + "0 skipped waiting for IDR, 45 missing reference, \(refused) refused by decoder, 99 corrupt reports, 0 IDR requests, 0 IDR received"
+    }
+
+    private func stats(_ elapsed: TimeInterval, _ frames: Int, _ refused: Int, fec: Int = 0) -> DecoderFallback.VideoStats {
+        DecoderFallback.VideoStats(elapsed: elapsed, frames: frames, delivered: frames - refused, fecFailed: fec, refused: refused)
+    }
+
+    func testStatsLineIsParsed() {
+        XCTAssertEqual(DecoderFallback.parse(line(5005, 150, 54)),
+                       DecoderFallback.VideoStats(elapsed: 5.005, frames: 150, delivered: 51, fecFailed: 0, refused: 54))
+        XCTAssertNil(DecoderFallback.parse("Missing reference frame 5890 for decoding frame 5891"))
+    }
+
+    func testDecoderThatRefusesFramesSwitchesTo720pOnce() throws {
+        var fallback = DecoderFallback()
+        XCTAssertNil(fallback.report(try XCTUnwrap(DecoderFallback.parse(line(5005, 150, 54))), at: start.addingTimeInterval(5.005)))
+        let verdict = fallback.report(try XCTUnwrap(DecoderFallback.parse(line(5033, 151, 38))), at: start.addingTimeInterval(10.04))
+        XCTAssertEqual(verdict, DecoderFallback.Verdict(refused: 92, frames: 301))
+        XCTAssertEqual(DecoderFallback.line(try XCTUnwrap(verdict)), "PS5: çözücü yetişemiyor (92/301 kare reddedildi), 720p'ye geçiliyor")
+        XCTAssertTrue(fallback.switched)
+        // Oturum başına bir kez: sonraki kötü pencereler yeniden geçiş istemez.
+        fallback.reset()
+        XCTAssertNil(fallback.report(stats(5, 150, 60), at: start.addingTimeInterval(20)))
+        XCTAssertNil(fallback.report(stats(5, 150, 60), at: start.addingTimeInterval(25)))
+    }
+
+    func testNetworkLossOrFewRefusalsKeep1080p() {
+        // FEC kaybı yüksek: sorun ağ, kopma kuralına kalır.
+        var lossy = DecoderFallback()
+        _ = lossy.report(stats(5, 150, 50, fec: 10), at: start.addingTimeInterval(5))
+        XCTAssertNil(lossy.report(stats(5, 150, 50, fec: 10), at: start.addingTimeInterval(10)))
+        // %20 ve altı ret geçiş yapmaz.
+        var mild = DecoderFallback()
+        _ = mild.report(stats(5, 150, 30), at: start.addingTimeInterval(5))
+        XCTAssertNil(mild.report(stats(5, 150, 30), at: start.addingTimeInterval(10)))
+        XCTAssertFalse(mild.switched)
+    }
+
+    func testShortOrSeparatedBadSpellsKeep1080p() {
+        var fallback = DecoderFallback()
+        // Tek 5 sn'lik kötü pencere yetmez.
+        XCTAssertNil(fallback.report(stats(5, 150, 60), at: start.addingTimeInterval(5)))
+        // Arada sağlıklı (yazılmamış) süre: pencere baştan başlar.
+        XCTAssertNil(fallback.report(stats(5, 150, 60), at: start.addingTimeInterval(30)))
+        // Yeni oturum: önceki oturumun sayıları sayılmaz.
+        fallback.reset()
+        XCTAssertNil(fallback.report(stats(5, 150, 60), at: start.addingTimeInterval(35)))
+        XCTAssertFalse(fallback.switched)
+        // Neredeyse hiç kare yok: görüntü bekçisinin işi.
+        var starved = DecoderFallback()
+        _ = starved.report(stats(5, 20, 15), at: start.addingTimeInterval(5))
+        XCTAssertNil(starved.report(stats(5, 20, 15), at: start.addingTimeInterval(10)))
+    }
 }
 
 final class PictureWatchdogTests: XCTestCase {

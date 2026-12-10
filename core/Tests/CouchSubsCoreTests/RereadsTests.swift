@@ -49,14 +49,23 @@ final class RereadsTests: XCTestCase {
     /// yerine başka satır gelince ya da bölge boşalınca atılmaz; gerçek OCR çöpü atılır (#1735 g1335; Windows:
     /// MisreadKeepTests, Android: RereadsTest).
     func testReadableMisreadIsNotDiscarded() {
-        for kept in ["Andrés: Listen man, I don't wanna play that card,",
-                     "I: Y 'know, officer, c'mon-\nUh, ma'am, please back up."] {
-            XCTAssertTrue(Rereads.looksMisread(kept), kept)
-            XCTAssertFalse(Rereads.discards(kept), kept)
-        }
+        // Addaki aksan artık iz değil, ad da denetlenmiyor (#1735 g1033): satır bekletilmez.
+        XCTAssertFalse(Rereads.looksMisread("Andrés: Listen man, I don't wanna play that card,"))
+        let kept = "I: Y 'know, officer, c'mon-\nUh, ma'am, please back up."
+        XCTAssertTrue(Rereads.looksMisread(kept), kept)
+        XCTAssertFalse(Rereads.discards(kept), kept)
         for garbage in ["Dre'Quan: Alight, a)ght,", "Gét dovvn!", "Gb tb f.he.", "Y u ave to ask?", "IYie«t.", "ooe 41d"] {
             XCTAssertTrue(Rereads.discards(garbage), garbage)
         }
         XCTAssertFalse(Rereads.discards("Hold the gate"))
+    }
+
+    /// Adı atılmış temiz kısa replik ("Okay.", "What?") üç sözcük şartına takılmaz; çöp kısa okuma takılır (#1735 g1033;
+    /// Windows: MisreadKeepTests.ShortCleanReplyIsKept, Android: RereadsDiscardTest).
+    func testShortCleanReply() {
+        XCTAssertTrue(Rereads.shortReply("Okay."))
+        XCTAssertTrue(Rereads.shortReply(PackFuzzy.withoutNames("César: What?")))
+        XCTAssertFalse(Rereads.shortReply("Gb tb"))
+        XCTAssertFalse(Rereads.shortReply("Gét?"))
     }
 }

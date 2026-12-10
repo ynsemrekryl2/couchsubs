@@ -20,11 +20,24 @@ final class OcrMisreadTests: XCTestCase {
         let letters: [Pair]
         struct Variant: Decodable { let reads: [String]; let requested: [String] }
         let variants: [Variant]
+        struct Accents: Decodable { let clean: [String]; let damaged: [String] }
+        let accents: Accents
     }
 
     private func vectors() throws -> Vectors {
         let url = Bundle.module.url(forResource: "Fixtures", withExtension: nil)!.appendingPathComponent("ocr-misreads.json")
         return try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url))
+    }
+
+    /// Adlardaki aksan ("César:", "But César, like…") bozuk okuma sayılmaz, satır bekletilmez; gerçek çöp ("Yasmåfii?")
+    /// bozuk (#1735 g1033).
+    func testAccentedNamesAreNotMisreads() throws {
+        let accents = try vectors().accents
+        for line in accents.clean {
+            XCTAssertFalse(Rereads.looksMisread(line), line)
+            XCTAssertFalse(Rereads.discards(line), line)
+        }
+        for line in accents.damaged { XCTAssertTrue(Rereads.looksMisread(line), line) }
     }
 
     func testStrayLookalikeLettersBecomeLatin() throws {
