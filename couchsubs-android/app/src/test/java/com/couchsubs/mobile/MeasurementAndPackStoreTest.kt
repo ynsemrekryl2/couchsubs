@@ -40,7 +40,10 @@ class PackStoreTest {
     private class FakeServer(var packs: List<RemotePack>, val files: MutableMap<String, ByteArray>) : PackServer {
         val downloads = mutableListOf<String>()
         var status: Int? = null
+        /** GET /v1/known; null: alınamadı. */
+        var known: List<RemotePack>? = null
         override fun list() = packs
+        override fun known() = known
         override fun download(id: String): ByteArray {
             status?.let { throw PackDownloadException(it, "HTTP $it") }
             downloads.add(id)
@@ -67,6 +70,30 @@ class PackStoreTest {
         // Zorla yenilemede aynı sürüm yeniden inmez.
         assertEquals(emptyList<String>(), store.refresh(force = true).downloaded)
         assertEquals(listOf("gta-v", "rdr2"), server.downloads)
+    }
+
+    /** Bilinen satır kümeleri kendi listesinden iner; o liste alınamazsa inmiş küme kalır, sunucudan kalkınca silinir. */
+    @Test
+    fun knownLinesSetsComeFromTheirOwnList() {
+        val dir = Files.createTempDirectory("packs").toFile()
+        val set = "set".toByteArray()
+        val stray = "stray".toByteArray()
+        val server = FakeServer(listOf(remote("gta-v", gta), remote("other-known", stray)),
+            mutableMapOf("gta-v" to gta, "other-known" to stray, "gta-6-known" to set))
+        server.known = listOf(remote("gta-6-known", set))
+        val store = PackStore(dir, server, { 1_000L })
+        assertEquals(setOf("gta-v", "gta-6-known"), store.refresh().downloaded.toSet())
+        assertFalse(File(dir, "other-known.json.gz").exists())
+
+        server.known = null
+        assertEquals(emptyList<String>(), store.refresh(force = true).removed)
+        assertTrue(File(dir, "gta-6-known.json.gz").isFile)
+        assertEquals(setOf("gta-v", "gta-6-known"), store.installed().map { it.id }.toSet())
+
+        server.known = emptyList()
+        assertEquals(listOf("gta-6-known"), store.refresh(force = true).removed)
+        assertFalse(File(dir, "gta-6-known.json.gz").exists())
+        assertTrue(File(dir, "gta-v.json.gz").isFile)
     }
 
     /** "Yeni bir paket geldiğinde": ilk indirme bildirilmez, sonraki yeni ya da güncellenen paket bildirilir (iPhone ile aynı). */

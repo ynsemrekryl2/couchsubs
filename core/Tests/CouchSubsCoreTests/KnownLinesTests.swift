@@ -76,7 +76,7 @@ final class KnownLinesTests: XCTestCase {
             .write(to: directory.appendingPathComponent("gta-6.json"))
         let library = KnownLinesLibrary(directories: [directory])
         // İlk istek beklemez (okuma arka planda başlar); hazır olunca küme gelir.
-        library.warmUp()
+        _ = library.all
         XCTAssertEqual(library.lines(forGame: "Grand Theft Auto VI")?.count, try known().count)
         XCTAssertNotNil(library.lines(forGame: "GTA 6"))
         XCTAssertNotNil(library.lines(forGame: "Grand Theft Auto VI™"))
@@ -93,7 +93,7 @@ final class KnownLinesTests: XCTestCase {
         try JSONSerialization.data(withJSONObject: try fixture()["set"] as! [String: Any])
             .write(to: directory.appendingPathComponent("gta-6-known.json"))
         let library = KnownLinesLibrary(directories: [directory])
-        library.warmUp()
+        _ = library.all
         var game: String? = "Grand Theft Auto VI"
         var log: [String] = []
         let gate = library.gate(game: { game }, log: { log.append($0) })

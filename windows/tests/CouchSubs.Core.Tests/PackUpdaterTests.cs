@@ -13,6 +13,18 @@ internal sealed class FakePackServer : HttpMessageHandler
     public Dictionary<string, byte[]> Files { get; } = [];
     public HttpStatusCode ListStatus { get; set; } = HttpStatusCode.OK;
     public string? ListPayload { get; set; }
+    /// <summary>GET /v1/known: bilinen satır kümeleri; null iken 404 (kümeleri bilmeyen eski sunucu).</summary>
+    public List<RemotePack>? Known { get; set; }
+    public HttpStatusCode KnownStatus { get; set; } = HttpStatusCode.OK;
+
+    public void AddKnown(string id, long version, string content)
+    {
+        var data = Encoding.UTF8.GetBytes(content);
+        Known ??= [];
+        Known.RemoveAll(p => p.Id == id);
+        Known.Add(new RemotePack(id, id, version, PackUpdater.Sha256(data), data.Length, 1));
+        Files[id] = data;
+    }
     public List<string> Downloads { get; } = [];
 
     public void Add(string id, long version, string content)
@@ -28,6 +40,10 @@ internal sealed class FakePackServer : HttpMessageHandler
         var path = request.RequestUri!.AbsolutePath;
         if (path == "/v1/packs")
             return Task.FromResult(new HttpResponseMessage(ListStatus) { Content = new StringContent(ListPayload ?? JsonSerializer.Serialize(new { packs = Packs })) });
+        if (path == "/v1/known")
+            return Task.FromResult(Known is null
+                ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : new HttpResponseMessage(KnownStatus) { Content = new StringContent(JsonSerializer.Serialize(new { packs = Known })) });
         var id = path[(path.LastIndexOf('/') + 1)..];
         Downloads.Add(id);
         return Task.FromResult(Files.TryGetValue(id, out var data)
@@ -194,6 +210,34 @@ public sealed class PackUpdaterTests : IDisposable
         server.Packs.Clear();
         Assert.Equal(["gta-6"], (await updater.RefreshAsync(force: true)).Removed);
         Assert.Null(Content("gta-6"));
+    }
+
+    /// <summary>Bilinen satır kümeleri kendi listesinden iner (paket listesindeki "-known" alınmaz); o liste alınamazsa inmiş
+    /// küme kalır, sunucudan kalkınca silinir.</summary>
+    [Fact]
+    public async Task KnownLinesSetsComeFromTheirOwnList()
+    {
+        server.Add("gta-6", 1, "pack");
+        server.Add("other-known", 1, "stray");
+        server.AddKnown("gta-6-known", 1, "set");
+        using var updater = Make();
+        var first = await updater.RefreshAsync();
+        Assert.Equal(["gta-6", "gta-6-known"], first.Downloaded.Order());
+        Assert.Equal("set", Content("gta-6-known"));
+        Assert.Null(Content("other-known"));
+
+        server.KnownStatus = HttpStatusCode.ServiceUnavailable;
+        var down = await updater.RefreshAsync(force: true);
+        Assert.False(down.Failed);
+        Assert.Empty(down.Removed);
+        Assert.Equal("set", Content("gta-6-known"));
+        Assert.Equal(["gta-6", "gta-6-known"], updater.InstalledPacks.Select(p => p.Id).Order());
+
+        server.KnownStatus = HttpStatusCode.OK;
+        server.Known = [];
+        Assert.Equal(["gta-6-known"], (await updater.RefreshAsync(force: true)).Removed);
+        Assert.Null(Content("gta-6-known"));
+        Assert.Equal("pack", Content("gta-6"));
     }
 
     [Theory]

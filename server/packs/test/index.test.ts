@@ -194,6 +194,33 @@ describe("RateLimiter", () => {
   });
 });
 
+describe("GET /v1/known", () => {
+  const set = { id: "gta-6-known", title: "GTA 6 (bilinen satırlar)", version: 5, sha256: "cd".repeat(32), size: 9, entries: 4 };
+  const list = async (path: string, raw: unknown) => {
+    const response = await call(get(path), { PACKS: indexBucket(JSON.stringify(raw)) }, new RateLimiter());
+    return { status: response.status, body: response.status === 200 ? await response.json() : null };
+  };
+
+  it("lists known-lines sets apart from the packs, which old apps read and would download", async () => {
+    const raw = { ...index, known: [set] };
+    expect(await list("/v1/packs", raw)).toEqual({ status: 200, body: { packs: index.packs } });
+    expect(await list("/v1/known", raw)).toEqual({ status: 200, body: { packs: [set] } });
+  });
+
+  it("answers an empty list for an index written before known-lines sets", async () => {
+    expect(await list("/v1/known", index)).toEqual({ status: 200, body: { packs: [] } });
+  });
+
+  it.each([
+    ["a set without the -known suffix", { ...index, known: [{ ...set, id: "gta-6" }] }],
+    ["a set in the pack list", { packs: [...index.packs, set] }],
+    ["a set sharing a pack's ID", { ...index, known: [{ ...set, id: "gta-v" }] }],
+  ])("refuses an index with %s", async (_label, raw) => {
+    expect((await list("/v1/known", raw)).status).toBe(503);
+    expect((await list("/v1/packs", raw)).status).toBe(503);
+  });
+});
+
 it("rejects a pack index containing duplicate IDs instead of exposing ambiguous versions", async () => {
   const first = index.packs[0];
   const second = { ...first, title: "Wrong game", version: 4, sha256: "cd".repeat(32) };

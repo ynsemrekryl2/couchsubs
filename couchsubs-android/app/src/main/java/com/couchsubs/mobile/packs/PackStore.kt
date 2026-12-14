@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.couchsubs.mobile.packs
 
+import com.couchsubs.mobile.core.KnownLines
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -21,6 +22,12 @@ class PackDownloadException(val status: Int?, message: String) : IOException(mes
 interface PackServer {
     fun list(): List<RemotePack>
     fun download(id: String): ByteArray
+
+    /**
+     * Bilinen satır kümeleri (GET /v1/known; [com.couchsubs.mobile.core.KnownLines]). Paket listesinde değildir: o listeyi
+     * okuyan eski sürümler kullanamayacakları kümeyi indirmesin. Alınamazsa null: inmiş kümeler olduğu gibi kalır.
+     */
+    fun known(): List<RemotePack>? = null
 }
 
 /**
@@ -134,7 +141,9 @@ class PackStore(
         val (checked, current) = manifest()
         // Bütün paketler uygulamayla geliyorsa liste boş kalır; o zaman da son bakış zamanı geçerlidir.
         if (!force && (current.isNotEmpty() || checked > 0) && clock() - checked < maxAgeMs) return Refresh(skipped = true)
-        val remote = server.list()
+        val known = server.known()
+        val remote = server.list().filterNot { it.id.endsWith(KnownLines.ID_SUFFIX) } +
+            known.orEmpty().filter { it.id.endsWith(KnownLines.ID_SUFFIX) }
         val bundled = if (remote.isEmpty()) emptyMap() else bundledHashes()
         directory.mkdirs()
         val kept = mutableListOf<Local>()
@@ -202,7 +211,10 @@ class PackStore(
             downloaded.add(pack.id)
             downloadedPacks.add(pack)
         }
-        val removed = current.map { it.id }.filter { id -> remote.none { it.id == id } }
+        // Küme listesi alınamadıysa inmiş kümeler silinmez.
+        val held = if (known == null) current.filter { it.id.endsWith(KnownLines.ID_SUFFIX) && remote.none { pack -> pack.id == it.id } } else emptyList()
+        kept.addAll(held)
+        val removed = current.map { it.id }.filter { id -> remote.none { it.id == id } && held.none { it.id == id } }
         removed.forEach { packFile(it).delete() }
         // Başarısız indirme ya da checksum doğrulaması sonraki yenilemede yeniden denensin diye kontrol zamanı ilerletilmez.
         writeManifest(if (retry) checked else clock(), kept)
@@ -276,8 +288,16 @@ class HttpPackServer(
     @Volatile var preferred = 0
         private set
 
-    override fun list(): List<RemotePack> {
-        val body = String(request("/v1/packs"), Charsets.UTF_8)
+    override fun list(): List<RemotePack> = listing("/v1/packs")
+
+    override fun known(): List<RemotePack>? = try {
+        listing("/v1/known")
+    } catch (error: PackDownloadException) {
+        null
+    }
+
+    private fun listing(path: String): List<RemotePack> {
+        val body = String(request(path), Charsets.UTF_8)
         // Eksik/null ya da bozuk liste başarısız yanıttır, boş liste değildir: boş sayılırsa indirilmiş paketler silinir.
         val packs = try {
             JSONObject(body).optJSONArray("packs")

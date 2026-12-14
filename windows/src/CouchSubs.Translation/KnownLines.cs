@@ -393,7 +393,7 @@ public sealed class KnownLinesLibrary(string? directory)
     internal static KnownLines? Pick(IReadOnlyList<KnownLines> sets, string key) =>
         sets.LastOrDefault(set => GameName.Key(set.Title) == key || GameName.Key(set.Id.EndsWith(KnownLines.IdSuffix, StringComparison.Ordinal) ? set.Id[..^KnownLines.IdSuffix.Length] : set.Id) == key);
 
-    /// <summary>Kurulu kümeler; okunmadıysa şimdi okunur (denemeler ve açılıştaki ısınma için).</summary>
+    /// <summary>Kurulu kümeler; okunmadıysa şimdi (bu iş parçacığında) okunur. Denemeler içindir.</summary>
     public IReadOnlyList<KnownLines> All
     {
         get
@@ -404,7 +404,9 @@ public sealed class KnownLinesLibrary(string? directory)
         }
     }
 
-    public void WarmUp() => _ = All;
+    /// <summary>Okumayı arka planda başlatır, beklemez (<see cref="Gate"/> kurulurken çağrılır): kapı ilk altyazı okumasına
+    /// kadar kümeyi hazır bulsun. Okuma sürüyorsa ikincisi başlamaz (Mac ve Android aynı).</summary>
+    public void WarmUp() => _ = Current();
 
     private IReadOnlyList<KnownLines> Current()
     {
@@ -428,35 +430,40 @@ public sealed class KnownLinesLibrary(string? directory)
             .Order(StringComparer.Ordinal)]
         : [];
 
+    /// <summary>Kümeleri okur (arka planda). Okunamayan küme atlanır; beklenmedik bir hatada da (bellek yetmezliği dahil)
+    /// <c>loading</c> kapanır, yoksa küme bir daha okunmazdı (Android aynı).</summary>
     private void Load()
     {
-        var files = Files();
-        var stamp = files.Select(file => file + "|" + File.GetLastWriteTimeUtc(file).Ticks).ToArray();
-        lock (gate)
+        try
         {
-            if (loaded is not null && stamp.SequenceEqual(signature))
+            var files = Files();
+            var stamp = files.Select(file => file + "|" + File.GetLastWriteTimeUtc(file).Ticks).ToArray();
+            lock (gate)
             {
-                loading = false;
-                return;
+                if (loaded is not null && stamp.SequenceEqual(signature)) return;
+            }
+            var found = new List<KnownLines>();
+            foreach (var file in files)
+            {
+                try
+                {
+                    var set = KnownLines.Decode(File.ReadAllBytes(file), GamePackLibrary.BaseName(file));
+                    found.RemoveAll(other => other.Id == set.Id);
+                    found.Add(set);
+                }
+                catch (Exception) { }
+            }
+            lock (gate)
+            {
+                loaded = found;
+                signature = stamp;
+                checkedAt = DateTime.UtcNow;
             }
         }
-        var found = new List<KnownLines>();
-        foreach (var file in files)
+        catch (Exception) { }
+        finally
         {
-            try
-            {
-                var set = KnownLines.Decode(File.ReadAllBytes(file), GamePackLibrary.BaseName(file));
-                found.RemoveAll(other => other.Id == set.Id);
-                found.Add(set);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { }
-        }
-        lock (gate)
-        {
-            loaded = found;
-            signature = stamp;
-            checkedAt = DateTime.UtcNow;
-            loading = false;
+            lock (gate) loading = false;
         }
     }
 
@@ -469,6 +476,7 @@ public sealed class KnownLinesLibrary(string? directory)
     /// değişince günlüğe bir satır yazılır ve önbellek boşalır (Mac ve Android aynı metin ve kurallar).</summary>
     public Func<string, KnownGate> Gate(Func<string?> game, Action<string> log)
     {
+        WarmUp();
         var first = true;
         string? last = null;
         KnownLines? owner = null;

@@ -1592,19 +1592,24 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         var request = new Request(++lastRequested, source, box, session)
             { Read = read ?? currentRead ?? new ReadInfo(now(), null, null), EnqueuedAt = now() };
         lineOnScreen = request.Number;
-        if (lastSent is { } shown && shown.At > lastClearAt && now() - shown.At < LateReply.WithinMs
-            && LateReply.HeadLines(source, shown.Source) is { } head)
+        // Oyun metninde olmayan okuma aşağıda atlanır: önceki kart sayılmaz, yoksa ardından gelen kartın süren cümlesi sanılıp
+        // onunla birlikte çevrilirdi ("USED LEONIDA AUTO GREAT and then…"). Mac/iPhone ve Android aynı.
+        if (!gate.IsUnknown)
         {
-            request.ReplyAt = head;
-            Write(request, "alttaki satır başka konuşanın sözü (üstteki az önce tek başına gösterildi): ayrı çevrilir");
+            if (lastSent is { } shown && shown.At > lastClearAt && now() - shown.At < LateReply.WithinMs
+                && LateReply.HeadLines(source, shown.Source) is { } head)
+            {
+                request.ReplyAt = head;
+                Write(request, "alttaki satır başka konuşanın sözü (üstteki az önce tek başına gösterildi): ayrı çevrilir");
+            }
+            if (request.ReplyAt is null && lastCard is { } card && now() - card.At < CardContinuation.WithinMs
+                && CardContinuation.LeadIn(source, card.Text) is { } lead)
+            {
+                request.LeadIn = lead;
+                Write(request, "önceki kartın süren cümlesi: iki kart birlikte çevrilir");
+            }
+            lastCard = (CardContinuation.CardText(source, request.LeadIn), now());
         }
-        if (request.ReplyAt is null && lastCard is { } card && now() - card.At < CardContinuation.WithinMs
-            && CardContinuation.LeadIn(source, card.Text) is { } lead)
-        {
-            request.LeadIn = lead;
-            Write(request, "önceki kartın süren cümlesi: iki kart birlikte çevrilir");
-        }
-        lastCard = (CardContinuation.CardText(source, request.LeadIn), now());
         // Yeniden okuma karşılaştırması okumanın kendisiyle yapılır (atılan satırlar dahil).
         lastSent = (reading, ReadingScore(reading), now());
         // Türkçe satır (harfleri bozulmuş da olsa) pakette aranmaz: paket anahtarları İngilizcedir; PS5'in Türkçe menü

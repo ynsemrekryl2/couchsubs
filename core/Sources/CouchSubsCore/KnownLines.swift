@@ -441,15 +441,16 @@ public final class KnownLinesLibrary: @unchecked Sendable {
         }
     }
 
-    /// Kurulu kümeler; okunmadıysa şimdi (bu iş parçacığında) okunur. Denemeler ve `warmUp` içindir.
+    /// Kurulu kümeler; okunmadıysa şimdi (bu iş parçacığında) okunur. Denemeler içindir.
     public var all: [KnownLines] {
         if let sets = lock.withLock({ loaded }) { return sets }
         load()
         return lock.withLock { loaded ?? [] }
     }
 
-    /// Kümeleri şimdi okur (açılışta arka planda çağrılır).
-    public func warmUp() { _ = all }
+    /// Okumayı arka planda başlatır, beklemez (`gate` kurulurken çağrılır): kapı ilk altyazı okumasına kadar kümeyi hazır
+    /// bulsun, oturumun ilk satırları küme yüklenirken süzülmeden geçmesin. Okuma sürüyorsa ikincisi başlamaz.
+    public func warmUp() { _ = current() }
 
     /// Sonraki istekte klasör yeniden taransın.
     public func reload() {
@@ -510,6 +511,7 @@ public extension KnownLinesLibrary {
     /// kümesiyle karar verir; kümesi olmayan oyunda `.open`. Kullanılan küme değişince günlüğe bir satır yazılır, önbellek
     /// boşalır. Windows ve Android aynı.
     func gate(game: @escaping () -> String?, log: @escaping (String) -> Void) -> (String) -> KnownGate {
+        warmUp()
         var last: String??
         var owner: ObjectIdentifier?
         var cache: [String: KnownGate] = [:]

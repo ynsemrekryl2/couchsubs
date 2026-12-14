@@ -2,7 +2,6 @@
 package com.couchsubs.mobile.core
 
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.Executors
 
 /**
@@ -60,6 +59,8 @@ class KnownLines private constructor(
             if (raw.isEmpty() || raw.size % 8 != 0) throw InvalidPackException("Küme anahtarları bozuk")
             val buffer = java.nio.ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN)
             val keys = LongArray(raw.size / 8) { buffer.getLong(it * 8) }
+            // Yazılan sayı anahtarlarla uyuşmazsa dosya yarım ya da bozuk (Mac ve Windows aynı).
+            parsed.count?.let { if (it != keys.size.toDouble()) throw InvalidPackException("Küme sayısı uyuşmuyor") }
             for (index in 1 until keys.size) {
                 if (java.lang.Long.compareUnsigned(keys[index - 1], keys[index]) >= 0) throw InvalidPackException("Küme sırasız")
             }
@@ -366,7 +367,7 @@ class KnownLinesLibrary(private val directories: List<File>, private val clock: 
         return pick(current(), key)
     }
 
-    /** Kurulu kümeler; okunmadıysa şimdi okunur (denemeler ve açılıştaki ısınma için). */
+    /** Kurulu kümeler; okunmadıysa şimdi (bu iş parçacığında) okunur. Denemeler içindir. */
     val all: List<KnownLines>
         get() {
             synchronized(lock) { loaded }?.let { return it }
@@ -374,8 +375,12 @@ class KnownLinesLibrary(private val directories: List<File>, private val clock: 
             return synchronized(lock) { loaded ?: emptyList() }
         }
 
+    /**
+     * Okumayı arka planda başlatır, beklemez ([gate] kurulurken çağrılır): kapı ilk altyazı okumasına kadar kümeyi hazır
+     * bulsun. Okuma sürüyorsa ikincisi başlamaz (Mac ve Windows aynı).
+     */
     fun warmUp() {
-        load()
+        current()
     }
 
     private fun current(): List<KnownLines> = synchronized(lock) {
@@ -393,38 +398,45 @@ class KnownLinesLibrary(private val directories: List<File>, private val clock: 
             ?.sortedBy { it.name } ?: emptyList()
     }
 
+    /**
+     * Kümeleri okur. Arka plan iş parçacığında çalışır: beklenmedik bir hata (büyük kümede bellek yetmezliği, izin hatası)
+     * yakalanmazsa Android uygulamayı kapatırdı ve `loading` açık kalıp küme bir daha okunmazdı. Okunamayan küme atlanır;
+     * `loading` her durumda kapanır, sonraki taramada yeniden denenir.
+     */
     private fun load() {
-        val files = files()
-        val stamp = files.map { it.path + "|" + it.lastModified() }
-        synchronized(lock) {
-            if (loaded != null && stamp == signature) {
-                loading = false
-                return
+        try {
+            val files = files()
+            val stamp = files.map { it.path + "|" + it.lastModified() }
+            synchronized(lock) {
+                if (loaded != null && stamp == signature) return
             }
-        }
-        val found = mutableListOf<KnownLines>()
-        for (file in files) {
-            val set = try {
-                KnownLines.decode(file.readBytes(), GamePackLibrary.baseName(file.name))
-            } catch (error: IOException) {
-                continue
-            } catch (error: InvalidPackException) {
-                continue
+            val found = mutableListOf<KnownLines>()
+            for (file in files) {
+                val set = try {
+                    KnownLines.decode(file.readBytes(), GamePackLibrary.baseName(file.name))
+                } catch (error: Throwable) {
+                    // IOException, InvalidPackException, OutOfMemoryError, SecurityException…: bu küme kullanılmaz.
+                    continue
+                }
+                found.removeAll { it.id == set.id }
+                found += set
             }
-            found.removeAll { it.id == set.id }
-            found += set
-        }
-        synchronized(lock) {
-            loaded = found
-            signature = stamp
-            checkedAt = clock()
-            loading = false
+            synchronized(lock) {
+                loaded = found
+                signature = stamp
+                checkedAt = clock()
+            }
+        } catch (error: Throwable) {
+            // Klasör okunamadı: elde olan kümeler kalır.
+        } finally {
+            synchronized(lock) { loading = false }
         }
     }
 
     /** Altyazı hattının kapısı: her okumada oynanan oyunun ([game]) kümesiyle karar verir; küme değişince günlüğe bir satır
      *  yazılır ve önbellek boşalır (Mac ve Windows aynı metin ve kurallar). */
     fun gate(game: () -> String?, log: (String) -> Unit): (String) -> KnownGate {
+        warmUp()
         var first = true
         var last: String? = null
         var owner: KnownLines? = null

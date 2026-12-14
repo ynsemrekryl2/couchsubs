@@ -149,8 +149,13 @@ public sealed partial class PackUpdater : IDisposable
             var nowSeconds = now.ToUnixTimeMilliseconds() / 1000.0;
             if (!force && state.Checked > 0 && nowSeconds - state.Checked < (maxAge ?? RefreshInterval).TotalSeconds && state.Packs.All(p => p.Version != -1))
                 return new Refresh([], [], Skipped: true);
-            var remote = await ListAsync(cancellationToken).ConfigureAwait(false);
-            if (remote is null) return new Refresh([], [], Failed: true);
+            var listed = await ListAsync("v1/packs", cancellationToken).ConfigureAwait(false);
+            if (listed is null) return new Refresh([], [], Failed: true);
+            // Bilinen satır kümeleri (CouchSubs.Translation.KnownLines) ayrı listede: paket listesini okuyan eski sürümler
+            // kullanamayacakları kümeyi indirmesin. Bu liste alınamazsa (ağ, eski sunucu) inmiş kümeler olduğu gibi kalır.
+            var known = await ListAsync("v1/known", cancellationToken).ConfigureAwait(false);
+            var remote = listed.Where(p => !IsKnownSet(p.Id))
+                .Concat(known?.Where(p => IsKnownSet(p.Id)) ?? Enumerable.Empty<RemotePack>()).ToList();
             Directory.CreateDirectory(directory);
 
             var kept = new List<Installed>();
@@ -202,6 +207,11 @@ public sealed partial class PackUpdater : IDisposable
             var removed = new List<string>();
             foreach (var old in state.Packs.Where(p => !remoteIds.Contains(p.Id)))
             {
+                if (known is null && IsKnownSet(old.Id))
+                {
+                    kept.Add(old);
+                    continue;
+                }
                 var file = PackFile(old.Id);
                 if (Sha256OfFile(file) == old.Sha256) TryDelete(file);
                 removed.Add(old.Id);
@@ -227,9 +237,13 @@ public sealed partial class PackUpdater : IDisposable
         TryDelete(stateFile);
     }
 
-    private async Task<List<RemotePack>?> ListAsync(CancellationToken cancellationToken)
+    /// <summary>Bilinen satır kümesi kimliği (CouchSubs.Translation.KnownLines.IdSuffix ile aynı).</summary>
+    private static bool IsKnownSet(string id) => id.EndsWith("-known", StringComparison.Ordinal);
+
+    /// <summary><paramref name="path"/>: "v1/packs" (paketler) ya da "v1/known" (bilinen satır kümeleri).</summary>
+    private async Task<List<RemotePack>?> ListAsync(string path, CancellationToken cancellationToken)
     {
-        var data = await GetAsync("v1/packs", cancellationToken).ConfigureAwait(false);
+        var data = await GetAsync(path, cancellationToken).ConfigureAwait(false);
         if (data is null) return null;
         // Eksik/null liste başarısız yanıttır, boş liste değildir: aksi hâlde indirilmiş paketler silinir.
         try { return JsonSerializer.Deserialize<Listing>(data)?.Packs; }

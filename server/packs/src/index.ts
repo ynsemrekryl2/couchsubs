@@ -2,7 +2,9 @@
 // CouchSubs game packs (Cloudflare Worker + R2). Paketler ücretsizdir: telefon uygulaması yeni ve güncellenen paketleri
 // buradan indirir (uygulamayla gelenlerin üstüne). Hesap ya da giriş yoktur.
 // GET /v1/packs     : paket listesi ve sürümleri (R2'deki index.json).
-// GET /v1/packs/:id : paket dosyası (.json.gz), x-pack-sha256 başlığıyla.
+// GET /v1/packs/:id : paket dosyası (.json.gz), x-pack-sha256 başlığıyla; bilinen satır kümeleri de buradan iner.
+// GET /v1/known     : bilinen satır kümeleri (index.json'daki `known`; tools/packs/knownlines.py). Paket listesinde
+//                     değildir: o listeyi okuyan eski uygulamalar kullanamayacakları ~12 MB'lık kümeyi indirmesin.
 // Kötüye kullanıma karşı IP başına basit sınır: saatte RATE_LIMIT indirme (Worker örneği başına, bellekte).
 // Paketler yalnız uygulama içinden alınsın diye her istek imzalıdır: x-couchsubs-time (unix saniye) ve
 // x-couchsubs-signature = hex(HMAC-SHA256(APP_SECRET, "GET\n<yol>\n<zaman>")). Zaman ±5 dakika içinde olmalı. Geçişte
@@ -134,25 +136,35 @@ async function authorize(request: Request, url: URL, env: Env, now: number): Pro
   return json({ error: "forbidden" }, 403, { "cache-control": "no-store" });
 }
 
-async function readIndex(env: Env): Promise<PackInfo[] | null> {
+interface Index {
+  packs: PackInfo[];
+  /** Bilinen satır kümeleri (kimlik "-known" ile biter); eski indekste yoktur, boş sayılır. */
+  known: PackInfo[];
+}
+
+async function readIndex(env: Env): Promise<Index | null> {
   try {
     const object = await env.PACKS.get("index.json");
     if (!object) return null;
-    const parsed = JSON.parse(await object.text()) as { packs?: unknown };
+    const parsed = JSON.parse(await object.text()) as { packs?: unknown; known?: unknown };
     if (!Array.isArray(parsed?.packs) || !parsed.packs.every(validPack)) return null;
+    const known = parsed.known ?? [];
+    if (!Array.isArray(known) || !known.every((set) => validPack(set) && set.id.endsWith("-known"))) return null;
+    if (parsed.packs.some((pack: PackInfo) => pack.id.endsWith("-known"))) return null;
     // Aynı kimliğin birden çok sürümü, istemcinin hangi paketi indireceğini belirsizleştirir.
-    if (new Set(parsed.packs.map((pack: PackInfo) => pack.id)).size !== parsed.packs.length) return null;
-    return parsed.packs;
+    const ids = [...parsed.packs, ...known].map((pack: PackInfo) => pack.id);
+    if (new Set(ids).size !== ids.length) return null;
+    return { packs: parsed.packs, known };
   } catch {
     return null;
   }
 }
 
-async function list(env: Env): Promise<Response> {
-  const packs = await readIndex(env);
+async function list(env: Env, field: keyof Index): Promise<Response> {
+  const index = await readIndex(env);
   // Eksik/bozuk index başarıyla boş liste gibi gönderilirse istemciler kurulu paketleri silebilir.
-  if (packs === null) return json({ error: "index_unavailable" }, 503, { "cache-control": "no-store" });
-  return json({ packs }, 200, { "cache-control": "public, max-age=300" });
+  if (index === null) return json({ error: "index_unavailable" }, 503, { "cache-control": "no-store" });
+  return json({ packs: index[field] }, 200, { "cache-control": "public, max-age=300" });
 }
 
 async function download(request: Request, env: Env, id: string, rate: RateLimiter, now: number): Promise<Response> {
@@ -190,7 +202,8 @@ export async function handle(request: Request, env: Env, rate: RateLimiter = lim
   if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
   const denied = await authorize(request, url, env, now);
   if (denied) return denied;
-  if (url.pathname === "/v1/packs") return list(env);
+  if (url.pathname === "/v1/packs") return list(env, "packs");
+  if (url.pathname === "/v1/known") return list(env, "known");
   const match = /^\/v1\/packs\/([^/]+)$/.exec(url.pathname);
   if (match) {
     let id: string;

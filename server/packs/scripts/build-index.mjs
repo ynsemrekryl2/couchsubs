@@ -13,7 +13,7 @@ if (!Number.isSafeInteger(version) || version < 0) {
   throw new Error("Pack index version must be a nonnegative safe integer");
 }
 
-const packs = readdirSync(dir)
+const all = readdirSync(dir)
   .filter((name) => name.endsWith(".json.gz"))
   .sort()
   .map((name) => {
@@ -31,7 +31,7 @@ const packs = readdirSync(dir)
     if (typeof title !== "string" || !title.trim()) throw new Error("Invalid pack title");
     const record = (v) => v && typeof v === "object" && !Array.isArray(v);
     // Bilinen satır kümesi (tools/packs/knownlines.py, uygulamalarda KnownLines): Türkçe yok, yalnız anahtarlar ve
-    // bulanık imzalar. Kimlik "-known" ile biter; listede `kind: "known"` ve `entries` = anahtar sayısı.
+    // bulanık imzalar. Kimlik "-known" ile biter; indeksin `known` listesine girer, `entries` = anahtar sayısı.
     if (parsed.kind === "known") {
       if (parsed.format !== 1 || !id.endsWith("-known")) throw new Error("Invalid known-lines archive");
       const keys = typeof parsed.keys === "string" ? Buffer.from(parsed.keys, "base64") : Buffer.alloc(0);
@@ -39,7 +39,7 @@ const packs = readdirSync(dir)
         throw new Error("Invalid known-lines keys");
       }
       return { id, title, version, sha256: createHash("sha256").update(data).digest("hex"), size: data.length,
-               entries: parsed.count, kind: "known" };
+               entries: parsed.count, known: true };
     }
     if (id.endsWith("-known")) throw new Error("Pack IDs ending in -known are reserved for known-lines archives");
     if (parsed.format === 2 && !record(parsed.entries)) throw new Error("Invalid format 2 pack entries");
@@ -59,9 +59,13 @@ const packs = readdirSync(dir)
     return { id, title, version, sha256: createHash("sha256").update(data).digest("hex"), size: data.length, entries };
   });
 
+// Bilinen satır kümeleri ayrı listededir (GET /v1/known): paket listesini okuyan eski uygulamalar onları indirmez.
+const packs = all.filter((pack) => !pack.known);
+const known = all.filter((pack) => pack.known).map(({ known: _, ...set }) => set);
+
 // Pack archives live in private R2 and are not checked into this repository.
 // An empty local folder must not produce a publishable index: clients treat
 // { packs: [] } as a request to remove all their downloaded game packs.
 if (packs.length === 0) throw new Error("No game pack archives found; fetch the private packs before building index.json");
 
-process.stdout.write(JSON.stringify({ packs }, null, 2) + "\n");
+process.stdout.write(JSON.stringify(known.length ? { packs, known } : { packs }, null, 2) + "\n");

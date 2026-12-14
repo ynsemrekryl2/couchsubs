@@ -31,6 +31,9 @@ class KnownLinesTest {
         assertThrows(InvalidPackException::class.java) {
             KnownLines.decode("""{"format":2,"entries":{"0123456789abcdef":"x"}}""".toByteArray(), "x")
         }
+        // Yazılan sayı anahtarlarla uyuşmayan küme (yarım ya da bozuk dosya) Mac ve Windows'taki gibi okunmaz.
+        val wrongCount = fixture.getJSONObject("set").put("count", lines.count + 1).toString().toByteArray()
+        assertThrows(InvalidPackException::class.java) { KnownLines.decode(wrongCount, "gta-6-known") }
     }
 
     @Test fun cases() {
@@ -58,7 +61,7 @@ class KnownLinesTest {
             File(directory, "gta-6.json").writeText("""{"format":1,"id":"gta-6","title":"Grand Theft Auto VI","entries":{"0123456789abcdef":"Tamam."}}""")
             val library = KnownLinesLibrary(listOf(directory))
             // İlk istek beklemez (okuma arka planda başlar); hazır olunca küme gelir.
-            library.warmUp()
+            library.all
             assertEquals(known().count, library.forGame("Grand Theft Auto VI")?.count)
             assertNotNull(library.forGame("GTA 6"))
             assertNull(library.forGame("Mafia: The Old Country"))
@@ -75,7 +78,7 @@ class KnownLinesTest {
         try {
             File(directory, "gta-6-known.json").writeText(fixture.getJSONObject("set").toString())
             val library = KnownLinesLibrary(listOf(directory))
-            library.warmUp()
+            library.all
             var game: String? = "Grand Theft Auto VI"
             val log = mutableListOf<String>()
             val gate = library.gate({ game }) { log.add(it) }

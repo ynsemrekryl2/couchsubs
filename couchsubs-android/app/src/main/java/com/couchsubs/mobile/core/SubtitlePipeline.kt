@@ -1162,21 +1162,25 @@ class SubtitlePipeline(
         if (gate != KnownGate.Unknown) speakerLabels.learn(source)
         val request = Request(source, ++lastRequested, box, session, capturedAt, ocrMs, firstSeenAt, now())
         lineOnScreen = request.number
-        val shown = lastSent
-        if (shown != null && shown.at > lastClearAt && now() - shown.at < LateReply.WITHIN_MS) {
-            LateReply.headLines(source, shown.source)?.let { head ->
-                request.replyAt = head
-                onLog?.invoke("#${request.number} alttaki satır başka konuşanın sözü (üstteki az önce tek başına gösterildi): ayrı çevrilir")
+        // Oyun metninde olmayan okuma aşağıda atlanır: önceki kart sayılmaz, yoksa ardından gelen kartın süren cümlesi sanılıp
+        // onunla birlikte çevrilirdi ("USED LEONIDA AUTO GREAT and then…"). Mac/iPhone ve Windows aynı.
+        if (gate != KnownGate.Unknown) {
+            val shown = lastSent
+            if (shown != null && shown.at > lastClearAt && now() - shown.at < LateReply.WITHIN_MS) {
+                LateReply.headLines(source, shown.source)?.let { head ->
+                    request.replyAt = head
+                    onLog?.invoke("#${request.number} alttaki satır başka konuşanın sözü (üstteki az önce tek başına gösterildi): ayrı çevrilir")
+                }
             }
-        }
-        val card = lastCard
-        if (request.replyAt == null && card != null && now() - card.second < CardContinuation.WITHIN_MS) {
-            CardContinuation.leadIn(source, card.first)?.let { lead ->
-                request.leadIn = lead
-                onLog?.invoke("#${request.number} önceki kartın süren cümlesi: iki kart birlikte çevrilir")
+            val card = lastCard
+            if (request.replyAt == null && card != null && now() - card.second < CardContinuation.WITHIN_MS) {
+                CardContinuation.leadIn(source, card.first)?.let { lead ->
+                    request.leadIn = lead
+                    onLog?.invoke("#${request.number} önceki kartın süren cümlesi: iki kart birlikte çevrilir")
+                }
             }
+            lastCard = kotlin.Pair(CardContinuation.cardText(source, request.leadIn), now())
         }
-        lastCard = kotlin.Pair(CardContinuation.cardText(source, request.leadIn), now())
         // Yeniden okuma karşılaştırması okumanın kendisiyle yapılır (atılan satırlar dahil).
         lastSent = Sent(reading, Rereads.score(reading), now())
         // Türkçe satır (harfleri bozulmuş da olsa) pakette aranmaz: paket anahtarları İngilizcedir; PS5'in Türkçe menü

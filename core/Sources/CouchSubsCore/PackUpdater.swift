@@ -140,7 +140,12 @@ public actor PackUpdater {
            !state.packs.contains(where: { $0.version == -1 }) {
             return Refresh(skipped: true)
         }
-        guard let remote = await list() else { return Refresh(failed: true) }
+        guard let listed = await list("v1/packs") else { return Refresh(failed: true) }
+        // Bilinen satır kümeleri (KnownLines) ayrı listede: paket listesini okuyan eski sürümler kullanamayacakları kümeyi
+        // indirmesin diye. Bu liste alınamazsa (ağ, kümeleri bilmeyen eski sunucu) inmiş kümeler olduğu gibi kalır.
+        let known = await list("v1/known")
+        let remote = listed.filter { !$0.id.hasSuffix(KnownLines.idSuffix) }
+            + (known ?? []).filter { $0.id.hasSuffix(KnownLines.idSuffix) }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         var result = Refresh()
@@ -189,6 +194,10 @@ public actor PackUpdater {
         // Sunucudan kalkan paket silinir (yalnız bizim indirdiğimiz ve değişmemişse).
         let remoteIds = Set(remote.map(\.id))
         for old in state.packs where !remoteIds.contains(old.id) {
+            if known == nil, old.id.hasSuffix(KnownLines.idSuffix) {
+                kept.append(old)
+                continue
+            }
             let file = packFile(old.id)
             if Self.sha256(ofFile: file) == old.sha256 { try? FileManager.default.removeItem(at: file) }
             result.removed.append(old.id)
@@ -210,9 +219,10 @@ public actor PackUpdater {
 
     // MARK: - Ağ
 
-    private func list() async -> [RemotePack]? {
+    /// `path`: "v1/packs" (paketler) ya da "v1/known" (bilinen satır kümeleri).
+    private func list(_ path: String) async -> [RemotePack]? {
         // Liste her bakışta sunucudan (yerel önbellek değil): yeni çıkan sürüm hemen görünsün (bkz. PackMirrors.get).
-        guard let data = await get("v1/packs", cachePolicy: .reloadIgnoringLocalCacheData) else { return nil }
+        guard let data = await get(path, cachePolicy: .reloadIgnoringLocalCacheData) else { return nil }
         return (try? JSONDecoder().decode(Listing.self, from: data))?.packs
     }
 

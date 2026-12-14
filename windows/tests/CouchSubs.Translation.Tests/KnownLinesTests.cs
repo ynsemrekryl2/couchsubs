@@ -70,7 +70,7 @@ public class KnownLinesTests
                 """{"format":1,"id":"gta-6","title":"Grand Theft Auto VI","entries":{"0123456789abcdef":"Tamam."}}""");
             var library = new KnownLinesLibrary(directory);
             // İlk istek beklemez (okuma arka planda başlar); hazır olunca küme gelir.
-            library.WarmUp();
+            _ = library.All;
             Assert.Equal(Known().Count, library.For("Grand Theft Auto VI")?.Count);
             Assert.NotNull(library.For("GTA 6"));
             Assert.Null(library.For("Mafia: The Old Country"));
@@ -93,7 +93,7 @@ public class KnownLinesTests
         {
             File.WriteAllText(Path.Combine(directory, "gta-6-known.json"), Fixture().GetProperty("set").GetRawText());
             var library = new KnownLinesLibrary(directory);
-            library.WarmUp();
+            _ = library.All;
             string? game = "Grand Theft Auto VI";
             var log = new List<string>();
             var gate = library.Gate(() => game, log.Add);

@@ -8,6 +8,9 @@ import XCTest
 private final class FakePackServer: @unchecked Sendable {
     private let lock = NSLock()
     var packs: [RemotePack] = []
+    /// GET /v1/known: bilinen satır kümeleri; nil iken 404 (kümeleri bilmeyen eski sunucu).
+    var known: [RemotePack]?
+    var knownStatus = 200
     var files: [String: Data] = [:]
     var listStatus = 200
     private(set) var downloads: [String] = []
@@ -21,11 +24,25 @@ private final class FakePackServer: @unchecked Sendable {
         }
     }
 
+    func addKnown(_ id: String, version: Int64, data: Data) {
+        lock.withLock {
+            var list = known ?? []
+            list.removeAll { $0.id == id }
+            list.append(RemotePack(id: id, title: id, version: version, sha256: PackUpdater.sha256(data),
+                                   size: Int64(data.count), entries: 1))
+            known = list
+            files[id] = data
+        }
+    }
+
     func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
         let url = request.url!
         let reply: (Int, Data) = lock.withLock {
             if url.path == "/v1/packs" {
                 return (listStatus, try! JSONEncoder().encode(["packs": packs]))
+            }
+            if url.path == "/v1/known" {
+                return known.map { (knownStatus, try! JSONEncoder().encode(["packs": $0])) } ?? (404, Data())
             }
             let id = url.lastPathComponent
             downloads.append(id)
@@ -201,6 +218,34 @@ final class PackUpdaterTests: XCTestCase {
         let gone = await updater.refresh(force: true)
         XCTAssertEqual(gone.removed, ["gta-6"])
         XCTAssertNil(content("gta-6"))
+    }
+
+    /// Bilinen satır kümeleri ayrı listeden iner (paket listesindeki "-known" alınmaz); o liste alınamazsa inmiş küme
+    /// silinmez, sunucudan kalkınca silinir.
+    func testKnownLinesSetsComeFromTheirOwnList() async {
+        server.add("gta-6", version: 1, data: Data("pack".utf8))
+        server.add("other-known", version: 1, data: Data("stray".utf8))
+        server.addKnown("gta-6-known", version: 1, data: Data("set".utf8))
+        let updater = makeUpdater()
+        let first = await updater.refresh()
+        XCTAssertEqual(Set(first.downloaded), ["gta-6", "gta-6-known"])
+        XCTAssertEqual(content("gta-6-known"), Data("set".utf8))
+        XCTAssertNil(content("other-known"))
+
+        server.knownStatus = 503
+        let down = await updater.refresh(force: true)
+        XCTAssertFalse(down.failed)
+        XCTAssertEqual(down.removed, [])
+        XCTAssertNotNil(content("gta-6-known"))
+        let installed = await updater.installed.map(\.id)
+        XCTAssertEqual(Set(installed), ["gta-6", "gta-6-known"])
+
+        server.knownStatus = 200
+        server.known = []
+        let gone = await updater.refresh(force: true)
+        XCTAssertEqual(gone.removed, ["gta-6-known"])
+        XCTAssertNil(content("gta-6-known"))
+        XCTAssertNotNil(content("gta-6"))
     }
 
     /// Kullanıcının klasöre kendisi bıraktığı aynı adlı dosyanın üstüne yazılmaz, silinmez.

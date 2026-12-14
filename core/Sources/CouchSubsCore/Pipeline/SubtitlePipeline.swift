@@ -1243,17 +1243,21 @@ public final class SubtitlePipeline {
         let request = Request(number: lastRequested, source: source, box: box, session: session, read: read ?? currentRead,
                               enqueuedAt: now())
         lineOnScreen = request.number
-        if let shown = lastSent, shown.at > lastClearAt, now() - shown.at < LateReply.withinMs,
-           let head = LateReply.headLines(source: source, shown: shown.source) {
-            request.replyAt = head
-            log(request, "alttaki satır başka konuşanın sözü (üstteki az önce tek başına gösterildi): ayrı çevrilir")
+        // Oyun metninde olmayan okuma aşağıda atlanır: önceki kart sayılmaz, yoksa ardından gelen kartın süren cümlesi sanılıp
+        // onunla birlikte çevrilirdi ("USED LEONIDA AUTO GREAT and then…"). Windows ve Android aynı.
+        if gate != .unknown {
+            if let shown = lastSent, shown.at > lastClearAt, now() - shown.at < LateReply.withinMs,
+               let head = LateReply.headLines(source: source, shown: shown.source) {
+                request.replyAt = head
+                log(request, "alttaki satır başka konuşanın sözü (üstteki az önce tek başına gösterildi): ayrı çevrilir")
+            }
+            if request.replyAt == nil, let card = lastCard, now() - card.at < CardContinuation.withinMs,
+               let lead = CardContinuation.leadIn(source: source, shown: card.text) {
+                request.leadIn = lead
+                log(request, "önceki kartın süren cümlesi: iki kart birlikte çevrilir")
+            }
+            lastCard = (CardContinuation.cardText(source, leadIn: request.leadIn), now())
         }
-        if request.replyAt == nil, let card = lastCard, now() - card.at < CardContinuation.withinMs,
-           let lead = CardContinuation.leadIn(source: source, shown: card.text) {
-            request.leadIn = lead
-            log(request, "önceki kartın süren cümlesi: iki kart birlikte çevrilir")
-        }
-        lastCard = (CardContinuation.cardText(source, leadIn: request.leadIn), now())
         // Yeniden okuma karşılaştırması okumanın kendisiyle yapılır (atılan satırlar dahil).
         lastSent = (reading, Rereads.score(reading), now())
         // Türkçe satır (harfleri bozulmuş da olsa) pakette aranmaz: paket anahtarları İngilizcedir; PS5'in Türkçe menü

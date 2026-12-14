@@ -6,14 +6,14 @@
     "id": "gta-6-known",
     "title": "Grand Theft Auto VI (bilinen satırlar)",
     "source": "knownfixture.py",
-    "count": 38,
-    "keys": "leCaMi7OHQBKmd4iq4GFDVcSQnSY+Ugjyre4fLJHqiQ3mKOE8NQlJRu/IGwpi7omFRp+QSp9zC+P8ZyCJ6RHMQcVKqFUTVlDjk2aVQEjP0WeldIg7iiJUAZWGAHpHlhq+660iTf2vHxF5n54h4FIg/6+4DORESuaxClSihfJ36EkCcI78dcoowi6F4Vx/s2p8LqHivWns6wa0J25+yRbtK+8URusQui33RErUAWPyblWPkStZirFyM9mvD9rVS7QNly5DBZzbdAK2/QTW6ki0u8rJhAeS/PdxNJrmF33w+L+37BwJ4GR5rsZCkjZZtHpOAbw2jWigeoRXBfLSvqm63jlKuu0Gy/2FZni8rcLU/d7naM86y+l99LfHgaCC2n6S7K613KGZ/yCkKlc1H7n/w==",
+    "count": 39,
+    "keys": "leCaMi7OHQBKmd4iq4GFDVcSQnSY+Ugjyre4fLJHqiQ3mKOE8NQlJRu/IGwpi7omFRp+QSp9zC+P8ZyCJ6RHMapvH3z3FvA+BxUqoVRNWUOOTZpVASM/RZ6V0iDuKIlQBlYYAekeWGr7rrSJN/a8fEXmfniHgUiD/r7gM5ERK5rEKVKKF8nfoSQJwjvx1yijCLoXhXH+zanwuoeK9aezrBrQnbn7JFu0r7xRG6xC6LfdEStQBY/JuVY+RK1mKsXIz2a8P2tVLtA2XLkMFnNt0Arb9BNbqSLS7ysmEB5L893E0muYXffD4v7fsHAngZHmuxkKSNlm0ek4BvDaNaKB6hFcF8tK+qbreOUq67QbL/YVmeLytwtT93udozzrL6X30t8eBoILafpLsrrXcoZn/IKQqVzUfuf/",
     "fuzzy": {
       "version": 1,
-      "count": 38,
-      "mask": "6tO8ijU=",
-      "lengths": "FicUOxEQEBMZECAdEBkSEyARFB4hEA==",
-      "blooms": "BhAAAIIACUAEEwAAYgAAEBYQoAWDFAnIBjMAEGJAABAkAYAAIqAl9BQAIASiMAEAIAMAAEAAJFACEIABA4QJ6AYwABAiQASEEiGgEQNUAAggAIE2AAkFAAIAABKACgmCBAEBFUDYUIAAAgAigBgBAAIAiBCEAiiCAJAAuABBBNICFAEABDhAAASFABVIwBCGAIABiAhAIMMAkAAwAAEEMJIQAYCAIIESBEAwIKAACAAwFAAKUChIEBmCSUMAAiBCIACBNgAJBSGBACIAiSgEBAgBgRgIYggZRhOAgAAASQyIBQgYFYgRQRBCAABCIEYIAHGAEEYEAQBEAqiCCigRQAQBgQICYAAgBFQgKJAICBA="
+      "count": 39,
+      "mask": "6qd5FWs=",
+      "lengths": "FicUOxEWEBATGRAgHRAZEhMgERQeIRA=",
+      "blooms": "BhAAAIIACUAEEwAAYgAAEBYQoAWDFAnIBjMAEGJAABAkAYAAIqAl9BQAIASiMAEAIAMAAEAAJFACEIABA4QJ6AYwABAiQASEEiGgEQNUAAhAAKAAAghABAABACECIAI4IACBNgAJBQACAAASgAoJggQBARVA2FCAAAIAIoAYAQACAIgQhAIoggCQALgAQQTSAhQBAAQ4QAAEhQAVSMAQhgCAAYgIQCDDAJAAMAABBDCSEAGAgCCBEgRAMCCgAAgAMBQAClAoSBAZgklDAAIgQiAAgTYACQUhgQAiAIkoBAQIAYEYCGIIGUYTgIAAAEkMiAUIGBWIEUEQQgAAQiBGCABxgBBGBAEARAKoggooEUAEAYECAmAAIARUICiQCAgQ"
     }
   },
   "cases": [
@@ -558,6 +558,35 @@
         "skippedLog": false,
         "maxClears": 0,
         "logContains": "ekrandaki çeviri kaldı"
+      }
+    },
+    {
+      "name": "kapı açık: atılan tabela sonraki kartın süren cümlesi sayılıp onunla çevrilmez",
+      "gate": true,
+      "pack": {},
+      "frameMs": 100,
+      "reads": [
+        {
+          "text": "USED LEONIDA AUTO GREAT",
+          "times": 4
+        },
+        {
+          "text": "and then they took the boat.",
+          "times": 4
+        }
+      ],
+      "expect": {
+        "engineCalls": [
+          "and then they took the boat."
+        ],
+        "shown": [
+          "and then they took the boat."
+        ],
+        "poolOffers": [
+          "and then they took the boat."
+        ],
+        "minClears": 0,
+        "skippedLog": true
       }
     },
     {

@@ -17,6 +17,8 @@ object PackJson {
         val rootStrings: List<Pair<String, String>>,
         /** Biçim 2'deki "fuzzy" nesnesi (bulanık imzalar); yoksa null. */
         val fuzzy: Fuzzy? = null,
+        /** Kökteki "count" sayısı (bilinen satır kümesinin anahtar sayısı); yoksa null. */
+        val count: Double? = null,
     )
 
     /** "fuzzy" nesnesi: base64 alanlar doğrudan baytlara açılır (ara String yok); eksik ya da bozuk alan null. */
@@ -39,6 +41,7 @@ object PackJson {
             position++
             var wrapped = false
             var format: Double? = null
+            var count: Double? = null
             var fuzzy: Fuzzy? = null
             val strings = mutableListOf<Pair<String, String>>()
             members { name ->
@@ -57,6 +60,7 @@ object PackJson {
                         members { key -> if (peek() == '"'.code) onSegment(key, string()) else skipValue() }
                     }
                     name == "format" && isNumberStart(peek()) -> format = number()
+                    name == "count" && isNumberStart(peek()) -> count = number()
                     peek() == '"'.code -> strings.add(name to string())
                     else -> skipValue()
                 }
@@ -65,7 +69,7 @@ object PackJson {
             if (position != data.size) throw InvalidPackException("Paket JSON değil")
             val id = strings.lastOrNull { it.first == "id" }?.second
             val title = strings.lastOrNull { it.first == "title" }?.second
-            return Result(wrapped, format, id, title, strings, fuzzy)
+            return Result(wrapped, format, id, title, strings, fuzzy, count)
         }
 
         /** `{` okunmuş "fuzzy" nesnesi. */

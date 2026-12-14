@@ -141,18 +141,23 @@ it.each([
   }
 });
 
-it("lists a known-lines archive with its key count and kind", () => {
+it("lists a known-lines archive apart from the packs, with its key count", () => {
   const dir = mkdtempSync(join(tmpdir(), "couchsubs-index-known-"));
   try {
     const keys = Buffer.alloc(16);
     keys.writeBigUInt64LE(1n, 0);
     keys.writeBigUInt64LE(2n, 8);
+    writeFileSync(join(dir, "sample-game.json.gz"), gzipSync(Buffer.from(JSON.stringify({
+      format: 2, id: "sample-game", title: "Sample Game", entries: { "0123456789abcdef": "Example" },
+    }))));
     writeFileSync(join(dir, "sample-game-known.json.gz"), gzipSync(Buffer.from(JSON.stringify({
       format: 1, kind: "known", id: "sample-game-known", title: "Sample Game (known lines)", count: 2,
       keys: keys.toString("base64"),
     }))));
     const output = JSON.parse(execFileSync(process.execPath, [script, dir, "7"], { encoding: "utf8" }));
-    expect(output.packs[0]).toMatchObject({ id: "sample-game-known", entries: 2, kind: "known", version: 7 });
+    // Paket listesinde olsaydı eski uygulamalar kullanamayacakları kümeyi indirirdi.
+    expect(output.packs.map((pack) => pack.id)).toEqual(["sample-game"]);
+    expect(output.known).toEqual([expect.objectContaining({ id: "sample-game-known", entries: 2, version: 7 })]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

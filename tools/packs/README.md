@@ -163,8 +163,10 @@ vardır. Döküm repoya konmaz. Kümeye diyalog satırları, iki konuşmacılı 
 python3 tools/packs/knownlines.py ~/indirilen/en-US.tsv gta-6-known.json.gz
 ```
 
-Bu dosya diğer paketler gibi R2'ye (`packs/gta-6-known.json.gz`) yüklenir ve `index.json`'a girer
-(`server/packs/scripts/build-index.mjs` `kind: "known"` yazar). Kimlik `-known` ile biter. Kimliğin `-known`suz hâli
+Bu dosya diğer paketler gibi R2'ye (`packs/gta-6-known.json.gz`) yüklenir; `server/packs/scripts/build-index.mjs`
+onu `index.json`'da paketlerden ayrı `known` listesine yazar. Uygulamalar bu listeyi `GET /v1/known`'dan alır, dosyayı
+`GET /v1/packs/:id`'den indirir; paket listesinde olmadığı için onu okuyamayan eski sürümler ~12 MB'ı boşuna indirmez.
+Kimlik `-known` ile biter. Kimliğin `-known`suz hâli
 oyunun adıdır (`gta-6`). GTA 6 (Xbox 1.0.2.1) dökümünden yapılan küme 594 bin anahtar, ~12 MB'tır. Oyun güncellemesiyle
 yeni konuşmalar gelince döküm yenilenir ve küme yeniden üretilir: kümede olmayan yeni satırlar gösterilmez.
 Ortak deneme verisi `knownfixture.py` ile üretilir (`Fixtures/known-lines.json`).
