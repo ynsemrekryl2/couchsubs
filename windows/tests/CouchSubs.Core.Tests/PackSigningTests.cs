@@ -34,10 +34,13 @@ public sealed class PackSigningTests : IDisposable
         using var updater = new PackUpdater(new Uri("https://packs.example.test"), Path.Combine(root, "packs"),
             Path.Combine(root, "state.json"), recorder, () => DateTimeOffset.FromUnixTimeSeconds(1_764_460_800), secret: Secret);
         await updater.RefreshAsync(force: true);
-        var (path, time, signature) = Assert.Single(recorder.Seen);
-        Assert.Equal("/v1/packs", path);
-        Assert.Equal("1764460800", time);
-        Assert.Equal(PackSigning.Signature(Secret, "GET", "/v1/packs", 1_764_460_800), signature);
+        // Paket listesi ve bilinen satır kümeleri listesi; her biri kendi yoluyla imzalanır.
+        Assert.Equal(["/v1/packs", "/v1/known"], recorder.Seen.Select(seen => seen.Path));
+        foreach (var (path, time, signature) in recorder.Seen)
+        {
+            Assert.Equal("1764460800", time);
+            Assert.Equal(PackSigning.Signature(Secret, "GET", path, 1_764_460_800), signature);
+        }
     }
 
     [Fact]
@@ -47,7 +50,8 @@ public sealed class PackSigningTests : IDisposable
         using var updater = new PackUpdater(new Uri("https://packs.example.test"), Path.Combine(root, "packs"),
             Path.Combine(root, "state.json"), recorder);
         await updater.RefreshAsync(force: true);
-        Assert.Null(Assert.Single(recorder.Seen).Signature);
+        Assert.Equal(2, recorder.Seen.Count);
+        Assert.All(recorder.Seen, seen => Assert.Null(seen.Signature));
     }
 
     [Fact]

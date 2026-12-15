@@ -40,6 +40,7 @@ public sealed class PackFallbackTests : IDisposable
         var list = JsonSerializer.SerializeToUtf8Bytes(new { packs = new[] { new RemotePack("gta-6", "GTA 6", 1, PackUpdater.Sha256(PackData)) } });
         handler.Answers[$"{baseUrl}/v1/packs"] = list;
         handler.Answers[$"{baseUrl}/v1/packs/gta-6"] = PackData;
+        handler.Answers[$"{baseUrl}/v1/known"] = JsonSerializer.SerializeToUtf8Bytes(new { packs = Array.Empty<RemotePack>() });
     }
 
     private PackUpdater Make(params string[] fallbacks) =>
@@ -66,7 +67,8 @@ public sealed class PackFallbackTests : IDisposable
         Assert.Equal(["gta-6"], result.Downloaded);
         Assert.Equal(1, updater.PreferredIndex);
         // Paket doğrudan yedekten iner; birincil adres her istekte yeniden beklenmez.
-        Assert.Equal([$"{Primary}/v1/packs", $"{Fallback}/v1/packs", $"{Fallback}/v1/packs/gta-6"], handler.Calls);
+        Assert.Equal([$"{Primary}/v1/packs", $"{Fallback}/v1/packs", $"{Fallback}/v1/known", $"{Fallback}/v1/packs/gta-6"],
+            handler.Calls);
         Assert.Equal("pack", File.ReadAllText(Path.Combine(root, "packs", "gta-6.json.gz")));
     }
 
